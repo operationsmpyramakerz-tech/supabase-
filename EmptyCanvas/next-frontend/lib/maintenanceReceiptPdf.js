@@ -3,7 +3,7 @@ const path = require("path");
 const { attachPageNumbers } = require("./pdfPageNumbers");
 const { drawStocktakingHeader } = require("./pdfHeader");
 const { containsArabic, enableArabicPdf, ensurePdfArabicSupport } = require("./pdfArabicSupport");
-const { layoutMaintenanceArabicText, drawMaintenanceArabicText } = require("./maintenancePdfTextLayout");
+const { wrapLogicalLines, layoutMaintenanceArabicText, drawMaintenanceArabicText } = require("./maintenancePdfTextLayout");
 
 function formatDateTime(date) {
   try {
@@ -154,7 +154,10 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
   };
 
   const logoPath = path.join(process.cwd(), "public", "images", "logo.png");
-  const SIGNATURE_FOOTER_H = 84;
+  // The signature heading is 88pt above the bottom margin. Reserve it AND
+  // a visible gap, not just the signature boxes.
+  const SIGNATURE_FOOTER_H = 96;
+  let bodyStartY = 0;
 
   const metrics = () => {
     const pageW = doc.page.width;
@@ -387,13 +390,13 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
     return 22 + 22 + bodyH + totalH;
   };
 
-  const drawSparePartsTable = (x, y, w, title, parts = [], emptyText = "No spare parts") => {
+  const drawSparePartsTable = (x, y, w, title, parts = [], emptyText = "No spare parts", options = {}) => {
     const safeParts = Array.isArray(parts) ? parts : [];
     const rows = safeParts.length ? safeParts : [{ name: emptyText, empty: true }];
     const titleH = 22;
     const headerH = 22;
     const tableH = measureSparePartsTable(w, parts);
-    const totalCost = safeParts.reduce((sum, part) => sum + (Number(part.total) || 0), 0);
+    const totalCost = options.totalCost ?? safeParts.reduce((sum, part) => sum + (Number(part.total) || 0), 0);
     const totalH = sparePartColumns.includes("totalCost") ? 24 : 0;
     const layout = spareTableLayout(w);
     doc.save();
@@ -423,7 +426,7 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
         maxH = Math.max(maxH, textHeight(spareCellText(part, col.key), Math.max(20, col.width - 8), 8.2));
       });
       const rowH = Math.max(25, maxH + 13);
-      doc.fillColor(COLORS.muted).font("Helvetica-Bold").fontSize(8.2).text(String(idx + 1), x + 9, rowY + 7, { width: layout.numberW });
+      doc.fillColor(COLORS.muted).font("Helvetica-Bold").fontSize(8.2).text(String((options.rowOffset || 0) + idx + 1), x + 9, rowY + 7, { width: layout.numberW });
       cursorX = x + 9 + layout.numberW;
       layout.columns.forEach((col) => {
         const value = spareCellText(part, col.key);
@@ -443,7 +446,7 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
     if (totalH) {
       doc.moveTo(x, rowY).lineTo(x + w, rowY).strokeColor(COLORS.border).stroke();
       doc.rect(x, rowY, w, totalH).fill(COLORS.softOrange);
-      doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(9).text("Total Cost", x + 9, rowY + 7, { width: w - 100 });
+      doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(9).text(options.totalLabel || "Total Cost", x + 9, rowY + 7, { width: w - 100 });
       doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(9).text(money(totalCost), x + w - 88, rowY + 7, { width: 78, align: "right" });
     }
     doc.restore();
@@ -681,6 +684,51 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
     });
   };
 
+  const startReportPage = () => {
+    doc.addPage();
+    drawHeader(true);
+    drawContinuationHeader();
+    bodyStartY = doc.y;
+  };
+
+  // A block is measured before it is drawn. Only oversized fields use manual
+  // line slicing; normal reports keep their original layouts and fonts.
+  const pageFieldBlocks = (w, label, value, maxH) => {
+    const h = measureSmallField(w, value);
+    if (h <= maxH) return [{ height: h, draw: (x, y) => drawSmallField(x, y, w, label, value) }];
+
+    const layout = makeValueLayout(value, w - 18, 8.8, "Helvetica", 1);
+    const raw = ensureText(value);
+    const lineHeight = layout.isArabic ? layout.lineHeight : doc.currentLineHeight(true) + 1;
+    const lines = layout.isArabic ? layout.lines : wrapLogicalLines(raw, w - 18, line => doc.widthOfString(line));
+    const maxLines = Math.max(1, Math.floor((maxH - 36) / lineHeight));
+    const blocks = [];
+    for (let offset = 0; offset < lines.length; offset += maxLines) {
+      const slice = lines.slice(offset, offset + maxLines);
+      const valueHeight = slice.length * lineHeight;
+      const height = Math.max(46, 34 + valueHeight);
+      const title = offset ? `${label} · Continued` : label;
+      blocks.push({ height, draw: (x, y) => {
+        doc.save();
+        doc.roundedRect(x, y, w, height, 9).fillAndStroke(COLORS.soft, COLORS.border);
+        doc.fillColor(COLORS.muted).font("Helvetica-Bold").fontSize(8).text(title, x + 9, y + 9, { width: w - 18 });
+        doc.fillColor(COLORS.text);
+        if (layout.isArabic) {
+          // Slice already shaped/measured logical lines instead of reordering
+          // Arabic text a second time or sending it through PDFKit's wrapper.
+          drawValueLayout({ ...layout, lines: slice, height: valueHeight }, x + 9, y + 24, w - 18);
+        } else {
+          doc.font("Helvetica").fontSize(8.8);
+          slice.forEach((line, i) => {
+            if (line.text) doc.text(line.text, x + 9, y + 24 + i * lineHeight, { lineBreak: false });
+          });
+        }
+        doc.restore();
+      } });
+    }
+    return blocks;
+  };
+
   const drawMaintenanceCard = (item, index) => {
     const { mL, contentW } = metrics();
     const outerPad = 12;
@@ -688,35 +736,22 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
     const innerW = contentW - outerPad * 2;
     const gap = 8;
     const legendReserve = 28;
+    const frameBottom = 14;
+    const frameOverhead = legendReserve + frameBottom;
     const palette = logPalette(item, index);
     const metaH = measureLogMeta(innerW, item);
     const detailsH = maintenanceDetailsMeasure(item, false, innerW);
+    const coreH = metaH + gap + detailsH;
     const needed = Array.isArray(item.sparePartsNeeded) ? item.sparePartsNeeded : [];
     const replaced = Array.isArray(item.spareParts) ? item.spareParts : [];
 
-    // Empty spare-parts tables are intentionally omitted from generated reports.
-    // They remain available in the blank template workflow, but a real log should
-    // only spend PDF space on component tables that contain at least one item.
-    const spareSections = [];
-    if (needed.length) {
-      spareSections.push({
-        title: "Spare Parts Needed",
-        parts: needed,
-        height: measureSparePartsTable(innerW, needed),
-      });
+    // A later log may start on a fresh page, but never abandon an untouched
+    // page containing just the report header. Very tall logs are split below.
+    if (frameOverhead + coreH > metrics().maxY - doc.y && doc.y > bodyStartY + 0.1) {
+      startReportPage();
     }
-    if (replaced.length) {
-      spareSections.push({
-        title: "Spare Parts Replaced",
-        parts: replaced,
-        height: measureSparePartsTable(innerW, replaced),
-      });
-    }
-
-    const tablesH = spareSections.reduce((sum, section, sectionIndex) => {
-      return sum + section.height + (sectionIndex > 0 ? gap : 0);
-    }, 0);
-    const frameH = legendReserve + metaH + gap + detailsH + (spareSections.length ? gap + tablesH : 0) + 14;
+    const blockCapacity = metrics().maxY - bodyStartY - frameOverhead;
+    const blocks = [];
 
     const drawFrameShell = (segmentY, segmentH, continued = false) => {
       doc.save();
@@ -730,86 +765,162 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
       );
     };
 
-    const drawSpareSection = (section, y) => {
-      return drawSparePartsTable(innerX, y, innerW, section.title, section.parts);
-    };
-
-    // Important: do NOT move the whole log to a fresh page just because the
-    // complete log is taller than the remaining space. The old behavior caused
-    // page 1 to contain only the report header/order data while the first log
-    // started on page 2. If the complete log does not fit, start the first log
-    // segment on the current page and continue naturally.
-    let segmentY = doc.y;
-    let available = metrics().maxY - segmentY;
-    const baseSegmentH = legendReserve + metaH + gap + detailsH + 14;
-
-    // Only create a new page when even the log's core (meta + maintenance data)
-    // cannot fit in the remaining area. This avoids blank first pages.
-    if (baseSegmentH > available) {
-      doc.addPage();
-      drawHeader(true);
-      drawContinuationHeader();
-      segmentY = doc.y;
-      available = metrics().maxY - segmentY;
-    }
-
-    // If the entire log fits in this page, keep every non-empty spare-parts table
-    // inside the SAME outer Log One/Log Two frame.
-    if (frameH <= available) {
-      drawFrameShell(segmentY, frameH, false);
-      let cursorY = segmentY + legendReserve;
-      cursorY += drawLogMeta(innerX, cursorY, innerW, item) + gap;
-      drawMaintenanceDetailsFields(item, index, cursorY, false, { x: innerX, w: innerW });
-      cursorY += detailsH;
-      spareSections.forEach((section) => {
-        cursorY += gap;
-        drawSpareSection(section, cursorY);
-        cursorY += section.height;
+    // Keep the original two-column log intact whenever it fits. Otherwise
+    // break at meaningful section/row boundaries, and split only fields that
+    // cannot fit even on an empty page.
+    if (coreH <= blockCapacity) {
+      blocks.push({ height: coreH, draw: (x, y) => {
+        const nextY = y + drawLogMeta(x, y, innerW, item) + gap;
+        drawMaintenanceDetailsFields(item, index, nextY, false, { x, w: innerW });
+      } });
+    } else {
+      const panelPadding = 12;
+      const panelOverhead = 50; // 38pt title + 12pt bottom
+      const panelW = innerW - panelPadding * 2;
+      const fieldW = (panelW - gap) / 2;
+      const smallField = (label, value) => ({
+        label, value,
+        measure: w => measureSmallField(w, value),
+        draw: (x, y, w) => drawSmallField(x, y, w, label, value),
       });
-      doc.y = segmentY + frameH + 10;
-      return;
-    }
+      const checklist = {
+        measure: w => measureChecklistActionField(w, item.maintenanceChecklist, false),
+        draw: (x, y, w) => drawChecklistActionField(x, y, w, item.maintenanceChecklist, false),
+        checklist: true,
+      };
 
-    // Long logs: pack as many component tables as possible into the first frame
-    // segment before creating a continuation page. This keeps the component table
-    // visually inside its log frame whenever page space allows.
-    const firstPageSections = [];
-    let firstSegmentH = baseSegmentH;
-    for (const section of spareSections) {
-      const candidateH = firstSegmentH + gap + section.height;
-      if (candidateH <= available) {
-        firstPageSections.push(section);
-        firstSegmentH = candidateH;
+      const addPanel = (title, children, height) => {
+        blocks.push({ height: panelOverhead + height, draw: (x, y) => {
+          doc.save();
+          doc.roundedRect(x, y, innerW, panelOverhead + height, 15).fillAndStroke("#FFFFFF", COLORS.cardBorder);
+          doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(11.5).text(title, x + 12, y + 12, { width: panelW });
+          doc.restore();
+          children(x + panelPadding, y + 38);
+        } });
+      };
+
+      const addField = (field, title) => {
+        const maxH = blockCapacity - (title ? panelOverhead : 0);
+        const w = title ? panelW : innerW;
+        for (const block of pageFieldBlocks(w, field.label, field.value, maxH)) {
+          if (title) addPanel(title, block.draw, block.height);
+          else blocks.push(block);
+        }
+      };
+
+      const addChecklist = (title) => {
+        const maxH = blockCapacity - panelOverhead;
+        const values = item.maintenanceChecklist || [];
+        if (!values.length) {
+          addPanel(title, (x, y) => drawChecklistActionField(x, y, panelW, [], false), measureChecklistActionField(panelW, [], false));
+          return;
+        }
+        let batch = [];
+        const flush = () => {
+          if (!batch.length) return;
+          const rows = batch;
+          addPanel(title, (x, y) => drawChecklistActionField(x, y, panelW, rows, false), measureChecklistActionField(panelW, rows, false));
+          batch = [];
+        };
+        for (const value of values) {
+          if (measureChecklistActionField(panelW, [...batch, value], false) > maxH) flush();
+          if (measureChecklistActionField(panelW, [value], false) > maxH) {
+            addField(smallField("Maintenance Checklist (checked)", value), title);
+          } else batch.push(value);
+        }
+        flush();
+      };
+
+      const addPair = (title, left, right) => {
+        const height = Math.max(left.measure(fieldW), right.measure(fieldW));
+        if (height + panelOverhead <= blockCapacity) {
+          addPanel(title, (x, y) => {
+            left.draw(x, y, fieldW);
+            right.draw(x + fieldW + gap, y, fieldW);
+          }, height);
+        } else {
+          addField(left, title);
+          const continuedTitle = title.endsWith(" · Continued") ? title : `${title} · Continued`;
+          if (right.checklist) addChecklist(continuedTitle);
+          else addField(right, continuedTitle);
+        }
+      };
+
+      if (metaH <= blockCapacity) {
+        blocks.push({ height: metaH, draw: (x, y) => drawLogMeta(x, y, innerW, item) });
       } else {
-        break;
+        addField(smallField("Technician Name", item.technicianName));
+        addField(smallField("Log Date", item.loggedAt ? formatDateTime(item.loggedAt) : "—"));
+      }
+      addPair("Machine Details", smallField("Component", item.component), smallField("Serial Number", item.serialNumber));
+      addField(smallField("Initial Issue", item.issueDescription));
+      addPair("Maintenance Action", smallField("Resolution Method", item.resolutionMethod), checklist);
+      addPair("Maintenance Action · Continued", smallField("Actual Issue Description", item.actualIssueDescription), smallField("Repair Action", item.repairAction));
+    }
+
+    // Tables normally remain intact in the same log frame. Large tables are
+    // divided by row, with continuous numbering and an overall final total.
+    for (const [title, parts] of [["Spare Parts Needed", needed], ["Spare Parts Replaced", replaced]]) {
+      if (!parts.length) continue;
+      let offset = 0;
+      const overallTotal = parts.reduce((sum, part) => sum + (Number(part.total) || 0), 0);
+      while (offset < parts.length) {
+        let end = offset + 1;
+        while (end < parts.length && measureSparePartsTable(innerW, parts.slice(offset, end + 1)) <= blockCapacity) end += 1;
+        const batch = parts.slice(offset, end);
+        const height = measureSparePartsTable(innerW, batch);
+        const rowOffset = offset;
+        const tableTitle = offset ? `${title} · Continued` : title;
+        if (height <= blockCapacity) {
+          blocks.push({ height, draw: (x, y) => drawSparePartsTable(x, y, innerW, tableTitle, batch, "No spare parts", {
+            rowOffset,
+            ...(end === parts.length ? { totalCost: overallTotal } : { totalLabel: "Subtotal" }),
+          }) });
+        } else {
+          // A single exceptionally tall part name cannot fit a table row on
+          // any page. Keep that row's selected fields without clipping them.
+          const part = batch[0];
+          const fields = sparePartColumns.map(key => `${{ idCode: "ID Code", component: "Component", qty: "Qty", unitCost: "Unit Cost", totalCost: "Total Cost" }[key]}: ${spareCellText(part, key)}`);
+          blocks.push(...pageFieldBlocks(innerW, `${tableTitle} · Row ${offset + 1}`, fields.join("\n"), blockCapacity));
+          if (end === parts.length && sparePartColumns.includes("totalCost")) {
+            blocks.push(...pageFieldBlocks(innerW, "Total Cost", money(overallTotal), blockCapacity));
+          }
+        }
+        offset = end;
       }
     }
 
-    drawFrameShell(segmentY, firstSegmentH, false);
-    let cursorY = segmentY + legendReserve;
-    cursorY += drawLogMeta(innerX, cursorY, innerW, item) + gap;
-    drawMaintenanceDetailsFields(item, index, cursorY, false, { x: innerX, w: innerW });
-    cursorY += detailsH;
-    firstPageSections.forEach((section) => {
-      cursorY += gap;
-      drawSpareSection(section, cursorY);
-      cursorY += section.height;
-    });
-    doc.y = segmentY + firstSegmentH + 10;
-
-    const remainingSections = spareSections.slice(firstPageSections.length);
-    remainingSections.forEach((section) => {
-      const segmentH = legendReserve + section.height + 14;
-      if (doc.y + segmentH > metrics().maxY) {
-        doc.addPage();
-        drawHeader(true);
-        drawContinuationHeader();
+    // Greedily pack measured blocks. Every new page receives at least one
+    // content block, and continuations always get the report header and legend.
+    let offset = 0;
+    while (offset < blocks.length) {
+      const available = metrics().maxY - doc.y;
+      let segmentH = frameOverhead;
+      let end = offset;
+      while (end < blocks.length) {
+        const nextH = segmentH + (end > offset ? gap : 0) + blocks[end].height;
+        if (nextH > available) break;
+        segmentH = nextH;
+        end += 1;
       }
-      const sy = doc.y;
-      drawFrameShell(sy, segmentH, true);
-      drawSpareSection(section, sy + legendReserve);
-      doc.y = sy + segmentH + 10;
-    });
+      if (end === offset) {
+        if (doc.y <= bodyStartY + 0.1) throw new Error("Maintenance PDF block exceeds page content area");
+        startReportPage();
+        continue;
+      }
+
+      const segmentY = doc.y;
+      drawFrameShell(segmentY, segmentH, offset > 0);
+      let cursorY = segmentY + legendReserve;
+      for (let i = offset; i < end; i += 1) {
+        if (i > offset) cursorY += gap;
+        blocks[i].draw(innerX, cursorY);
+        cursorY += blocks[i].height;
+      }
+      doc.y = segmentY + segmentH + 10;
+      offset = end;
+      if (offset < blocks.length) startReportPage();
+    }
   };
 
 
@@ -849,6 +960,7 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
 
   drawHeader(false);
   drawOrderData();
+  bodyStartY = doc.y;
 
   const componentLogs = buildComponentLogs(params);
   componentLogs.forEach((item, index) => {
