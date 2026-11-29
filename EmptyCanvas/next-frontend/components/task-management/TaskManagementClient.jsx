@@ -360,7 +360,7 @@ function MobileTaskDashboard({ tickets, view, selectedDate, onSelectDate, onOpen
     : selected.toLocaleDateString(undefined, { weekday: "long" }).toUpperCase();
 
   return (
-    <section className={`tm-mobile-dashboard${delegatedDesign ? " tm-mobile-dashboard--delegated-final" : ""}`} aria-label="Task Management mobile dashboard">
+    <section className={`tm-mobile-dashboard${delegatedDesign ? " tm-mobile-dashboard--delegated-final" : ""}`} aria-label="Task Management weekly dashboard">
       {canCreate && !delegatedDesign ? (
         <button type="button" className="tm-mobile-add-card" onClick={onCreate} aria-label="Add new task or project">
           <span className="tm-mobile-add-card__copy">
@@ -668,18 +668,18 @@ export default function TaskManagementClient({ view, initialMeta, initialTickets
   const userName = account?.name || account?.username || meta?.currentUser?.name || "...";
 
   return (
-    <section className="task-management-page next-task-classic-parity">
-      <link rel="stylesheet" href="/next/css/task-management-next-parity.css?v=classic-parity-v3-workflow" precedence="erp-detail" />
+    <section className={`task-management-page next-task-classic-parity${calendarOnly ? " tm-weekly-parity" : ""}`}>
+      <link rel="stylesheet" href="/next/css/task-management-next-parity.css?v=classic-parity-v4-weekly" precedence="erp-detail" />
       <link rel="stylesheet" href="/next/css/task-individual-v1.css?v=1" precedence="erp-detail" />
-      {calendarOnly ? <link rel="stylesheet" href="/next/css/task-management-calendar-only-v1.css?v=3" precedence="erp-detail" /> : null}
-      {view === "delegated" ? <link rel="stylesheet" href="/next/css/task-delegated-status-fab-v1.css?v=2" precedence="erp-detail" /> : null}
-      {canCreate ? <link rel="stylesheet" href="/next/css/task-delegated-add-dock-v1.css?v=4" precedence="erp-detail" /> : null}
-      <link rel="stylesheet" href="/next/css/task-create-sheets-v1.css?v=4" precedence="erp-detail" />
+      {calendarOnly ? <link rel="stylesheet" href="/next/css/task-management-calendar-only-v1.css?v=4" precedence="erp-detail" /> : null}
+      {view === "delegated" ? <link rel="stylesheet" href="/next/css/task-delegated-status-fab-v1.css?v=3" precedence="erp-detail" /> : null}
+      {canCreate ? <link rel="stylesheet" href="/next/css/task-delegated-add-dock-v1.css?v=5" precedence="erp-detail" /> : null}
+      <link rel="stylesheet" href="/next/css/task-create-sheets-v1.css?v=5" precedence="erp-detail" />
       <BodyClassSync className="task-management-page" />
       <Toast toast={toast} onClose={() => setToast(null)} />
       <header className="main-header tm-page-header next-task-classic-header">
         <div className="header-row1"><div className="left"><div aria-live="polite" className="greeting-pill"><span className="greeting-avatar"><img alt="Hi icon" src="/next/images/greeting-icon.png" /></span><div className="greet-text"><div className="greet-title">Hi, <span>{userName}</span> 👋</div><div className="greet-sub">{copy.subtitle}</div></div></div></div><div className="right topbar-right">{featureAllowed(account, "notifications.view") ? <NotificationsBell classic canManageRead={featureAllowed(account, "notifications.read_manage")} /> : null}<UserProfileMenu account={account} /></div></div>
-        <div className="header-row2 tm-header-row2"><div className="tm-page-title-wrap"><span className="tm-page-module">Task Management</span><h1 className="page-title">{copy.label}</h1></div>{canCreate ? <button type="button" className="tm-new-ticket tm-new-ticket--header" onClick={() => setCreateMenu(true)}><FeatherIcon name="plus" /><span>Add new</span></button> : null}</div>
+        <div className="header-row2 tm-header-row2"><div className="tm-page-title-wrap"><span className="tm-page-module">Task Management</span><h1 className="page-title">{copy.label}</h1></div>{canCreate && !calendarOnly ? <button type="button" className="tm-new-ticket tm-new-ticket--header" onClick={() => setCreateMenu(true)}><FeatherIcon name="plus" /><span>Add new</span></button> : null}</div>
       </header>
       {bootstrapWarnings.length ? <div className="dashboard-notice"><strong>Some Task Management resources loaded through fallback.</strong><span>The page remains usable while those resources recover.</span></div> : null}
       <main className="container-full-width tm-main">
@@ -694,8 +694,7 @@ export default function TaskManagementClient({ view, initialMeta, initialTickets
           activeStatus={status}
           onStatusChange={setStatus}
         />
-        <div className={`tm-agenda-layout${calendarOnly ? " tm-agenda-layout--calendar-only" : ""}`}>
-          {calendarOnly && canCreate ? <button type="button" className="tm-new-ticket tm-calendar-only-create" onClick={() => setCreateMenu(true)} aria-label="Add new task or project"><FeatherIcon name="plus" /><span>Add new</span></button> : null}
+        {!calendarOnly ? <div className="tm-agenda-layout">
           <CalendarAgenda tickets={agendaTickets} selectedDate={selectedDate} onSelectDate={selectCalendarDate} month={month} onMonthChange={setMonth} onOpenTicket={openTicket} view={view} showArchiveControl={calendarOnly && (status === "archived" || tickets.some((ticket) => ticket?.isArchived))} archiveActive={status === "archived"} onToggleArchive={() => setStatus(status === "archived" ? "all" : "archived")} activeStatus={status} onStatusChange={setStatus} statusCounts={statusCounts} />
           {!calendarOnly ? <section className="tm-tasks-column" aria-label="Task list">
             <div className="tm-mobile-list-heading">
@@ -713,7 +712,7 @@ export default function TaskManagementClient({ view, initialMeta, initialTickets
             </div>
             <section className="tm-ticket-grid" aria-live="polite">{busy ? <div className="modern-loading" role="status"><div className="modern-loading__spinner" /><div className="modern-loading__text">Loading projects</div></div> : activeTickets.length ? activeTickets.map((ticket) => <ProjectCard ticket={ticket} view={view} onOpen={openTicket} onRejected={() => setRejectedReason((ticket.sections || []).find((section) => section.status === "rejected" && text(section.rejectionReason))?.rejectionReason || "No rejected reason was provided.")} key={ticket.id} />) : <div className="tm-empty-state"><div className="tm-empty-state__icon"><FeatherIcon name="git-branch" /></div><h2>{copy.empty}</h2><p>{copy.emptyText}</p></div>}</section>
           </section> : null}
-        </div>
+        </div> : null}
       </main>
       {canCreate ? <DelegatedTaskAddDock onTask={startTask} onProject={startProject} /> : null}
       {createMenu && canCreate ? <TaskPortal><TaskCreateChoice onClose={() => setCreateMenu(false)} onTask={startTask} onProject={startProject} /></TaskPortal> : null}

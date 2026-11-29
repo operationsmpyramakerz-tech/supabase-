@@ -1,9 +1,9 @@
-/* Delegated Tasks only: the approved three-part mobile dock.
+/* Delegated Tasks only: the approved three-part responsive dock.
    The existence of the page-owned portal is the scope marker, so other
    routes, denied accounts and loading shells retain their original dock. */
 .tm-delegated-add-dock { display: none; }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   body.next-classic-shell-active:has(.tm-delegated-add-dock) {
     /* Reuse the normal Classic Home rail dimensions on both ends.
        Only the fluid middle track gives up space for Add. */
@@ -69,6 +69,8 @@
     }
   }
 
+}
+
   .tm-delegated-add-dock::before {
     content: "";
     position: absolute;
@@ -78,7 +80,7 @@
     height: 24px;
     transform: translateY(-50%);
     border-radius: 999px;
-    background: var(--mobile-dock-bg, #0b0c10);
+    background: var(--tm-add-dock-bg, var(--mobile-dock-bg, #0b0c10));
     pointer-events: none;
   }
   /* Explicit, identical geometry in closed/open/pressed/focused states.
@@ -177,7 +179,7 @@
   /* The approved popup has a clean rounded rectangle, with no pointer. */
 
   /* Soften only the page content. The header, detached dock, Add button
-     and menu stay sharp; the effect is scoped to the open mobile chooser. */
+     and menu stay sharp; the effect is scoped to the open chooser. */
   body.next-classic-shell-active:has(.tm-delegated-add-dock) .next-task-classic-parity > :is(.tm-main, .dashboard-notice) {
     filter: none;
     opacity: 1;
@@ -252,5 +254,54 @@
     .tm-delegated-add-dock > .tm-delegated-add-menu,
     .tm-delegated-add-dock__accent,
     .tm-delegated-add-dock__accent svg { transition: none !important; }
+  }
+
+@media (min-width: 769px) {
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host:has(.tm-delegated-add-dock) {
+    --tm-add-dock-gap: var(--desktop-dock-gap, 20px);
+    --tm-add-dock-bg: var(--desktop-dock-bg, #0b0c10);
+    --mobile-home-bridge-w: 9px;
+    /* Keep the normal dock's width. Only guard against a middle rail too
+       narrow for one icon on accounts with very few permitted pages. */
+    --tm-add-dock-min: calc(var(--desktop-dock-home-width) + var(--desktop-dock-home-width) + var(--desktop-dock-gap) + var(--desktop-dock-gap) + 80px);
+    width: min(960px, calc(100% - 64px), max(var(--tm-add-dock-min), calc(var(--desktop-dock-home-width) + var(--desktop-dock-gap) + var(--desktop-dock-pages-width, 766px)))) !important;
+  }
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host > .sidebar-nav:has(> .tm-delegated-add-dock) {
+    grid-template-columns: var(--desktop-dock-home-width) minmax(0, 1fr) var(--desktop-dock-home-width) !important;
+    column-gap: var(--desktop-dock-gap) !important;
+    overflow: visible !important;
+  }
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host > .sidebar-nav:has(> .tm-delegated-add-dock) > .mobile-dock-pages-clip > .mobile-dock-pages-list {
+    gap: 6px !important;
+    padding-inline: 8px !important;
+  }
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host > .sidebar-nav > .tm-delegated-add-dock {
+    box-sizing: border-box;
+    position: relative;
+    z-index: 4;
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    height: var(--desktop-dock-height, 78px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--desktop-dock-radius, 32px);
+    background: var(--tm-add-dock-bg);
+    box-shadow: var(--desktop-dock-shadow);
+    overflow: visible;
+    animation: tm-add-rail-appear .32s cubic-bezier(.22,1,.36,1) backwards;
+  }
+  .tm-delegated-add-dock::before { height: 22px; }
+  body.next-classic-shell-active .tm-delegated-add-dock .tm-delegated-add-dock__trigger > .tm-delegated-add-dock__accent {
+    width: 49px !important; min-width: 49px !important; max-width: 49px !important;
+    height: 49px !important; min-height: 49px !important; max-height: 49px !important;
+  }
+  .tm-delegated-add-dock > .tm-delegated-add-menu { width: 154px; }
+  .tm-delegated-add-menu__choice strong { font-size: 14px; }
+}
+@media (min-width: 769px) and (max-width: 900px) {
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host:has(.tm-delegated-add-dock) {
+    width: min(calc(100% - 44px), max(var(--tm-add-dock-min), calc(var(--desktop-dock-home-width) + var(--desktop-dock-gap) + var(--desktop-dock-pages-width, 766px)))) !important;
   }
 }

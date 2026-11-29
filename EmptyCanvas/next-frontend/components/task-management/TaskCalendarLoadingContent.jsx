@@ -10,10 +10,10 @@ export default function TaskCalendarLoadingContent({ children }) {
   const delegatedDesign = /\/delegated-tasks$/.test(pathname);
   return (
     <>
-      <link rel="stylesheet" href="/next/css/task-management-next-parity.css?v=classic-parity-v3-workflow" precedence="erp-detail" />
-      <link rel="stylesheet" href="/next/css/task-management-calendar-only-v1.css?v=2" precedence="erp-detail" />
-      {delegatedDesign ? <link rel="stylesheet" href="/next/css/task-delegated-status-fab-v1.css?v=2" precedence="erp-detail" /> : null}
-      <section className="task-management-page next-task-classic-parity classic-task-loading tm-calendar-only-loading" aria-busy="true" aria-label="Loading task calendar">
+      <link rel="stylesheet" href="/next/css/task-management-next-parity.css?v=classic-parity-v4-weekly" precedence="erp-detail" />
+      <link rel="stylesheet" href="/next/css/task-management-calendar-only-v1.css?v=4" precedence="erp-detail" />
+      {delegatedDesign ? <link rel="stylesheet" href="/next/css/task-delegated-status-fab-v1.css?v=3" precedence="erp-detail" /> : null}
+      <section className="task-management-page next-task-classic-parity classic-task-loading tm-calendar-only-loading tm-weekly-parity" aria-busy="true" aria-label="Loading task calendar">
         <div className="tm-main">
           <section className={`tm-mobile-dashboard${delegatedDesign ? " tm-mobile-dashboard--delegated-final" : ""}`} aria-hidden="true">
             <section className="tm-mobile-week-card">
@@ -26,12 +26,6 @@ export default function TaskCalendarLoadingContent({ children }) {
               {Array.from({ length: 2 }, (_, i) => <div className="tm-calendar-only-loading__task" key={i}><span /><div><span className="classic-task-loading__line" /><span className="classic-task-loading__line wide" /><span className="classic-task-loading__line" /></div></div>)}
             </section>
           </section>
-          <div className="tm-agenda-layout tm-agenda-layout--calendar-only" aria-hidden="true">
-            <aside className="tm-agenda-column">
-              <section className="tm-agenda-card tm-calendar-card classic-task-loading__calendar"><div className="classic-task-loading__line wide" /><div className="classic-task-loading__calendar-grid">{Array.from({ length: 42 }, (_, i) => <span key={i} />)}</div></section>
-              <section className="tm-agenda-card classic-task-loading__day"><div className="classic-task-loading__line" /><div className="classic-task-loading__line wide" /><div className="classic-task-loading__line" /></section>
-            </aside>
-          </div>
         </div>
       </section>
     </>

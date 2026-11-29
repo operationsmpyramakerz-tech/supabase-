@@ -1,9 +1,8 @@
-/* New Task and Project Information only: existing ERP full-bleed mobile sheet.
-   Desktop, individual-task details/edit, and the workflow builder are unchanged. */
+/* New Task and Project Information only: existing ERP bottom sheet, responsive on desktop.
+   Individual-task details/edit and the workflow builder are unchanged. */
 .tm-create-sheet-badge { display: none; }
 .tm-create-sheet-scroll { display: contents; }
 
-@media (max-width: 768px) {
   body.task-management-page > :is(.tm-direct-overlay, .tm-overlay).tm-create-sheet-overlay {
     box-sizing: border-box;
     display: grid !important;
@@ -110,6 +109,21 @@
   @media (prefers-reduced-motion: reduce) {
     body.task-management-page > :is(.tm-direct-overlay, .tm-overlay).tm-create-sheet-overlay > :is(.tm-direct-panel, .tm-dialog).tm-create-sheet { animation: none !important; }
   }
+
+@media (min-width: 769px) {
+  body.task-management-page > :is(.tm-direct-overlay, .tm-overlay).tm-create-sheet-overlay {
+    place-items: end center !important;
+    padding: 44px 20px 0 !important;
+  }
+  body.task-management-page > :is(.tm-direct-overlay, .tm-overlay).tm-create-sheet-overlay > :is(.tm-direct-panel, .tm-dialog).tm-create-sheet {
+    width: min(100%, 640px) !important;
+    max-width: 640px !important;
+    /* Keep the badge clear of the scroller even after scrolling to the footer. */
+    padding: 32px 0 16px !important;
+  }
+  body.task-management-page .tm-create-sheet > .tm-create-sheet-scroll { padding: 14px 28px 20px; }
+  /* A desktop laptop should show both actions without a scroll where possible. */
+  body.task-management-page .tm-direct-panel.tm-create-sheet .tm-direct-form textarea { min-height: 88px; height: 88px; }
 }
 
 /* V3: creation-only headings and controls; detail/edit/builder remain untouched. */

@@ -24,10 +24,9 @@ export default function DelegatedTaskAddDock({ onTask, onProject }) {
   const trigger = useRef(null);
 
   useLayoutEffect(() => {
-    const media = window.matchMedia("(max-width: 760px)");
     let currentHost = null;
     const syncHost = () => {
-      const candidate = media.matches ? document.querySelector(".classic-app-shell > .sidebar.mobile-dock-structured-host > .sidebar-nav") : null;
+      const candidate = document.querySelector(".classic-app-shell > .sidebar.mobile-dock-structured-host > .sidebar-nav");
       // Wait for ClassicMobileDockStructure to finish moving the original
       // navigation items into their independent rails.
       const next = candidate?.querySelector(":scope > .mobile-dock-home-rail")
@@ -42,10 +41,8 @@ export default function DelegatedTaskAddDock({ onTask, onProject }) {
     // not move, clone, or modify any existing navigation element.
     const observer = new MutationObserver(syncHost);
     observer.observe(document.body, { childList: true, subtree: true });
-    media.addEventListener("change", syncHost);
     return () => {
       observer.disconnect();
-      media.removeEventListener("change", syncHost);
     };
   }, []);
 

@@ -1,5 +1,5 @@
 /* ERP_TASKS_CALENDAR_ONLY_V2 — All Tasks, My Tasks, Delegated Tasks.
-   Mobile keeps the weekly dashboard; desktop keeps the monthly agenda.
+   Both phone and desktop use the same weekly dashboard.
    No duplicate task list or empty second grid column. */
 .task-management-page .tm-agenda-layout.tm-agenda-layout--calendar-only {
   grid-template-columns: minmax(0,1fr) !important;
@@ -9,11 +9,7 @@
   grid-template-columns: minmax(0,1fr) minmax(0,1fr);
   align-items: start;
 }
-@media (max-width: 760px) {
-  .task-management-page .tm-agenda-layout.tm-agenda-layout--calendar-only {
-    display: none !important;
-  }
-}
+.task-management-page .tm-agenda-layout.tm-agenda-layout--calendar-only { display: none !important; }
 /* Delegated Tasks keeps its authorized create action on desktop even
    though the old list toolbar is gone; mobile already has the Add New card. */
 .task-management-page .tm-agenda-layout--calendar-only > .tm-calendar-only-create {
@@ -51,7 +47,7 @@
   border-color: #f97316;
   background: rgba(249,115,22,.10);
 }
-/* Mobile loading displays the same three upper groups, without the old list. */
+/* Shared loading displays the same three upper groups, without the old list. */
 .task-management-page .tm-calendar-only-loading .tm-main { min-height: 0; }
 .tm-calendar-only-loading .tm-calendar-only-loading__toolbar > span,
 .tm-calendar-only-loading .tm-calendar-only-loading__day,
@@ -76,7 +72,6 @@
   animation: erpTaskCalendarLoading 1.5s ease-in-out infinite;
 }
 @keyframes erpTaskCalendarLoading { to { transform: translateX(100%); } }
-@media (max-width: 760px) {
   .tm-calendar-only-loading .tm-calendar-only-loading__toolbar > span { height: 40px; border-radius: 10px; }
   .tm-calendar-only-loading .tm-calendar-only-loading__toolbar > span:nth-child(2) { width: 64%; height: 25px; justify-self: center; }
   .tm-calendar-only-loading .tm-calendar-only-loading__day { min-height: 64px; border-radius: 14px; }
@@ -85,7 +80,6 @@
   .tm-calendar-only-loading .tm-calendar-only-loading__task { display: flex; gap: 10px; align-items: center; padding: 10px; margin-top: 10px; border: 1px solid rgba(127,127,127,.12); border-radius: 17px; }
   .tm-calendar-only-loading .tm-calendar-only-loading__task > span { width: 50px; height: 50px; border-radius: 13px; flex: 0 0 50px; }
   .tm-calendar-only-loading .tm-calendar-only-loading__task > div { display: grid; gap: 6px; flex: 1; }
-}
 html[data-theme="dark"] .tm-calendar-only-loading :is(.tm-calendar-only-loading__toolbar > span,.tm-calendar-only-loading__day,.tm-calendar-only-loading__task > span,.classic-task-loading__line,.classic-task-loading__calendar-grid > span) { background: #30343b; }
 @media (prefers-reduced-motion: reduce) {
   .tm-calendar-only-loading :is(.tm-calendar-only-loading__toolbar > span,.tm-calendar-only-loading__day,.tm-calendar-only-loading__task > span,.classic-task-loading__line,.classic-task-loading__calendar-grid > span)::after { animation: none; }
@@ -137,7 +131,7 @@ html[data-theme="dark"] body.task-management-page :is(.tm-mobile-dashboard .tm-m
   outline: 2px solid #f97316;
   outline-offset: 1px;
 }
-/* Desktop has the same three controls and uses its existing agenda feed. */
+/* Legacy agenda fallback, not rendered in the three weekly views. */
 .task-management-page .tm-desktop-status-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0,1fr));
@@ -184,4 +178,8 @@ html[data-theme="dark"] body.task-management-page :is(.tm-mobile-dashboard .tm-m
 .task-management-page .tm-mobile-task-list[data-status-browse="true"] > .tm-mobile-task-card,
 .task-management-page .tm-day-task-list[data-status-browse="true"] > .tm-agenda-task {
   animation: none !important;
+}
+
+@media (min-width: 761px) {
+  .tm-calendar-only-loading .tm-calendar-only-loading__day { min-height: 84px; }
 }

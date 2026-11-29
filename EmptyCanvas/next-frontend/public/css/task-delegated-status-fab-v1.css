@@ -1,8 +1,7 @@
-/* ERP_DELEGATED_STATUS_FAB_V1 — approved Delegated Tasks mobile design.
+/* ERP_DELEGATED_STATUS_FAB_V1 — approved Delegated Tasks responsive design.
    Scoped to Delegated Tasks (including its route-level loading skeleton). */
 .tm-delegated-create-fab { display: none !important; }
 
-@media (max-width: 760px) {
   .task-management-page .tm-mobile-dashboard--delegated-final .tm-mobile-summary-grid {
     gap: 7px;
     margin-top: 10px;
@@ -91,6 +90,7 @@
     outline-offset: 3px;
   }
 
+@media (max-width: 760px) {
   /* Use the shell's dock-safe clearance (80px dock + 18px offset + 28px gap).
      Both this button and the scroll clearance share the same safe-area-aware offset. */
   .task-management-page.tm-delegated-with-fab {
@@ -130,6 +130,8 @@
     transform: scale(.96);
   }
 
+}
+
   /* Same frame and height while the calendar is loading — never the old white cards. */
   .tm-calendar-only-loading .tm-mobile-dashboard--delegated-final .tm-mobile-summary-card {
     grid-template-rows: 22px 26px;
@@ -155,12 +157,17 @@
     grid-column: 1;
     grid-row: 2;
   }
-}
 
-@media (max-width: 760px) {
   /* The global dark-mode rule is important; retain the same sculpted frame in dark mode. */
   html[data-theme="dark"] body.task-management-page .tm-mobile-dashboard--delegated-final .tm-mobile-summary-card {
     background: linear-gradient(150deg, #303133 0%, #202122 48%, #171819 100%) !important;
     border-color: #151515 !important;
   }
+
+@media (min-width: 761px) {
+  .task-management-page.tm-weekly-parity .tm-mobile-dashboard--delegated-final .tm-mobile-summary-card {
+    min-height: 84px;
+    padding: 12px 14px;
+  }
+  .tm-calendar-only-loading .tm-mobile-dashboard--delegated-final .tm-mobile-summary-card { grid-template-rows: 28px 34px; }
 }
