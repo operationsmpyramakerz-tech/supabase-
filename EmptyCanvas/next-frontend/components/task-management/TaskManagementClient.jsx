@@ -23,6 +23,11 @@ const STATUS_OPTIONS = [
   ["completed", "Completed", "check-circle"],
   ["archived", "Archive", "archive"],
 ];
+const TASK_STATUS_CARDS = [
+  ["not_started", "Not started", "tm-pause"],
+  ["in_progress", "In progress", "tm-sync"],
+  ["completed", "Done", "tm-done"],
+];
 const PRIORITIES = ["Low", "Normal", "High", "Urgent"];
 const CALENDAR_ONLY_VIEWS = new Set(["all", "my", "delegated"]);
 const VIEW_COPY = {
@@ -239,7 +244,9 @@ function StatusPill({ status, archived = false, onRejected = null }) {
 }
 
 
-function CalendarAgenda({ tickets, selectedDate, onSelectDate, month, onMonthChange, onOpenTicket, view, showArchiveControl = false, archiveActive = false, onToggleArchive }) {
+function CalendarAgenda({ tickets, selectedDate, onSelectDate, month, onMonthChange, onOpenTicket, view, showArchiveControl = false, archiveActive = false, onToggleArchive, activeStatus, onStatusChange, statusCounts }) {
+  const statusBrowse = CALENDAR_ONLY_VIEWS.has(view) && TASK_STATUS_CARDS.find(([key]) => key === activeStatus);
+  const statusTitle = statusBrowse?.[1];
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
   const firstMondayOffset = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
@@ -249,7 +256,7 @@ function CalendarAgenda({ tickets, selectedDate, onSelectDate, month, onMonthCha
     const key = dateKey(ticket?.dueDate);
     if (key) counts.set(key, (counts.get(key) || 0) + 1);
   }
-  const selectedTasks = tickets.filter((ticket) => dateKey(ticket?.dueDate) === selectedDate);
+  const selectedTasks = statusBrowse ? tickets : tickets.filter((ticket) => dateKey(ticket?.dueDate) === selectedDate);
   const selected = dateFromKey(selectedDate) || new Date();
   const isToday = selectedDate === todayKey();
   return (
@@ -274,27 +281,33 @@ function CalendarAgenda({ tickets, selectedDate, onSelectDate, month, onMonthCha
             if (count) classes.push("has-tasks");
             if (key === selectedDate) classes.push("is-selected");
             if (key === todayKey()) classes.push("is-today");
-            return <button type="button" key={key} className={classes.join(" ")} onClick={() => onSelectDate(key)} aria-selected={key === selectedDate}><span>{date.getDate()}</span></button>;
+            return <button type="button" key={key} className={classes.join(" ")} onClick={() => onSelectDate(key)} aria-selected={key === selectedDate} aria-current={key === todayKey() ? "date" : undefined}><span>{date.getDate()}</span></button>;
           })}
         </div>
         <div className="tm-calendar-legend"><span><i className="tm-calendar-legend__empty" />Empty day</span><span><i className="tm-calendar-legend__busy" />Has tasks</span></div>
       </section>
       <section className="tm-agenda-card tm-day-tasks-card">
+        {CALENDAR_ONLY_VIEWS.has(view) ? <div className="tm-desktop-status-grid" aria-label="Task summary">
+          {TASK_STATUS_CARDS.map(([key, label, icon]) => <button type="button" key={key} className={`tm-desktop-status-card tm-desktop-status-card--${key}`} aria-pressed={activeStatus === key} aria-controls="tmDesktopTaskFeed" onClick={() => onStatusChange(activeStatus === key ? "all" : key)}>
+            <span>{label}<FeatherIcon name={icon}/></span><strong>{statusCounts?.[key] || 0}</strong>
+          </button>)}
+        </div> : null}
         <div className="tm-day-tasks-head">
-          <div className="tm-day-date-block"><b>{selected.getDate()}</b><span>{selected.toLocaleDateString(undefined, { weekday: "long" })}</span></div>
-          <div className="tm-day-tasks-title"><span>{isToday ? "Today" : selected.toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span><h2>{isToday ? "Today tasks" : `Tasks on ${selected.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}</h2></div>
+          {!statusBrowse ? <div className="tm-day-date-block"><b>{selected.getDate()}</b><span>{selected.toLocaleDateString(undefined, { weekday: "long" })}</span></div> : null}
+          <div className="tm-day-tasks-title"><span>{statusBrowse ? "All dates" : isToday ? "Today" : selected.toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span><h2>{statusBrowse ? statusTitle : isToday ? "Today tasks" : `Tasks on ${selected.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}</h2></div>
+          {statusBrowse ? <button type="button" className="tm-status-clear" onClick={() => onStatusChange("all")} aria-label="Return to selected date"><FeatherIcon name="x" />Clear</button> : null}
           {showArchiveControl ? <button type="button" className="tm-calendar-only-archive" aria-label={archiveActive ? "Show active tasks" : "Show archived tasks"} title={archiveActive ? "Show active tasks" : "Show archived tasks"} aria-pressed={archiveActive} onClick={onToggleArchive}><FeatherIcon name="archive" /></button> : null}
           <span className="tm-day-tasks-count">{selectedTasks.length}</span>
         </div>
-        <div className="tm-day-task-list" aria-live="polite">
+        <div className="tm-day-task-list" id="tmDesktopTaskFeed" data-status-browse={Boolean(statusBrowse)} aria-live="polite">
           {selectedTasks.length ? selectedTasks.map((ticket) => {
             const stats = ticketStats(ticket, view);
             return <article className="tm-agenda-task" role="button" tabIndex={0} onClick={() => onOpenTicket(ticket)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onOpenTicket(ticket); }} key={ticket.id}>
               <span className={`tm-agenda-task__priority tm-agenda-task__priority--${priorityKey(ticket.priority)}`} />
-              <span className="tm-agenda-task__body"><small>{ticket.kind === "task" ? "Task · " : ""}{ticket.ticketCode}</small><b>{ticket.title}</b><span>{ticket.kind === "task" ? `Assigned to ${ticket.directAssigneeName} · ` : ""}{CALENDAR_ONLY_VIEWS.has(view) && ticket.isArchived ? "Archived" : statusLabel(ticket.status)} · {stats.completed}/{stats.total} complete</span></span>
+              <span className="tm-agenda-task__body"><small>{ticket.kind === "task" ? "Task · " : ""}{ticket.ticketCode}</small><b>{ticket.title}</b><span>{ticket.kind === "task" ? `Assigned to ${ticket.directAssigneeName} · ` : ""}{CALENDAR_ONLY_VIEWS.has(view) && ticket.isArchived ? "Archived" : statusLabel(ticket.status)} · {stats.completed}/{stats.total} complete{statusBrowse ? ` · ${dateFromKey(dateKey(ticket.dueDate))?.toLocaleDateString(undefined, {day:"numeric",month:"short",year:"numeric"}) || "No due date"}` : ""}</span></span>
               <span className="tm-agenda-task__actions"><span className={`tm-agenda-task__progress-ring tm-status--${ticket.status}`} style={{ "--tm-agenda-progress": `${stats.progress}%` }}><b>{stats.progress}%</b></span><CreatorProfileButton ticket={ticket} className="tm-agenda-task__creator" /></span>
             </article>;
-          }) : <div className="tm-agenda-empty"><FeatherIcon name="calendar" /><b>No tasks on this date</b><span>Select a dark calendar day to view its scheduled tasks.</span></div>}
+          }) : <div className="tm-agenda-empty"><FeatherIcon name="calendar" /><b>{statusBrowse ? "No tasks with this status" : "No tasks on this date"}</b><span>{statusBrowse ? "Select another status or clear the filter to return to the calendar." : "Select a dark calendar day to view its scheduled tasks."}</span></div>}
         </div>
       </section>
     </aside>
@@ -303,7 +316,6 @@ function CalendarAgenda({ tickets, selectedDate, onSelectDate, month, onMonthCha
 
 function MobileTaskDashboard({ tickets, view, selectedDate, onSelectDate, onOpenTicket, canCreate, onCreate, activeStatus, onStatusChange }) {
   const selected = dateFromKey(selectedDate) || new Date();
-  const today = new Date();
   const todayValue = todayKey();
   const weekStart = new Date(selected);
   weekStart.setDate(selected.getDate() - ((selected.getDay() + 6) % 7));
@@ -314,17 +326,18 @@ function MobileTaskDashboard({ tickets, view, selectedDate, onSelectDate, onOpen
   });
   const allTickets = Array.isArray(tickets) ? tickets : [];
   const liveTickets = allTickets.filter((ticket) => !ticket?.isArchived);
-  // All three task views use the calendar as their only task list. Keep the
-  // status cards and archive control connected to the authorized day feed.
+  // Reuse the authorized calendar feed: a status card shows every matching
+  // task/project across dates, without bringing back a duplicate task list.
   const calendarOnly = CALENDAR_ONLY_VIEWS.has(view);
   const delegatedDesign = view === "delegated";
+  const statusBrowse = calendarOnly && TASK_STATUS_CARDS.find(([key]) => key === activeStatus);
   const archiveActive = calendarOnly && activeStatus === "archived";
   const showArchiveControl = calendarOnly && (archiveActive || allTickets.some((ticket) => ticket?.isArchived));
   const dayTickets = calendarOnly
     ? (archiveActive ? allTickets.filter((ticket) => ticket?.isArchived) : liveTickets.filter((ticket) => activeStatus === "all" || ticket?.status === activeStatus))
     : liveTickets;
   const selectedTasks = dayTickets
-    .filter((ticket) => dateKey(ticket?.dueDate) === selectedDate)
+    .filter((ticket) => statusBrowse || dateKey(ticket?.dueDate) === selectedDate)
     .sort((a, b) => text(a?.ticketCode).localeCompare(text(b?.ticketCode), undefined, { numeric: true }));
   const dayCounts = new Map();
   for (const ticket of dayTickets) {
@@ -380,6 +393,7 @@ function MobileTaskDashboard({ tickets, view, selectedDate, onSelectDate, onOpen
                 className={`tm-mobile-week-day${selectedDay ? " is-selected" : ""}${current ? " is-today" : ""}${count ? " has-tasks" : ""}`}
                 onClick={() => onSelectDate(key)}
                 aria-pressed={selectedDay}
+                aria-current={current ? "date" : undefined}
                 aria-label={`${day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}${count ? `, ${count} task${count === 1 ? "" : "s"}` : ""}`}
               >
                 <span>{day.toLocaleDateString(undefined, { weekday: "short" })}</span>
@@ -392,17 +406,17 @@ function MobileTaskDashboard({ tickets, view, selectedDate, onSelectDate, onOpen
       </section>
 
       <section className="tm-mobile-summary-grid" aria-label="Task summary">
-        <button type="button" className={`tm-mobile-summary-card tm-mobile-summary-card--not-started${activeStatus === "not_started" ? " is-active" : ""}`} onClick={() => onStatusChange(activeStatus === "not_started" ? "all" : "not_started")} aria-pressed={activeStatus === "not_started"}>
+        <button type="button" className={`tm-mobile-summary-card tm-mobile-summary-card--not-started${activeStatus === "not_started" ? " is-active" : ""}`} onClick={() => onStatusChange(activeStatus === "not_started" ? "all" : "not_started")} aria-pressed={activeStatus === "not_started"} aria-controls="tmMobileTaskFeed">
           {delegatedDesign ? <><span className="tm-delegated-status-label">Not started</span><span className="tm-delegated-status-icon"><FeatherIcon name="tm-pause" /></span></> : <span><FeatherIcon name="circle" /> Not started</span>}
           <strong>{statusCounts.not_started}</strong>
           {!delegatedDesign ? <small>waiting to begin</small> : null}
         </button>
-        <button type="button" className={`tm-mobile-summary-card tm-mobile-summary-card--progress${activeStatus === "in_progress" ? " is-active" : ""}`} onClick={() => onStatusChange(activeStatus === "in_progress" ? "all" : "in_progress")} aria-pressed={activeStatus === "in_progress"}>
+        <button type="button" className={`tm-mobile-summary-card tm-mobile-summary-card--progress${activeStatus === "in_progress" ? " is-active" : ""}`} onClick={() => onStatusChange(activeStatus === "in_progress" ? "all" : "in_progress")} aria-pressed={activeStatus === "in_progress"} aria-controls="tmMobileTaskFeed">
           {delegatedDesign ? <><span className="tm-delegated-status-label">In progress</span><span className="tm-delegated-status-icon"><FeatherIcon name="tm-sync" /></span></> : <span><FeatherIcon name="activity" /> In progress</span>}
           <strong>{statusCounts.in_progress}</strong>
           {!delegatedDesign ? <small>active workflow</small> : null}
         </button>
-        <button type="button" className={`tm-mobile-summary-card tm-mobile-summary-card--done${activeStatus === "completed" ? " is-active" : ""}`} onClick={() => onStatusChange(activeStatus === "completed" ? "all" : "completed")} aria-pressed={activeStatus === "completed"}>
+        <button type="button" className={`tm-mobile-summary-card tm-mobile-summary-card--done${activeStatus === "completed" ? " is-active" : ""}`} onClick={() => onStatusChange(activeStatus === "completed" ? "all" : "completed")} aria-pressed={activeStatus === "completed"} aria-controls="tmMobileTaskFeed">
           {delegatedDesign ? <><span className="tm-delegated-status-label">Done</span><span className="tm-delegated-status-icon"><FeatherIcon name="tm-done" /></span></> : <span><FeatherIcon name="check-circle" /> Done</span>}
           <strong>{statusCounts.completed}</strong>
           {!delegatedDesign ? <small>completed projects</small> : null}
@@ -412,22 +426,23 @@ function MobileTaskDashboard({ tickets, view, selectedDate, onSelectDate, onOpen
       <section className="tm-mobile-day-feed" aria-labelledby="tmMobileDayTitle">
         <div className="tm-mobile-day-feed__head">
           <div>
-            <span>{selectedLabel}</span>
-            <h3 id="tmMobileDayTitle">{selected.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</h3>
+            <span>{statusBrowse ? "ALL DATES" : selectedLabel}</span>
+            <h3 id="tmMobileDayTitle">{statusBrowse ? statusBrowse[1] : selected.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</h3>
           </div>
+          {statusBrowse ? <button type="button" className="tm-status-clear" onClick={() => onStatusChange("all")} aria-label="Return to selected date"><FeatherIcon name="x" />Clear</button> : null}
           {showArchiveControl ? <button type="button" className="tm-calendar-only-archive" aria-label={archiveActive ? "Show active tasks" : "Show archived tasks"} title={archiveActive ? "Show active tasks" : "Show archived tasks"} aria-pressed={archiveActive} onClick={() => onStatusChange(archiveActive ? "all" : "archived")}><FeatherIcon name="archive" /></button> : null}
           <b>{selectedTasks.length}</b>
         </div>
-        <div className="tm-mobile-task-list">
+        <div className="tm-mobile-task-list" id="tmMobileTaskFeed" data-status-browse={Boolean(statusBrowse)} aria-live="polite">
           {selectedTasks.length ? selectedTasks.map((ticket) => {
             const stats = ticketStats(ticket, view);
-            const due = dateFromKey(dateKey(ticket?.dueDate)) || selected;
+            const due = dateFromKey(dateKey(ticket?.dueDate));
             const departments = ticketDepartments(ticket);
             return (
               <button type="button" className="tm-mobile-task-card" key={ticket.id} onClick={() => onOpenTicket(ticket)}>
                 <span className="tm-mobile-task-card__date">
-                  <strong>{String(due.getDate()).padStart(2, "0")}</strong>
-                  <small>{due.toLocaleDateString(undefined, { month: "short" })}</small>
+                  <strong>{due ? String(due.getDate()).padStart(2, "0") : "—"}</strong>
+                  <small>{due ? due.toLocaleDateString(undefined, { month: "short", ...(statusBrowse && due.getFullYear() !== selected.getFullYear() ? {year:"2-digit"} : {}) }) : "No date"}</small>
                 </span>
                 <span className="tm-mobile-task-card__body">
                   <span>{ticket.kind === "task" ? "Task · " : ""}{ticket.ticketCode || "Project"}</span>
@@ -443,8 +458,8 @@ function MobileTaskDashboard({ tickets, view, selectedDate, onSelectDate, onOpen
           }) : (
             <div className="tm-mobile-day-empty">
               <span><FeatherIcon name="calendar" /></span>
-              <strong>No tasks on this date</strong>
-              <small>Select another day from the week above{canCreate ? (delegatedDesign ? " or tap + to add a task or project." : " or use the Add new card above.") : "."}</small>
+              <strong>{statusBrowse ? "No tasks with this status" : "No tasks on this date"}</strong>
+              <small>{statusBrowse ? "Select another status or tap Clear to return to the calendar." : <>Select another day from the week above{canCreate ? (delegatedDesign ? " or tap + to add a task or project." : " or use the Add new card above.") : "."}</>}</small>
             </div>
           )}
         </div>
@@ -573,6 +588,12 @@ export default function TaskManagementClient({ view, initialMeta, initialTickets
     return true;
   }), [tickets, status, filterStatus, department, priority]);
   const agendaTickets = useMemo(() => tickets.filter((ticket) => status === "archived" ? ticket.isArchived : (!ticket.isArchived && (status === "all" || ticket.status === status))), [tickets, status]);
+  const statusCounts = useMemo(() => Object.fromEntries(TASK_STATUS_CARDS.map(([key]) => [key, tickets.filter(ticket => !ticket?.isArchived && ticket?.status === key).length])), [tickets]);
+  const selectCalendarDate = (key) => {
+    setSelectedDate(key);
+    // Date navigation returns to the regular day view, but preserves Archive.
+    if (TASK_STATUS_CARDS.some(([statusKey]) => statusKey === status)) setStatus("all");
+  };
   const clearFilters = () => { setDepartment("all"); setFilterStatus("all"); setPriority("all"); };
   const openTicket = async (ticket, { force = false } = {}) => {
     if (!ticket?.id) return;
@@ -650,7 +671,7 @@ export default function TaskManagementClient({ view, initialMeta, initialTickets
     <section className="task-management-page next-task-classic-parity">
       <link rel="stylesheet" href="/next/css/task-management-next-parity.css?v=classic-parity-v3-workflow" precedence="erp-detail" />
       <link rel="stylesheet" href="/next/css/task-individual-v1.css?v=1" precedence="erp-detail" />
-      {calendarOnly ? <link rel="stylesheet" href="/next/css/task-management-calendar-only-v1.css?v=2" precedence="erp-detail" /> : null}
+      {calendarOnly ? <link rel="stylesheet" href="/next/css/task-management-calendar-only-v1.css?v=3" precedence="erp-detail" /> : null}
       {view === "delegated" ? <link rel="stylesheet" href="/next/css/task-delegated-status-fab-v1.css?v=2" precedence="erp-detail" /> : null}
       {canCreate ? <link rel="stylesheet" href="/next/css/task-delegated-add-dock-v1.css?v=4" precedence="erp-detail" /> : null}
       <link rel="stylesheet" href="/next/css/task-create-sheets-v1.css?v=4" precedence="erp-detail" />
@@ -666,7 +687,7 @@ export default function TaskManagementClient({ view, initialMeta, initialTickets
           tickets={tickets}
           view={view}
           selectedDate={selectedDate}
-          onSelectDate={setSelectedDate}
+          onSelectDate={selectCalendarDate}
           onOpenTicket={openTicket}
           canCreate={canCreate}
           onCreate={() => setCreateMenu(true)}
@@ -675,7 +696,7 @@ export default function TaskManagementClient({ view, initialMeta, initialTickets
         />
         <div className={`tm-agenda-layout${calendarOnly ? " tm-agenda-layout--calendar-only" : ""}`}>
           {calendarOnly && canCreate ? <button type="button" className="tm-new-ticket tm-calendar-only-create" onClick={() => setCreateMenu(true)} aria-label="Add new task or project"><FeatherIcon name="plus" /><span>Add new</span></button> : null}
-          <CalendarAgenda tickets={agendaTickets} selectedDate={selectedDate} onSelectDate={setSelectedDate} month={month} onMonthChange={setMonth} onOpenTicket={openTicket} view={view} showArchiveControl={calendarOnly && (status === "archived" || tickets.some((ticket) => ticket?.isArchived))} archiveActive={status === "archived"} onToggleArchive={() => setStatus(status === "archived" ? "all" : "archived")} />
+          <CalendarAgenda tickets={agendaTickets} selectedDate={selectedDate} onSelectDate={selectCalendarDate} month={month} onMonthChange={setMonth} onOpenTicket={openTicket} view={view} showArchiveControl={calendarOnly && (status === "archived" || tickets.some((ticket) => ticket?.isArchived))} archiveActive={status === "archived"} onToggleArchive={() => setStatus(status === "archived" ? "all" : "archived")} activeStatus={status} onStatusChange={setStatus} statusCounts={statusCounts} />
           {!calendarOnly ? <section className="tm-tasks-column" aria-label="Task list">
             <div className="tm-mobile-list-heading">
               <div><span>PROJECTS</span><h2>{copy.label}</h2></div>
