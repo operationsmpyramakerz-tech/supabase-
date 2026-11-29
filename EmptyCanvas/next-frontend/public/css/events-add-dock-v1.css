@@ -1,9 +1,9 @@
-/* Events calendar only: the approved three-part mobile dock.
+/* Events calendar only: the approved three-part responsive dock.
    The existence of the page-owned portal is the scope marker, so other
    routes, denied accounts and loading shells retain their original dock. */
 .events-add-dock { display: none; }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   body.next-classic-shell-active:has(.events-add-dock) {
     /* Reuse the normal Classic Home rail dimensions on both ends.
        Only the fluid middle track gives up space for Add. */
@@ -46,6 +46,8 @@
     animation: events-add-rail-appear .32s cubic-bezier(.22,1,.36,1) backwards;
   }
 
+}
+
   .events-add-dock::before {
     content: "";
     position: absolute;
@@ -55,7 +57,7 @@
     height: 24px;
     transform: translateY(-50%);
     border-radius: 999px;
-    background: var(--mobile-dock-bg, #0b0c10);
+    background: var(--events-add-dock-bg, var(--mobile-dock-bg, #0b0c10));
     pointer-events: none;
   }
   /* Explicit, identical geometry in closed/open/pressed/focused states.
@@ -120,7 +122,7 @@
   }
 
   /* Soften only the page content. The header, detached dock, Add button
-     and menu stay sharp; the effect is scoped to the open mobile chooser. */
+     and menu stay sharp; the effect is scoped to the open chooser. */
   body.next-classic-shell-active:has(.events-add-dock) .agenda-v2.events-calendar-shell > :is(.agenda-top, .agenda-layout) {
     filter: none;
     opacity: 1;
@@ -146,7 +148,6 @@
     .events-add-dock__accent,
     .events-add-dock__accent svg { transition: none !important; }
   }
-}
 
   /* No pointer or modal. A compact, black, right-anchored second rail with
      exactly two vertically stacked, labeled actions. */
@@ -243,4 +244,54 @@
 .events-add-menu__choice:disabled:hover { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .events-add-inline > .events-add-menu { transition: none !important; }
+}
+
+@media (min-width: 769px) {
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host:has(.events-add-dock) {
+    --events-add-dock-gap: var(--desktop-dock-gap, 20px);
+    --events-add-dock-bg: var(--desktop-dock-bg, #0b0c10);
+    --mobile-home-bridge-w: 9px;
+    /* Keep the normal dock's width. Only guard against a middle rail too
+       narrow for one icon on accounts with very few permitted pages. */
+    --events-add-dock-min: calc(var(--desktop-dock-home-width) + var(--desktop-dock-home-width) + var(--desktop-dock-gap) + var(--desktop-dock-gap) + 80px);
+    width: min(960px, calc(100% - 64px), max(var(--events-add-dock-min), calc(var(--desktop-dock-home-width) + var(--desktop-dock-gap) + var(--desktop-dock-pages-width, 766px)))) !important;
+  }
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host > .sidebar-nav:has(> .events-add-dock) {
+    grid-template-columns: var(--desktop-dock-home-width) minmax(0, 1fr) var(--desktop-dock-home-width) !important;
+    column-gap: var(--desktop-dock-gap) !important;
+    overflow: visible !important;
+  }
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host > .sidebar-nav:has(> .events-add-dock) > .mobile-dock-pages-clip > .mobile-dock-pages-list {
+    gap: 6px !important;
+    padding-inline: 8px !important;
+  }
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host > .sidebar-nav > .events-add-dock {
+    box-sizing: border-box;
+    position: relative;
+    z-index: 4;
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    height: var(--desktop-dock-height, 78px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--desktop-dock-radius, 32px);
+    background: var(--events-add-dock-bg);
+    box-shadow: var(--desktop-dock-shadow);
+    overflow: visible;
+    animation: events-add-rail-appear .32s cubic-bezier(.22,1,.36,1) backwards;
+  }
+  .events-add-dock::before { height: 22px; }
+  body.next-classic-shell-active .events-add-dock .events-add-dock__trigger > .events-add-dock__accent {
+    width: 49px !important; min-width: 49px !important; max-width: 49px !important;
+    height: 49px !important; min-height: 49px !important; max-height: 49px !important;
+  }
+  .events-add-dock > .events-add-menu { width: 224px; }
+  .events-add-menu__choice strong { font-size: 14px; }
+}
+@media (min-width: 769px) and (max-width: 900px) {
+  body.next-classic-shell-active .classic-app-shell > .sidebar.mobile-dock-structured-host:has(.events-add-dock) {
+    width: min(calc(100% - 44px), max(var(--events-add-dock-min), calc(var(--desktop-dock-home-width) + var(--desktop-dock-gap) + var(--desktop-dock-pages-width, 766px)))) !important;
+  }
 }

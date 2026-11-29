@@ -1,0 +1,86 @@
+/* Events calendar only: preserve the phone layout and expose the same
+   vertical agenda at desktop widths, without changing any event data. */
+.agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-selected {
+  background: #0b1020 !important;
+  border-color: #111827;
+  color: #fff !important;
+  box-shadow: 0 9px 18px rgba(15,23,42,.18);
+}
+.agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-selected > small {
+  color: rgba(255,255,255,.78) !important;
+}
+.agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-selected > strong {
+  color: #fff !important;
+}
+/* Today still has its separate outline from events.css; the two dots keep
+   their existing pending/confirmed colors on the dark selected tile. */
+@media (min-width: 701px) {
+  .agenda-v2.events-calendar-shell {
+    max-width: 960px !important;
+    width: 100%;
+    margin-inline: auto;
+    padding: 6px 12px 84px !important;
+  }
+  .agenda-v2.events-calendar-shell > .agenda-top { margin-bottom: 12px; }
+  .agenda-v2.events-calendar-shell .agenda-stats {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+    padding: 8px;
+    border-radius: 18px;
+  }
+  .agenda-v2.events-calendar-shell .agenda-stat {
+    min-height: 60px;
+    padding: 8px 12px;
+    gap: 10px;
+    border-radius: 12px;
+  }
+  .agenda-v2.events-calendar-shell .agenda-stat-icon { width: 36px; height: 36px; flex-basis: 36px; }
+  .agenda-v2.events-calendar-shell .agenda-stat-icon svg { width: 21px; height: 21px; }
+  .agenda-v2.events-calendar-shell .agenda-stat small { font-size: .85rem; }
+  .agenda-v2.events-calendar-shell .agenda-stat strong { font-size: 1.45rem; }
+  .agenda-v2.events-calendar-shell > .agenda-layout {
+    grid-template-columns: minmax(0,1fr);
+    gap: 12px;
+  }
+  .agenda-v2.events-calendar-shell .agenda-calendar { padding: 13px; }
+  .agenda-v2.events-calendar-shell .agenda-calendar .agenda-month {
+    --agenda-week-nav-size: 42px;
+    margin-bottom: 12px;
+  }
+  .agenda-v2.events-calendar-shell .agenda-month-title h3 { font-size: 1.2rem; }
+  .agenda-v2.events-calendar-shell .agenda-month-title small { font-size: .75rem; }
+  .agenda-v2.events-calendar-shell .agenda-days { gap: 8px; }
+  .agenda-v2.events-calendar-shell .agenda-day {
+    min-height: 84px;
+    padding: 9px 4px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+  .agenda-v2.events-calendar-shell .agenda-day > small { font-size: .75rem; }
+  .agenda-v2.events-calendar-shell .agenda-day > strong { font-size: 1.1rem; }
+  .agenda-v2.events-calendar-shell .agenda-day .agenda-dot { width: 7px; height: 7px; }
+  .agenda-v2.events-calendar-shell .agenda-legend { margin-top: 12px; padding-top: 12px; font-size: .8rem; }
+  .agenda-v2.events-calendar-shell .agenda-list { padding: 10px; }
+  .agenda-v2.events-calendar-shell .agenda-list .agenda-toolbar {
+    grid-template-columns: minmax(0,1fr) 44px;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .agenda-v2.events-calendar-shell .agenda-list .agenda-tabs > button {
+    flex: 1 1 0;
+    min-height: 38px;
+    font-size: .85rem;
+  }
+  .agenda-v2.events-calendar-shell .agenda-list .agenda-tabs > button > svg { display: none; }
+  .agenda-v2.events-calendar-shell .agenda-status-filter > .agenda-status-filter-trigger {
+    width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  }
+  .agenda-v2.events-calendar-shell .agenda-row { min-height: 76px; }
+  .agenda-v2.events-calendar-shell .agenda-row-date { min-height: 54px; }
+  .agenda-v2.events-calendar-shell .agenda-row-main > strong { font-size: 1rem; }
+  .agenda-v2.events-calendar-shell .agenda-row-main > span > span { font-size: .8rem; }
+  .agenda-v2.events-calendar-shell .agenda-status { font-size: .75rem; }
+  .agenda-v2.events-calendar-shell .agenda-empty { min-height: 176px; font-size: .88rem; }
+  .agenda-v2.events-calendar-shell .agenda-empty > strong { font-size: 1.05rem; }
+  .agenda-v2.events-calendar-shell .agenda-empty > svg { width: 29px; height: 29px; }
+}

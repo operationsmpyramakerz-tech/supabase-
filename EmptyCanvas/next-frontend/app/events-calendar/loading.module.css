@@ -2,7 +2,7 @@
 .erpEventsLoadingRoot {
   width: 100%;
   min-width: 0;
-  max-width: 1500px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 22px clamp(14px, 3vw, 32px) 86px;
   box-sizing: border-box;
@@ -19,7 +19,7 @@
 }
 @keyframes erpEventsShimmer { to { transform: translateX(100%); } }
 @keyframes erpEventsSkeletonIn { from { opacity: 0; transform: translate3d(0,11px,0); } to { opacity: 1; transform: none; } }
-.stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-bottom: 16px; }
+.stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-bottom: 16px; }
 .stat {
   display: flex; align-items: center; min-width: 0; gap: 13px;
   border-radius: 17px; border: 1px solid #eef0f3; padding: 15px 13px;
@@ -40,7 +40,7 @@
 .statNumber { width: 31px; height: 21px; background: rgba(255,255,255,.44); }
 .pending .statTitle, .confirmed .statTitle, .archived .statTitle,
 .pending .statNumber, .confirmed .statNumber, .archived .statNumber { background: rgba(73,81,92,.18); }
-.layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; gap: 15px; }
+.layout { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 15px; }
 .left { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .calendar, .agenda { border-radius: 22px; border: 1px solid #e9ebef; background: #fff; padding: 17px; animation: erpEventsSkeletonIn 470ms cubic-bezier(.22,1,.36,1) backwards; }
 .calendar { animation-delay: 235ms; }
@@ -51,7 +51,6 @@
 .day { height: 68px; border-radius: 13px; background: #f0f1f4; }
 .legend { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #edeef2; }
 .legendItem { width: 100px; height: 10px; }
-.add { height: 56px; width: 100%; background: #ffd3ae; border-radius: 12px; animation: erpEventsSkeletonIn 430ms cubic-bezier(.22,1,.36,1) 325ms backwards; }
 .agenda { min-height: 320px; animation-delay: 370ms; }
 .tabs { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; padding: 6px; border-radius: 13px; background: #f6f6f8; }
 .tab { height: 43px; border-radius: 10px; }
@@ -60,8 +59,19 @@
 .emptyIcon { width: 39px; height: 39px; background: #ffe0c7; border-radius: 11px; }
 .emptyTitle { width: 170px; max-width: 75%; height: 15px; }
 .emptyCaption { width: 230px; max-width: 90%; height: 10px; }
-@media (max-width: 1050px) { .layout { grid-template-columns: 1fr; } }
-@media (max-width: 680px) {
+@media (min-width: 701px) {
+  .erpEventsLoadingRoot { padding: 6px 12px 84px; }
+  .stats { gap: 8px; margin-bottom: 12px; padding: 8px; border: 1px solid #e9ebef; border-radius: 18px; }
+  .stat { min-height: 60px; padding: 8px 12px; gap: 10px; }
+  .statIcon { width: 36px; height: 36px; flex-basis: 36px; }
+  .layout { gap: 12px; }
+  .calendar, .agenda { padding: 13px; border-radius: 18px; }
+  .calendarHeading { margin-bottom: 12px; }
+  .day { height: 84px; }
+  .agenda { min-height: 240px; }
+  .empty { min-height: 176px; }
+}
+@media (max-width: 700px) {
   .erpEventsLoadingRoot { padding: 15px 14px 75px; }
   .stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-bottom: 13px; }
   .stat { min-height: 70px; padding: 11px 9px; gap: 10px; border-radius: 15px; }
@@ -69,10 +79,9 @@
   .calendar, .agenda { padding: 13px; border-radius: 18px; }
   .days { gap: 5px; }
   .day { height: 59px; }
-  .add { height: 49px; }
   .agenda { min-height: 265px; }
   .empty { min-height: 185px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shimmer::after, .stat, .calendar, .add, .agenda { animation: none !important; }
+  .shimmer::after, .stat, .calendar, .agenda { animation: none !important; }
 }

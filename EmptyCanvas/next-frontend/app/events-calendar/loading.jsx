@@ -33,7 +33,6 @@ export default function EventsCalendarLoading() {
               <span className={`${styles.shimmer} ${styles.legendItem}`} />
             </div>
           </div>
-          <div className={`${styles.shimmer} ${styles.add}`} />
         </div>
         <div className={styles.agenda}>
           <div className={styles.tabs}>
