@@ -101,7 +101,9 @@ test('oversized mixed Arabic/English repair fields retain their logical lines ac
     assert.equal(doc.tracedText.filter(call => call.value.includes(marker)).length, 1, marker);
   }
   const arabic = doc.tracedText.filter(call => /CHECK\d{3}/.test(call.value));
-  assert.ok(arabic.every(call => call.value.includes('تم') && call.value.includes('Power Supply 24V')));
+  assert.ok(arabic.every(call => call.value.includes('Power Supply 24V') &&
+    doc.tracedText.some(other => other.page === call.page && other.y === call.y &&
+      other.value.includes('تم'))));
 });
 
 test('large checklist and spare parts tables paginate without blank pages or omitted rows', { skip: !PDFDocument }, async () => {

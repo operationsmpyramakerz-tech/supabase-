@@ -1,6 +1,8 @@
 const { containsArabic, withNativeArabicPdfText } = require("./pdfArabicSupport");
 const { baseDirection, prepareMixedArabicReason, isMixedArabicReason } = require("./pdfMixedArabicReason");
 
+const { getEmbeddingLevels, getReorderedIndices, getMirroredCharacter } = require("./maintenanceBidi");
+
 const graphemeSegmenter = typeof Intl.Segmenter === "function"
   ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
 
@@ -25,15 +27,79 @@ function visualLine(logical, direction) {
   return runs.reverse().map(run => run.words.join(" ")).join(" ");
 }
 
-function wrapLogicalLines(value, width, measure) {
+// Preserve LTR technical values inside RTL paragraphs, including Arabic percent
+// and decimal signs, dates, serials, measurement units and glued Latin words.
+// Isolates exist only during layout, not in the PDF or stored order text.
+const TECH_TOKEN = String.raw`(?:[+\-\u2212](?=\p{Nd}))?[\p{Script=Latin}\p{Nd}](?:[\p{Script=Latin}\p{Nd}\p{M}]|[.,\u066B\u066C:/+_\-\u2212\u2013@#&=](?=[\p{Script=Latin}\p{Nd}])|[%\u066A°])*`;
+const TECH_RUN = new RegExp(`${TECH_TOKEN}(?:[^\\S\\r\\n]+(?:[%\\u066A]|${TECH_TOKEN}))*`, "gu");
+const PLAIN_ARABIC = /^[\p{L}\p{M}\s\u200C\u200D]+$/u;
+const ARABIC_LETTER = /\p{Script=Arabic}/u;
+
+function buildMeasuredLine(logical, direction, measure) {
+  // Retain the existing single-call path for unambiguous Arabic-only words
+  // and for ordinary Latin continuation lines.
+  if (!containsArabic(logical) ||
+      (PLAIN_ARABIC.test(logical) && !/\p{Script=Latin}/u.test(logical))) {
+    const text = visualLine(logical, direction);
+    return { logical, text, width: measure(text) };
+  }
+
+  const isolated = logical.replace(TECH_RUN, token => "\u2066" + token + "\u2069");
+  const embedding = getEmbeddingLevels(isolated, direction);
+  const visualIndices = getReorderedIndices(isolated, embedding);
+  let pos = 0;
+  const clusters = graphemeSegmenter
+    ? Array.from(graphemeSegmenter.segment(isolated), item => ({ text: item.segment, index: item.index }))
+    : Array.from(isolated, text => { const item = { text, index: pos }; pos += text.length; return item; });
+  const byIndex = [];
+  for (const cluster of clusters) {
+    for (let i = 0; i < cluster.text.length; i++) byIndex[cluster.index + i] = cluster;
+  }
+  const seen = new Set();
+  const runs = [];
+  for (const index of visualIndices) {
+    const cluster = byIndex[index];
+    if (!cluster || seen.has(cluster)) continue;
+    seen.add(cluster);
+    if (/^\p{Bidi_Control}+$/u.test(cluster.text)) continue;
+    const odd = embedding.levels[cluster.index] & 1;
+    const arabicWord = odd && ARABIC_LETTER.test(cluster.text) && /\p{L}/u.test(cluster.text);
+    const type = arabicWord ? "arabic" : !odd && !containsArabic(cluster.text) ? "ltr" : "single";
+    const previous = runs[runs.length - 1];
+    if (type === "arabic" && previous?.type === type &&
+        cluster.index + cluster.text.length === previous.start) {
+      // Native shaping needs the original logical Arabic word, not reversed
+      // characters. Adjacent Latin/numeric characters never enter this run.
+      previous.text = cluster.text + previous.text;
+      previous.start = cluster.index;
+    } else if (type === "ltr" && previous?.type === type && previous.end === cluster.index) {
+      previous.text += cluster.text;
+      previous.end = cluster.index + cluster.text.length;
+    } else {
+      // Arabic numeric punctuation can make fontkit reverse an entire number.
+      // Position such glyphs separately in their resolved physical order.
+      const text = odd && cluster.text.length === 1
+        ? getMirroredCharacter(cluster.text) || cluster.text : cluster.text;
+      runs.push({ type, text, start: cluster.index, end: cluster.index + cluster.text.length });
+    }
+  }
+  const measured = runs.map(({text}) => ({ text, width: measure(text) }));
+  return { logical, text: measured.map(run => run.text).join(""),
+    width: measured.reduce((total, run) => total + run.width, 0), runs: measured };
+}
+
+function wrapLogicalLines(value, width, measure, buildLine) {
   const maxWidth = Number(width);
   if (!Number.isFinite(maxWidth) || maxWidth <= 0) throw new Error("Invalid maintenance PDF text width");
   const output = [];
   for (const paragraph of String(value ?? "").replace(/\r\n?/g, "\n").split("\n")) {
     const direction = baseDirection(paragraph);
-    const words = paragraph.match(/\S+/gu) || [];
+    const words = (buildLine
+      ? paragraph.match(/\S+(?:[^\S\r\n]+[%\u066A](?!\S))?/gu)
+      : paragraph.match(/\S+/gu)) || [];
     let current = "";
     const makeLine = (logical) => {
+      if (buildLine) return buildLine(logical, direction, measure);
       const text = visualLine(logical, direction);
       return { logical, text, width: measure(text) };
     };
@@ -70,7 +136,7 @@ function layoutMaintenanceArabicText(doc, value, width, { fontName, fontSize, li
   try {
     doc.font(arabicFont).fontSize(fontSize);
     return withNativeArabicPdfText(doc, () => {
-      const lines = wrapLogicalLines(value, width, text => doc.widthOfString(text));
+      const lines = wrapLogicalLines(value, width, text => doc.widthOfString(text), buildMeasuredLine);
       const lineHeight = doc.currentLineHeight(true) + lineGap;
       return {
         isArabic: true,
@@ -94,9 +160,14 @@ function drawMaintenanceArabicText(doc, layout, x, y, width, { align = layout.al
         // Important: omit `width` altogether. PDFKit creates a LineWrapper
         // when width is set even if lineBreak is false. Explicit coordinates
         // plus lineBreak:false ensure that the measured line is printed ONCE.
-        doc.text(line.text, x + Math.max(0, offset), y + index * layout.lineHeight, {
-          ...options, lineBreak: false,
-        });
+        let runX = x + Math.max(0, offset);
+        const runY = y + index * layout.lineHeight;
+        for (const run of line.runs || [line]) {
+          if (/\S/u.test(run.text)) doc.text(run.text, runX, runY, {
+            ...options, lineBreak: false,
+          });
+          runX += run.width;
+        }
       });
     });
     doc.x = x;
