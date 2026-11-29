@@ -4511,3 +4511,95 @@ html[data-theme="dark"] .event-detail-v2--sheet .event-detail-sheet-update,body.
 :is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-detail-v2--sheet .event-project-card {
   --project-soft:#202e45;--project-surface:#222832;--project-border:#3b4b65;--project-label:#a9ceff;
 }
+
+/* Events calendar summary browsing: retain the four existing status cards,
+   the weekly calendar and the original agenda rather than creating another list. */
+.agenda-v2.events-calendar-shell .agenda-stats > button.agenda-stat {
+  appearance: none;
+  margin: 0;
+  width: 100%;
+  font-family: inherit;
+  cursor: pointer;
+}
+.agenda-v2.events-calendar-shell .agenda-stats > button.agenda-stat[aria-pressed="true"] {
+  outline: 2px solid #f97316;
+  outline-offset: 1px;
+}
+.agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-today:not(.is-selected) {
+  border-color: #111214 !important;
+  box-shadow: inset 0 0 0 1px #111214 !important;
+}
+.agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-today.is-selected {
+  outline: 2px solid #111214 !important;
+  outline-offset: 1px !important;
+}
+body.dark-mode .agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-today:not(.is-selected),
+body[data-theme="dark"] .agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-today:not(.is-selected),
+html[data-theme="dark"] .agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-today:not(.is-selected) {
+  border-color: #e5e7eb !important;
+  box-shadow: inset 0 0 0 1px #e5e7eb !important;
+}
+body.dark-mode .agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-today.is-selected,
+body[data-theme="dark"] .agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-today.is-selected,
+html[data-theme="dark"] .agenda-v2.events-calendar-shell .agenda-calendar .agenda-day.is-today.is-selected {
+  outline-color: #e5e7eb !important;
+}
+.agenda-v2.events-calendar-shell .agenda-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 3px 10px;
+  min-width: 0;
+}
+.agenda-v2.events-calendar-shell .agenda-summary-title { min-width: 0; flex: 1; }
+.agenda-v2.events-calendar-shell .agenda-summary-title small {
+  display: block;
+  color: #ea580c;
+  letter-spacing: .055em;
+  font-size: .62rem;
+  font-weight: 850;
+  margin-bottom: 3px;
+}
+.agenda-v2.events-calendar-shell .agenda-summary-title h3 {
+  margin: 0;
+  color: var(--ag-ink);
+  font-size: 1rem;
+  line-height: 1.2;
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+.agenda-v2.events-calendar-shell .agenda-summary-clear {
+  appearance: none;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--ag-border);
+  border-radius: 10px;
+  color: var(--ag-ink);
+  background: var(--ag-surface);
+  font-size: .7rem;
+  font-weight: 750;
+}
+.agenda-v2.events-calendar-shell .agenda-summary-clear svg { width: 14px; height: 14px; }
+.agenda-v2.events-calendar-shell .agenda-summary-count {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: #fff1e8;
+  color: #ea580c;
+  white-space: nowrap;
+  font-size: .75rem;
+  font-weight: 850;
+}
+.agenda-v2.events-calendar-shell .agenda-row-main .agenda-summary-archived { font-weight: 750; }
+/* Do not replay the long page-entry stagger for a deliberate status tap. */
+.agenda-v2.events-calendar-shell .agenda-rows[data-summary-view="true"] > :is(.agenda-row, .agenda-empty) {
+  animation: none !important;
+}

@@ -226,6 +226,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   const [week, setWeek] = useState(() => startOfWeek(new Date()));
   const [selectedKey, setSelectedKey] = useState(() => dateKey(new Date()));
   const [activeList, setActiveList] = useState("upcoming");
+  const [summaryView, setSummaryView] = useState(null);
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   // The persistent shell's HeaderSearch dispatches an input event both when
@@ -265,19 +266,35 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     const to = last.toLocaleDateString("en-GB", { month: "short" });
     return `${week.getDate()} ${from} – ${last.getDate()} ${to}`;
   }, [week]);
+  // Use the exact same authorized status groups as the existing
+  // counters. Total includes all events, while pending/confirmed exclude archives
+  // and cancellations. Summary browsing does not modify the normal tab/filter.
+  const summaryLists = useMemo(() => ({
+    all: events,
+    pending: scheduled.filter(event => eventConfirmation(event.status) === "pending"),
+    confirmed: scheduled.filter(event => eventConfirmation(event.status) === "confirmed"),
+    archived,
+  }), [events, scheduled, archived]);
   const stats = [
-    { key: "all", label: "Total Events", count: events.length, icon: "calendar" },
-    { key: "pending", label: "Pending Confirmation", count: scheduled.filter(event => eventConfirmation(event.status) === "pending").length, icon: "clock" },
-    { key: "confirmed", label: "Confirmed", count: scheduled.filter(event => eventConfirmation(event.status) === "confirmed").length, icon: "check-circle" },
-    { key: "archived", label: "Archived", count: archived.length, icon: "archive" },
-  ];
+    { key: "all", label: "Total Events", icon: "calendar" },
+    { key: "pending", label: "Pending Confirmation", icon: "clock" },
+    { key: "confirmed", label: "Confirmed", icon: "check-circle" },
+    { key: "archived", label: "Archived", icon: "archive" },
+  ].map(stat => ({ ...stat, count: summaryLists[stat.key].length }));
+  const selectedSummary = stats.find(stat => stat.key === summaryView);
   const lists = { upcoming, past, archived };
-  const list = (lists[activeList] || []).filter(event => {
-    if (filter !== "all" && eventConfirmation(event.status) !== filter) return false;
-    if (activeList === "upcoming" && endDate(event) < selectedDate) return false;
+  const sourceRows = selectedSummary
+    ? [...summaryLists[selectedSummary.key]].sort((a,b) => (startDate(b)?.getTime() || 0) - (startDate(a)?.getTime() || 0))
+    : (lists[activeList] || []);
+  const list = sourceRows.filter(event => {
+    if (!selectedSummary) {
+      if (filter !== "all" && eventConfirmation(event.status) !== filter) return false;
+      if (activeList === "upcoming" && endDate(event) < selectedDate) return false;
+    }
     return [event.eventName,event.eventCode,event.organizationName,event.venueName,event.governorate,typeLabel(event)].map(lower).join(" ").includes(lower(search));
   });
   function selectDate(day) {
+    setSummaryView(null);
     setSelectedKey(dateKey(day));
     setWeek(startOfWeek(day));
     setActiveList(day < today ? "past" : "upcoming");
@@ -377,7 +394,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   return (
     <section className="events-shell events-calendar-shell agenda-v2" aria-label="Event management">
       <div className="agenda-top">
-        <section className="agenda-stats" aria-label="Event totals">{stats.map(stat => <article key={stat.key} className={`agenda-stat agenda-stat--${stat.key}`}><span className="agenda-stat-icon"><EventIcon name={stat.icon}/></span><span><small>{stat.label}</small><strong>{stat.count}</strong></span></article>)}</section>
+        <section className="agenda-stats" aria-label="Event totals">{stats.map(stat => <button type="button" key={stat.key} className={`agenda-stat agenda-stat--${stat.key}`} aria-pressed={summaryView === stat.key} aria-controls="eventsAgendaRows" onClick={() => {setOpenMenuId(null);setSummaryView(current => current === stat.key ? null : stat.key);}}><span className="agenda-stat-icon"><EventIcon name={stat.icon}/></span><span><small>{stat.label}</small><strong>{stat.count}</strong></span></button>)}</section>
       </div>
       <div className="agenda-layout">
         <aside className="agenda-left">
@@ -398,8 +415,12 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
           {canCreate ? <EventsAddDock onCreate={openNewEvent} canConfirm={canConfirm} /> : null}
         </aside>
         <section className="agenda-panel agenda-list" aria-label="Event agenda">
-          <div className="agenda-toolbar"><div className="agenda-tabs" role="tablist" aria-label="Event history">{[{key:"upcoming",label:"Upcoming",icon:"calendar"},{key:"past",label:"Past",icon:"clock"},{key:"archived",label:"Archived",icon:"archive"}].map(tab => <button type="button" role="tab" aria-selected={activeList === tab.key} key={tab.key} className={activeList === tab.key ? "is-active" : ""} onClick={() => {setActiveList(tab.key);setFilter("all");if(tab.key === "upcoming" && selectedDate < today) {setSelectedKey(dateKey(today));setWeek(startOfWeek(today));}}}><EventIcon name={tab.icon}/>{tab.label} ({lists[tab.key].length})</button>)}</div><AgendaStatusFilter activeList={activeList} value={filter} onChange={setFilter}/></div>
-          <div className="agenda-rows" role="tabpanel">{list.length ? list.map(event => <article key={event.id} className={`agenda-row agenda-row--${eventConfirmation(event.status)}`}><button type="button" className="agenda-row-open" onClick={() => openEventDetails(event)}><span className="agenda-row-date"><small>{formatDate(startDate(event),{weekday:"short"})}</small><strong>{formatDate(startDate(event),{day:"2-digit",month:"short"})}</strong></span><span className="agenda-row-main"><strong>{event.eventName || "Untitled Event"}</strong><span><span><EventIcon name="map-pin"/>{event.venueName || event.organizationName || event.governorate || "Venue to be confirmed"}</span>{event.expectedAttendees != null ? <span><EventIcon name="user"/>{event.expectedAttendees} Attendees</span> : null}</span></span><StatusPill status={event.status}/></button><EventCardActions event={event} canEdit={canEdit} canArchive={canArchive} canExport={canExport} busy={busy} open={openMenuId === event.id} onToggle={() => setOpenMenuId(current => current === event.id ? null : event.id)} onClose={() => setOpenMenuId(null)} onAction={beginRequestAction}/></article>) : <div className="agenda-empty"><EventIcon name="calendar"/><strong>No {activeList} events</strong><span>{search || filter !== "all" ? "Try changing your search or filter." : "Events will appear here when available."}</span></div>}</div>
+          {selectedSummary ? <div className="agenda-summary-head">
+            <div className="agenda-summary-title"><small>ALL DATES</small><h3 id="agendaSummaryTitle">{selectedSummary.label}</h3></div>
+            <button type="button" className="agenda-summary-clear" aria-label="Return to calendar view" onClick={() => {setSummaryView(null);setOpenMenuId(null);}}><EventIcon name="x"/>Clear</button>
+            <b className="agenda-summary-count" aria-label={`${list.length} events`}>{list.length}{lower(search) && list.length !== selectedSummary.count ? ` / ${selectedSummary.count}` : ""}</b>
+          </div> : <div className="agenda-toolbar"><div className="agenda-tabs" role="tablist" aria-label="Event history">{[{key:"upcoming",label:"Upcoming",icon:"calendar"},{key:"past",label:"Past",icon:"clock"},{key:"archived",label:"Archived",icon:"archive"}].map(tab => <button type="button" role="tab" aria-selected={activeList === tab.key} key={tab.key} className={activeList === tab.key ? "is-active" : ""} onClick={() => {setActiveList(tab.key);setFilter("all");if(tab.key === "upcoming" && selectedDate < today) {setSelectedKey(dateKey(today));setWeek(startOfWeek(today));}}}><EventIcon name={tab.icon}/>{tab.label} ({lists[tab.key].length})</button>)}</div><AgendaStatusFilter activeList={activeList} value={filter} onChange={setFilter}/></div>}
+          <div className="agenda-rows" id="eventsAgendaRows" data-summary-view={Boolean(selectedSummary)} role={selectedSummary ? "region" : "tabpanel"} aria-labelledby={selectedSummary ? "agendaSummaryTitle" : undefined} aria-live="polite">{list.length ? list.map(event => <article key={event.id} className={`agenda-row agenda-row--${eventConfirmation(event.status)}`}><button type="button" className="agenda-row-open" onClick={() => openEventDetails(event)}><span className="agenda-row-date"><small>{formatDate(startDate(event),{weekday:"short"})}</small><strong>{formatDate(startDate(event),{day:"2-digit",month:"short"})}</strong></span><span className="agenda-row-main"><strong>{event.eventName || "Untitled Event"}</strong><span><span><EventIcon name="map-pin"/>{event.venueName || event.organizationName || event.governorate || "Venue to be confirmed"}</span>{event.expectedAttendees != null ? <span><EventIcon name="user"/>{event.expectedAttendees} Attendees</span> : null}{selectedSummary?.key === "all" && event.isArchived ? <span className="agenda-summary-archived"><EventIcon name="archive"/>Archived</span> : null}</span></span><StatusPill status={event.status}/></button><EventCardActions event={event} canEdit={canEdit} canArchive={canArchive} canExport={canExport} busy={busy} open={openMenuId === event.id} onToggle={() => setOpenMenuId(current => current === event.id ? null : event.id)} onClose={() => setOpenMenuId(null)} onAction={beginRequestAction}/></article>) : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{selectedSummary ? (lower(search) ? "No matching events" : "No events in this category") : `No ${activeList} events`}</strong><span>{selectedSummary ? (lower(search) ? "Try changing your search." : "Select another status or tap Clear to return to the calendar.") : search || filter !== "all" ? "Try changing your search or filter." : "Events will appear here when available."}</span></div>}</div>
         </section>
       </div>
       {!authorization && !confirmation ? <DetailsModal busy={busy} event={activeEvent} canOpenRequests={canOpenRequests} canCancel={canCancel} canConfirm={canConfirm} onConfirmEvent={beginConfirmation} onRequestAction={beginRequestAction} onClose={() => {detailRequest.current++;setActiveEvent(null);setActionError("");}} /> : null}
