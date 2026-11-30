@@ -44,7 +44,7 @@ function Detail({data,onChange}) {
     <a className={styles.primary} href={data.href}>Open original request <Glyph name="arrow"/></a>
   </>;
 }
-export default function ApprovalCenterClient({canManage=false}) {
+export default function ApprovalCenterClient({canManage=false,canOpenNotifications=false}) {
   const [scope,setScope]=useState("all"),[status,setStatus]=useState("all"),[search,setSearch]=useState("");
   const [items,setItems]=useState([]),[cursor,setCursor]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [reload,setReload]=useState(0),[selection,setSelection]=useState(null),[detail,setDetail]=useState(null),[detailError,setDetailError]=useState("");
@@ -103,6 +103,7 @@ export default function ApprovalCenterClient({canManage=false}) {
     </section>
     {loading&&<div className={styles.loading} role="status"><span/> Loading approvals…</div>}
     {cursor&&!loading&&<button type="button" className={styles.more} onClick={more}>Load more</button>}
+    {canOpenNotifications&&<a className={styles.settingsLink} href="/next/approvals/notifications"><Glyph name="clock"/> Approval Notifications <Glyph name="arrow"/></a>}
     {canManage&&<a className={styles.settingsLink} href="/next/approval-settings"><Glyph name="shield"/> Signature &amp; Approval Settings <Glyph name="arrow"/></a>}
     <dialog ref={dialogRef} className={styles.dialog} aria-label="Approval request details" onClose={()=>{setSelection(null);setDetail(null);setDetailError("");}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
       <div className={styles.sheet}>

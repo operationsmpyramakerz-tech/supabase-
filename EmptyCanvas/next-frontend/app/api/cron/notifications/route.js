@@ -4,6 +4,7 @@ import { supabaseRequest } from "../../../../lib/supabase-rest";
 import { dispatchQueuedNotifications } from "../../../../lib/notification-event-worker";
 import { dispatchNotificationDigests } from "../../../../lib/notification-digest";
 import { runSlaNotificationCycle } from "../../../../lib/home-sla-alert-worker";
+import { runApprovalNotificationCycle } from "../../../../lib/approval-notification-worker";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -61,7 +62,11 @@ export async function GET(request) {
       console.warn("[notifications] SLA cycle deferred:", error?.message);
       sla = { installed: true, error: "SLA alerts temporarily unavailable" };
     }
-    return noStore({ ...scan, queue, reminders, digest, sla });
+    // Phase 13 is independent of existing notification workflows.
+    let approvals;
+    try { approvals = await runApprovalNotificationCycle(); }
+    catch { approvals = { installed: true, error: "Approval notifications temporarily unavailable" }; }
+    return noStore({ ...scan, queue, reminders, digest, sla, approvals });
   } catch (error) {
     console.error("GET /next/api/cron/notifications error:", error?.details || error);
     return noStore({ ok: false, error: error?.message || "Notification scan failed." }, Number(error?.status) || 500);
