@@ -1,10 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import styles from "./ApprovalCenter.module.css";
 import OrderSignPanel from "./OrderSignPanel";
 
 const scopes=[["all","All"],["assigned","To Approve"],["owned","My Requests"]];
 const statuses=[["all","All"],["pending","Pending"],["approved","Approved"],["returned","Returned"],["rejected","Rejected"],["superseded","Superseded"]];
+const scopeIcons={all:"layers",assigned:"clipboard",owned:"user"};
+const statusIcons={all:"layers",pending:"clock",approved:"check",returned:"return",rejected:"x",superseded:"layers"};
 const labels={...Object.fromEntries(statuses),reapproval_required:"Re-approval required"};
 const stages={signed:"Signed",pending:"Pending",waiting:"Waiting",returned:"Returned",rejected:"Rejected",closed:"Closed"};
 const date=(value)=>value&&Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short"}).format(new Date(value)):"—";
@@ -19,6 +21,13 @@ function Glyph({name}) {
     arrow:<path d="m9 18 6-6-6-6"/>,
     shield:<><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>,
     search:<><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
+    layers:<><path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></>,
+    clipboard:<><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2.5" width="6" height="5" rx="1.5" fill="currentColor" stroke="none"/><path d="m8 14 3 3 5-6"/></>,
+    user:<><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></>,
+    bell:<><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
+    settings:<><path d="m10 2-.7 3-2 .9-2.6-1.5-2 3.5 2.3 2.2v2.4l-2.3 2.2 2 3.5 2.6-1.5 2 .9.7 3h4l.7-3 2-.9 2.6 1.5 2-3.5-2.3-2.2v-2.4l2.3-2.2-2-3.5-2.6 1.5-2-.9-.7-3Z"/><circle cx="12" cy="12" r="3"/></>,
+    filter:<path d="M3 4h18l-7 8v6l-4 3v-9Z"/>,
+    down:<path d="m6 9 6 6 6-6"/>,
   };
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]||paths.inbox}</svg>;
 }
@@ -49,6 +58,8 @@ export default function ApprovalCenterClient({canManage=false,canOpenNotificatio
   const [items,setItems]=useState([]),[cursor,setCursor]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [reload,setReload]=useState(0),[selection,setSelection]=useState(null),[detail,setDetail]=useState(null),[detailError,setDetailError]=useState("");
   const moreRef=useRef(null),listVersion=useRef(0),dialogRef=useRef(null);
+  const filterRef=useRef(null),filterTitleId=useId();
+  const [filterOpen,setFilterOpen]=useState(false);
   const makeQuery=(before)=>new URLSearchParams({scope,status,...(before?{before}:{})});
   useEffect(()=>{
     const controller=new AbortController(), version=++listVersion.current;
@@ -89,22 +100,38 @@ export default function ApprovalCenterClient({canManage=false,canOpenNotificatio
   const visible=items.filter(row=>!q||[row.recordLabel,row.module,row.title,labels[row.status]].some(value=>String(value).toLowerCase().includes(q)));
   return <div className={styles.root}>
     <div className={styles.heading}>
-      <div><span className={styles.eyebrow}><Glyph name="shield"/> APPROVALS CENTER</span><h1>Manage approvals</h1><p>Follow your assigned and submitted approval requests.</p></div>
+      <h1>Manage Approvals</h1>
       <button className={styles.refresh} type="button" disabled={loading} onClick={()=>setReload(n=>n+1)} aria-label="Refresh approvals"><Glyph name="refresh"/></button>
     </div>
-    <div className={styles.info}><Glyph name="inbox"/><p>Signature-enabled requests you are authorized to review appear here. Existing workflows and historical approvals stay unchanged.</p></div>
-    <div className={styles.tabs} aria-label="Request scope">{scopes.map(([key,label])=><button type="button" key={key} aria-pressed={scope===key} onClick={()=>setScope(key)}>{label}</button>)}</div>
-    <div className={styles.filters} aria-label="Approval status">{statuses.map(([key,label])=><button type="button" key={key} aria-pressed={status===key} onClick={()=>setStatus(key)}>{label}</button>)}</div>
-    <label className={styles.search}><Glyph name="search"/><input aria-label="Search loaded approval requests" placeholder="Search loaded requests" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+    {(canOpenNotifications||canManage)&&<nav className={styles.shortcuts} aria-label="Approval shortcuts">
+      {canOpenNotifications&&<a className={styles.settingsLink} href="/next/approvals/notifications"><span className={styles.shortcutIcon}><Glyph name="bell"/></span><strong>Approval Notifications</strong><Glyph name="arrow"/></a>}
+      {canManage&&<a className={styles.settingsLink} href="/next/approval-settings"><span className={styles.shortcutIcon}><Glyph name="settings"/></span><strong>Approval Settings</strong><Glyph name="arrow"/></a>}
+    </nav>}
+    <div className={styles.tabs} role="group" aria-label="Request scope">{scopes.map(([key,label])=><button type="button" key={key} aria-pressed={scope===key} onClick={()=>setScope(key)}><Glyph name={scopeIcons[key]}/><span>{label}</span></button>)}</div>
+    <div className={styles.toolbar}>
+      <label className={styles.search}><Glyph name="search"/><input aria-label="Search loaded approval requests" placeholder="Search requests" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+      <button type="button" className={styles.filterButton} data-active={status!=="all"} aria-haspopup="dialog" aria-expanded={filterOpen} aria-label={"Filter by status: "+(status==="all"?"All statuses":labels[status])} onClick={()=>{const node=filterRef.current;if(node&&!node.open){node.showModal();setFilterOpen(true);node.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});}}}><Glyph name="filter"/><span>{status==="all"?"All statuses":labels[status]}</span><Glyph name="down"/></button>
+    </div>
     {error&&<div className={styles.error} role="alert">{error}</div>}
     <section aria-label="Approval requests" aria-busy={loading} className={styles.list}>
       {visible.map(row=><button type="button" key={row.id} className={styles.card} onClick={()=>open(row)}><span className={styles.cardIcon}><Glyph name={row.status==="approved"?"check":row.status==="pending"?"clock":row.status==="rejected"?"x":"inbox"}/></span><span className={styles.cardCopy}><strong>{row.recordLabel}</strong><small>{row.title} · {row.module}</small><small>{date(row.createdAt)} · Cycle {row.cycle}</small><span className={styles.cardProgress}><span className={styles.track}><span style={{width:`${row.approvedCount/row.requiredCount*100}%`}}/></span><span>{row.approvedCount}/{row.requiredCount} signed</span></span>{row.awaitingMember&&<small className={styles.awaiting}>Your turn to review</small>}</span><span className={styles.cardEnd}><Status status={row.status}/><Glyph name="arrow"/></span></button>)}
-      {!loading&&!error&&!visible.length&&<div className={styles.empty}><span><Glyph name="inbox"/></span><h2>{search.trim()?"No matching requests":"No "+(status==="all"?"":labels[status].toLowerCase()+" ")+"approval requests"}</h2><p>{cursor?"There may be more requests on the next page.":search.trim()?"Try another search term.":"Approval requests will appear here when available."}</p></div>}
+      {!loading&&!error&&!visible.length&&<div className={styles.empty}><span><Glyph name="inbox"/></span><h2>{search.trim()?"No matching requests":"No "+(status==="all"?"":labels[status].toLowerCase()+" ")+"approval requests"}</h2></div>}
     </section>
     {loading&&<div className={styles.loading} role="status"><span/> Loading approvals…</div>}
     {cursor&&!loading&&<button type="button" className={styles.more} onClick={more}>Load more</button>}
-    {canOpenNotifications&&<a className={styles.settingsLink} href="/next/approvals/notifications"><Glyph name="clock"/> Approval Notifications <Glyph name="arrow"/></a>}
-    {canManage&&<a className={styles.settingsLink} href="/next/approval-settings"><Glyph name="shield"/> Signature &amp; Approval Settings <Glyph name="arrow"/></a>}
+    <dialog ref={filterRef} className={styles.filterDialog} aria-labelledby={filterTitleId} onCancel={event=>{event.preventDefault();setFilterOpen(false);filterRef.current?.close();}} onClose={()=>{if(!filterRef.current?.open)setFilterOpen(false);}}>
+      <span className={styles.filterHero}><Glyph name="filter"/></span>
+      <div className={styles.filterSheet}>
+        <header className={styles.filterHeader}><h2 id={filterTitleId}>Filter by status</h2></header>
+        <div className={styles.filterChoices} role="group" aria-label="Approval status">
+          {statuses.map(([key,label])=><button type="button" key={key} className={styles.filterChoice} aria-pressed={status===key} onClick={()=>{setStatus(key);setFilterOpen(false);filterRef.current?.close();}}>
+            <span className={styles.filterOptionIcon} data-status={key}><Glyph name={statusIcons[key]}/></span>
+            <strong>{label}</strong><span className={styles.filterMark} aria-hidden="true">{status===key&&<Glyph name="check"/>}</span>
+          </button>)}
+        </div>
+        <footer className={styles.filterFooter}><button type="button" onClick={()=>{setFilterOpen(false);filterRef.current?.close();}}>Cancel</button></footer>
+      </div>
+    </dialog>
     <dialog ref={dialogRef} className={styles.dialog} aria-label="Approval request details" onClose={()=>{setSelection(null);setDetail(null);setDetailError("");}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
       <div className={styles.sheet}>
         <div className={styles.sheetIcon}><Glyph name="shield"/></div>
