@@ -759,6 +759,7 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
         onQuantitySave={saveQuantity}
         onDecision={beginDecision}
         onBulkDecision={beginBulkDecision}
+        onSignedChange={(status) => { closeReviewDetails(); showNotice(status === "pending" ? "Approval recorded. Waiting for remaining approvals." : status === "approved" ? "Order approved with signature." : status === "returned" ? "Order returned for revision." : "Order rejected."); refreshOrders().catch(error=>showNotice(error?.message||"Refresh the orders list.")); }}
         onPasswordAction={beginPasswordAction}
         onReason={setReasonView}
         onExport={exportOrder}

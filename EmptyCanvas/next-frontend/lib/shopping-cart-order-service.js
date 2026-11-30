@@ -13,6 +13,7 @@ import {
   updateById,
 } from "./supabase-rest";
 import { getProductsList } from "./products-service";
+import { reserveOrderNumber } from "./order-number-reservation";
 import { isCustomCartItem, validateProductAddition } from "./product-addition-request-payload.mjs";
 import { requireOrderRequestMetadata } from "./order-request-metadata.mjs";
 import { ensureProductAdditionRequestsTable, createProductAdditionRequests, cancelProductAdditionRequestsForOrderRows, findProductAdditionRequestsForOrderRows } from "./product-addition-requests-service";
@@ -311,13 +312,7 @@ function cleanSubmittedProducts(products = [], orderType = "") {
 }
 
 async function nextOrderNumber() {
-  const rows = await select(orderTable(), {
-    select: "order_number",
-    order: "order_number.desc",
-    limit: "1",
-  }, { profileName: "orders.shopping-cart.next-number" });
-  const current = Array.isArray(rows) && rows[0] ? numberOrNull(rows[0]?.order_number) : null;
-  return Number.isFinite(current) ? current + 1 : 1;
+  return reserveOrderNumber();
 }
 
 function rowResponse(row = {}, productId = "") {

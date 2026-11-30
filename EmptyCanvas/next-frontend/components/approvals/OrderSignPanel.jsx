@@ -1,0 +1,90 @@
+"use client";
+import {useEffect,useState} from "react";
+import styles from "./OrderSignPanel.module.css";
+const statusText={pending:"Pending",approved:"Approved",returned:"Returned for revision",rejected:"Rejected",superseded:"Superseded",reapproval_required:"Re-approval required"};
+const stageText={signed:"Signed",pending:"Ready",waiting:"Waiting",returned:"Returned",rejected:"Rejected",closed:"Closed"};
+const value=v=>v==null||v===""?"":typeof v==="object"?JSON.stringify(v):String(v);
+const money=v=>v==null?"—":Number.isFinite(Number(v))?"EGP "+Number(v).toLocaleString("en-GB",{maximumFractionDigits:2}):value(v);
+const fields=[["product_id","Product ID"],["product_url","Product URL"],["product_tag","Product tag"],["kit_tag","Kit"],["customize_id","Customization"],["serial_number","Serial number"],["source_kits","Source kits"],["reason","Reason"],["issue_description","Initial issue"],["priority_level","Priority"],["requested_delivery_date","Delivery date"]];
+async function json(url,options={}){
+ const response=await fetch(url,{credentials:"include",cache:"no-store",...options});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok||result.ok!==true)throw new Error(result.error||"Approval service is unavailable.");
+ return result;
+}
+export default function OrderSignPanel({target,surface="review",cycleId,revisionKey="",onLegacy,onChange}){
+ const [data,setData]=useState(null),[error,setError]=useState(""),[reload,setReload]=useState(0);
+ const [choice,setChoice]=useState(""),[reason,setReason]=useState(""),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[signature,setSignature]=useState(null);
+ const [actionError,setActionError]=useState("");
+ const action=target?.action,number=target?.number;
+ useEffect(()=>{
+  if(!action||!number)return;
+  const controller=new AbortController();
+  setData(null);setError("");setChoice("");setConfirmed(false);setSignature(null);setReason("");setActionError("");
+  onLegacy?.(false);
+  const params=new URLSearchParams({action,number,surface,...(cycleId?{id:cycleId}:{})});
+  json("/next/api/approvals/orders-review?"+params,{signal:controller.signal}).then(result=>{
+   if(!controller.signal.aborted){setData(result);onLegacy?.(result.legacy===true);}
+  }).catch(err=>{if(!controller.signal.aborted)setError(err.message);});
+  return ()=>controller.abort();
+ },[action,number,surface,cycleId,revisionKey,reload]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{
+  if(choice!=="approve"||!data?.signatureVersion)return;
+  const controller=new AbortController();
+  json("/next/api/account/signature?preview=1",{signal:controller.signal}).then(result=>{
+   if(controller.signal.aborted)return;
+   if(result.signature?.version!==data.signatureVersion||!result.signature?.image)throw new Error("Your signature changed. Refresh before signing.");
+   setSignature(result.signature);
+  }).catch(err=>{if(!controller.signal.aborted)setActionError(err.message);});
+  return ()=>controller.abort();
+ },[choice,data?.signatureVersion]);
+ if(!action||!number||data?.legacy||data?.historical)return null;
+ function select(next){setChoice(next);setReason("");setConfirmed(false);setSignature(null);setActionError("");}
+ async function submit(){
+  if(busy||!confirmed||!data?.request||!choice)return;
+  if(choice==="approve"&&(!signature||signature.version!==data.signatureVersion))return;
+  if(["return","reject"].includes(choice)&&!reason.trim())return;
+  setBusy(true);setActionError("");
+  try{
+   const operation=choice==="resubmit"?"resubmit":"decide";
+   const result=await json("/next/api/approvals/orders-review",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({action,number,surface,operation,id:data.request.id,
+     revision:operation==="resubmit"?data.currentRevision:data.request.documentRevision,confirmed:true,
+     ...(operation==="decide"?{decision:choice,...(choice==="approve"?{signature:signature.version}:{reason:reason.trim()})}:{})})});
+   setChoice("");setConfirmed(false);setReload(n=>n+1);onChange?.(result.status);
+  }catch(err){setActionError(err.message);}finally{setBusy(false);}
+ }
+ const r=data?.request;
+ return <section className={styles.root} aria-label="Sign and approve">
+  <div className={styles.heading}><span className={styles.icon} aria-hidden="true">✓</span><div><strong>Sign &amp; Approve</strong><small>Order ORD-{number}</small></div><button type="button" className={styles.refresh} disabled={busy} onClick={()=>setReload(n=>n+1)} aria-label="Refresh approval">↻</button></div>
+  {error?<p className={styles.error} role="alert">{error}</p>:!data?<p className={styles.muted} role="status">Checking signature approval…</p>:data.restricted?<p className={styles.muted}>A signature workflow is required. Only assigned, authorized approvers can make a decision.</p>:r?<>
+    <div className={styles.summary}><strong data-status={r.effectiveStatus||r.status}>{statusText[r.effectiveStatus||r.status]||r.status}</strong><span>{r.approvedCount}/{r.requiredCount} signed · Cycle {r.cycle}</span></div>
+    <div className={styles.track}><span style={{width:Math.min(100,100*r.approvedCount/r.requiredCount)+"%"}}/></div>
+    <ul className={styles.stages}>{r.assignments.map(item=><li key={item.ordinal}><span>{item.ordinal}. {item.label||"Approver"}</span><strong>{stageText[item.stageStatus]||item.stageStatus}</strong></li>)}</ul>
+    {r.decisions.filter(d=>d.reason).map(d=><div className={styles.reason} key={d.id}><strong>{d.actorName} · {d.decision==="return"?"Returned":"Rejected"}</strong><p dir="auto">{d.reason}</p></div>)}
+    {(data.canAct||data.canResubmit)&&<details className={styles.document} open>
+      <summary>Review exact current order ({data.document.items.length} components)</summary>
+      <div className={styles.items}>{data.document.items.map(item=><div className={styles.item} key={value(item.id)}>
+        <strong dir="auto">{item.product_name||"Component"}</strong><div className={styles.meta}><span>Requested: <b>{value(item.quantity_requested)||"—"}</b></span><span>Reviewed: <b>{value(item.quantity_edited_by_supervisor??item.quantity_requested)||"—"}</b></span><span>Unit: <b>{money(item.unit_price)}</b></span></div>
+        {fields.filter(([key])=>value(item[key])).map(([key,label])=><p key={key}><small>{label}</small><span dir="auto">{value(item[key])}</span></p>)}
+      </div>)}</div>
+    </details>}
+    {data.canAct&&!choice&&<div className={styles.actions}>
+      <button type="button" className={styles.primary} disabled={!data.signatureVersion} onClick={()=>select("approve")}>Sign &amp; Approve</button>
+      <button type="button" onClick={()=>select("return")}>Return for revision</button>
+      <button type="button" className={styles.danger} onClick={()=>select("reject")}>Reject</button>
+    </div>}
+    {data.canAct&&!data.signatureVersion&&<p className={styles.reason}>Register your signature in <a href="/next/account">Account</a> before approving. Reopen this order afterwards.</p>}
+    {data.canResubmit&&!choice&&<button type="button" className={styles.primary} onClick={()=>select("resubmit")}>Resubmit for approval</button>}
+    {choice&&<div className={styles.confirm}>
+      <strong>{choice==="approve"?"Confirm your signed approval":choice==="return"?"Return this order":choice==="reject"?"Reject this order":"Confirm resubmission"}</strong>
+      {choice==="approve"&&(signature?<div className={styles.signature}><img alt="Your saved signature" src={signature.image}/></div>:<p className={styles.muted}>Loading saved signature…</p>)}
+      {["return","reject"].includes(choice)&&<label>Reason<textarea value={reason} maxLength={2000} onChange={e=>setReason(e.target.value)} placeholder="Explain the reason…" rows={3} disabled={busy}/></label>}
+      <label className={styles.checkbox}><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy}/><span>{choice==="approve"?"I reviewed this version and authorize use of my saved signature.":choice==="resubmit"?"I reviewed the current version and want to restart approval.":"I confirm this decision and reason."}</span></label>
+      <div className={styles.actions}><button type="button" disabled={busy} onClick={()=>select("")}>Cancel</button><button type="button" className={choice==="reject"?styles.danger:styles.primary} disabled={busy||!confirmed||(choice==="approve"&&!signature)||(["return","reject"].includes(choice)&&!reason.trim())} onClick={submit}>{busy?"Saving…":"Confirm"}</button></div>
+    </div>}
+    {actionError&&<p className={styles.error} role="alert">{actionError} <button type="button" className={styles.link} disabled={busy} onClick={()=>setReload(n=>n+1)}>Refresh</button></p>}
+    {!data.canAct&&!data.canResubmit&&r.status==="pending"&&<p className={styles.muted}>Waiting for the authorized approver or preceding step.</p>}
+  </>:null}
+ </section>;
+}

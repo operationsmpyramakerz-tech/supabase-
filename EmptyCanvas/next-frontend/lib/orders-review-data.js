@@ -845,7 +845,7 @@ async function upstashDelete(keys = []) {
   }
 }
 
-async function invalidateLegacyReviewCaches(account = {}) {
+export async function invalidateLegacyReviewCaches(account = {}) {
   const username = text(account?.username || account?.name);
   const usernameKey = encodeURIComponent(username || "-");
   const keys = [];

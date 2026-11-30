@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import ClassicOrderIcon from "./ClassicOrderIcon";
+import OrderSignPanel from "../approvals/OrderSignPanel";
+import { reviewSignTarget } from "../../lib/orders-review-sign-policy.mjs";
 import UnifiedOrderCreatorPopover from "./UnifiedOrderCreatorPopover";
 
 import OrderPriorityBadge from "./OrderPriorityBadge";
@@ -205,8 +207,9 @@ function ReviewDetailsLoadState({ group, loading, error, onRetry, onClose }) {
   </div>;
 }
 
-function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave, onDecision, onBulkDecision, onPasswordAction, onReason, onExport, permissions = {} }) {
+function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave, onDecision, onBulkDecision, onPasswordAction, onReason, onExport, onSignedChange, permissions = {} }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [legacyKey, setLegacyKey] = useState("");
   const [editingQty, setEditingQty] = useState("");
   const [sortMode, setSortMode] = useState("product-tag");
   const [downloadOpen, setDownloadOpen] = useState(false);
@@ -247,8 +250,12 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
 
   const archived = group.archived;
   const approval = group.approval;
+  const signTarget = reviewSignTarget(group.orderType,group.orderIdLabel);
+  const signRevisionKey = JSON.stringify(group.items.map(item=>[item.id,item.quantityEdited,item.quantityRequested,item.reason,item.issueDescription]));
+  const signKey = group.key + ":" + signRevisionKey;
+  const legacy = !signTarget || legacyKey === signKey;
   const canAct = !archived && approval === "not-started" && activeTab === "not-started";
-  const showEdit = permissions.update_approval && !archived && (approval === "approved" || approval === "rejected" || activeTab === "approved" || activeTab === "rejected");
+  const showEdit = legacy && permissions.update_approval && !archived && (approval === "approved" || approval === "rejected" || activeTab === "approved" || activeTab === "rejected");
   const showArchive = permissions.archive && !archived && ["not-started", "approved", "rejected"].includes(activeTab);
   const showUnarchive = permissions.unarchive && (archived || activeTab === "archive");
   const maintenance = isMaintenanceOrder(group.orderType);
@@ -280,7 +287,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
       <div className="co-item-right">
         {!maintenance ? <div className="co-item-total">Qty: {showEdited ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(qtyRequested)}</span><strong className="sv-qty-new">{formatQuantity(qtyEdited)}</strong></span> : <strong>{formatQuantity(qtyRequested)}</strong>}</div> : null}
         {!maintenance ? <ApprovalPill approval={itemApproval} className="co-item-status" reason={itemReason} onReason={onReason} /> : null}
-        {canAct && !maintenance && (permissions.quantity || permissions.approve) ? <div className="next-review-item-actions">{permissions.quantity ? <button className="next-review-action-btn next-review-action-btn--edit" type="button" disabled={itemBusy} onClick={() => setEditingQty((current) => current === text(item?.id) ? "" : text(item?.id))}><ClassicOrderIcon name="edit-2" /><span>Edit qty</span></button> : null}{permissions.approve ? <button className="next-review-action-btn next-review-action-btn--reject" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Rejected")}><ClassicOrderIcon name="x" /><span>Reject</span></button> : null}{permissions.approve ? <button className="next-review-action-btn next-review-action-btn--approve" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Approved")}><ClassicOrderIcon name="check" /><span>Approve</span></button> : null}</div> : null}
+        {canAct && !maintenance && (permissions.quantity || (legacy && permissions.approve)) ? <div className="next-review-item-actions">{permissions.quantity ? <button className="next-review-action-btn next-review-action-btn--edit" type="button" disabled={itemBusy} onClick={() => setEditingQty((current) => current === text(item?.id) ? "" : text(item?.id))}><ClassicOrderIcon name="edit-2" /><span>Edit qty</span></button> : null}{legacy && permissions.approve ? <button className="next-review-action-btn next-review-action-btn--reject" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Rejected")}><ClassicOrderIcon name="x" /><span>Reject</span></button> : null}{legacy && permissions.approve ? <button className="next-review-action-btn next-review-action-btn--approve" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Approved")}><ClassicOrderIcon name="check" /><span>Approve</span></button> : null}</div> : null}
         {editingQty === text(item?.id) ? <QuantityEditor item={item} busy={itemBusy} onSave={onQuantitySave} onCancel={() => setEditingQty("")} /> : null}
       </div>
     </div>;
@@ -318,7 +325,8 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
         {!maintenance ? <div className="co-modal-meta co-modal-meta--after-actions">
           <div className="co-meta-row co-meta-row--reason"><span>Reason</span><strong>{group.reason}</strong></div>
         </div> : null}
-        {canAct && permissions.bulk_approve ? <div className="next-review-bulk-actions"><div><span>Review all components</span><strong>{componentSearch.trim() ? `Applies to ALL ${group.items.length} components, including hidden search results.` : "Apply one decision to every item in this order."}</strong></div><div className="next-classic-review-actions"><button className="btn btn-success btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Approved")}><ClassicOrderIcon name="check" /> Approve all</button><button className="btn btn-danger btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Rejected")}><ClassicOrderIcon name="x" /> Reject all</button></div></div> : null}
+        {signTarget ? <OrderSignPanel key={group.key} target={signTarget} revisionKey={signRevisionKey} onLegacy={enabled=>setLegacyKey(enabled?signKey:"")} onChange={onSignedChange}/> : null}
+        {canAct && permissions.bulk_approve && legacy ? <div className="next-review-bulk-actions"><div><span>Review all components</span><strong>{componentSearch.trim() ? `Applies to ALL ${group.items.length} components, including hidden search results.` : "Apply one decision to every item in this order."}</strong></div><div className="next-classic-review-actions"><button className="btn btn-success btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Approved")}><ClassicOrderIcon name="check" /> Approve all</button><button className="btn btn-danger btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Rejected")}><ClassicOrderIcon name="x" /> Reject all</button></div></div> : null}
         {maintenance ? <div className="next-maintenance-parity next-maintenance-details-embed">
           <MaintenanceComponentCards items={group.items} query={componentSearch} onClearSearch={() => setComponentSearch("")} />
         </div> : <ProgressiveOrderGroups
@@ -443,6 +451,7 @@ export default function OrdersReviewHeavyModals({
   onQuantitySave,
   onDecision,
   onBulkDecision,
+  onSignedChange,
   onPasswordAction,
   onReason,
   onExport,
@@ -486,6 +495,7 @@ export default function OrdersReviewHeavyModals({
         onQuantitySave={onQuantitySave}
         onDecision={onDecision}
         onBulkDecision={onBulkDecision}
+        onSignedChange={onSignedChange}
         onPasswordAction={onPasswordAction}
         onReason={onReason}
         onExport={onExport}

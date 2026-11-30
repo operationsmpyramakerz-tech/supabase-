@@ -22,6 +22,7 @@ import { applyOrderSearchPlan, canUseOrderSearchText, createOrderSearchPlan, not
 import { canUseOrderCandidateRpc, loadOrderCandidateNumbersRpc, noteOrderCandidateRpcError } from "./order-candidate-rpc";
 import { canUseOrderCardSummaryRpc, canUseOrderSummaryRpc, loadOrderCardSummariesRpc, loadOrderSummaryRowsRpc, noteOrderCardSummaryRpcError, noteOrderSummaryRpcError } from "./order-summary-rpc";
 import { measurePerformance, recordPerformanceSample } from "./performance-profiler";
+import { reserveOrderNumber } from "./order-number-reservation";
 import { directPageMutationAccess } from "./order-action-auth";
 import { featureAllowed } from "./feature-permissions-registry";
 import { resolveOrderScope, visibleOrderRow } from "./order-data-scope";
@@ -1017,15 +1018,7 @@ function repeatOrderEffectiveDeliveredQty(item = {}) {
 }
 
 async function nextOperationsOrderNumber() {
-  const rows = await select(tableName(), {
-    select: "order_number",
-    order: "order_number.desc",
-    limit: "1",
-  }, {
-    profileName: "orders.operations.repeat-next-number",
-  });
-  const current = Array.isArray(rows) && rows[0] ? num(rows[0]?.order_number) : null;
-  return Number.isFinite(current) ? Number(current) + 1 : 1;
+  return reserveOrderNumber();
 }
 
 async function insertOperationsRepeatRows(rows = []) {

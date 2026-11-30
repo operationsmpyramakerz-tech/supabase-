@@ -123,7 +123,7 @@ export default function ApprovalSettingsClient() {
       </div>
       <button className={styles.refresh} type="button" onClick={refresh} disabled={loading||busy} title="Refresh settings" aria-label="Refresh settings"><SettingsIcon name="refresh"/></button>
     </div>
-    <div className={styles.info}><SettingsIcon name="lock"/><div><strong>Configuration only</strong><span>Rules take effect when each module is integrated. Existing approvals are unchanged.</span></div></div>
+    <div className={styles.info}><SettingsIcon name="lock"/><div><strong>Orders Review · Active pilot</strong><span>Enabled rules apply to new Request Products, Withdraw Products and Request Maintenance orders only. Existing orders keep their original workflow. Other modules remain configuration only.</span></div></div>
     <div className={styles.metrics}>
       <div><span>Operations</span><strong>{loading?"—":rules.length}</strong></div>
       <div><span>Signature required</span><strong>{loading?"—":enabledCount}</strong></div>
