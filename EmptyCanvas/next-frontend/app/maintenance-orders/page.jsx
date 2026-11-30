@@ -5,6 +5,7 @@ import { getLegacyAccountGate } from "../../lib/products-auth";
 import { featureGate } from "../../lib/feature-permissions-server";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { loadMaintenanceOrdersInitialPage } from "../../lib/maintenance-orders-data";
+import { maintenanceReportApprovalAccess } from "../../lib/maintenance-report-approval-policy.mjs";
 import { orderUiScopePolicy } from "../../lib/order-data-scope";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +50,8 @@ export default async function MaintenanceOrdersPage() {
     return <UnavailableState message={directResult?.error?.message || "Maintenance Orders direct Supabase data is unavailable."} />;
   }
 
+  // No RPC or extra controls for non-pilot users. Fail closed on missing SQL.
+  const reportApprovalEnabled=maintenanceReportApprovalAccess(gate.account) && await (await import("../../lib/maintenance-report-approval-service")).verifyMaintenanceReportApprovalAccess(gate.account);
   const ordersPayload = directResult.payload;
   const orders = Array.isArray(ordersPayload)
     ? ordersPayload
@@ -64,6 +67,7 @@ export default async function MaintenanceOrdersPage() {
       activePath="/next/maintenance-orders"
     >
       <MaintenanceOrdersClient
+        reportApprovalEnabled={reportApprovalEnabled}
         permissions={Object.fromEntries(["view", "details", "log", "mark_arrived", "edit", "archive", "delete", "checklist_view", "checklist_manage", "export"].map(action => [action, featureAllowed(gate.account, `orders.maintenance.${action}`)]))}
         scopePolicy={scopePolicy}
         initialOrders={Array.isArray(orders) ? orders : []}

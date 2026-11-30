@@ -558,7 +558,7 @@ async function fileToOptimizedDataUrl(file) {
 }
 
 
-export default function MaintenanceOrdersClient({ initialOrders = [], initialOptions = {}, initialPageInfo = null, bootstrapWarnings = [], permissions = {}, scopePolicy = null }) {
+export default function MaintenanceOrdersClient({ initialOrders = [], initialOptions = {}, initialPageInfo = null, bootstrapWarnings = [], permissions = {}, scopePolicy = null, reportApprovalEnabled = false }) {
   const [orders, setOrders] = useState(Array.isArray(initialOrders) ? initialOrders : []);
   const [pageInfo, setPageInfo] = useState(initialPageInfo || { hasMore: false, nextCursor: null, limit: 36 });
   const [listLoading, setListLoading] = useState(false);
@@ -1127,7 +1127,7 @@ export default function MaintenanceOrdersClient({ initialOrders = [], initialOpt
       </section>
 
       <OrderDetailsLoadingOverlay group={openingGroup} onCancel={closeOrderDetails} variant="maintenance" />
-      {selected ? <MaintenanceDetailsModal group={selected} permissions={groupPermissions(selected)} busy={busy} onClose={closeOrderDetails} onLog={openLog} onSecondLog={openSecondLog} onDone={(group) => { setActionError(""); setDoneGroup(group); }} onExport={openDownload} onAction={beginAction} /> : null}
+      {selected ? <MaintenanceDetailsModal reportApprovalEnabled={reportApprovalEnabled} group={selected} permissions={groupPermissions(selected)} busy={busy} onClose={closeOrderDetails} onLog={openLog} onSecondLog={openSecondLog} onDone={(group) => { setActionError(""); setDoneGroup(group); }} onExport={openDownload} onAction={beginAction} /> : null}
       {actionState ? <MaintenanceActionPasswordModal state={actionState} busy={busy} error={actionError} onCancel={() => { setActionState(null); setActionError(""); }} onSubmit={submitAction} /> : null}
       {deleteConfirm ? <MaintenanceDeleteConfirmationModal state={deleteConfirm} busy={busy} onCancel={() => setDeleteConfirm(null)} onConfirm={confirmDelete} /> : null}
       {logGroup && groupPermissions(logGroup)[logMode === "edit" ? "edit" : "log"] !== false ? <MaintenanceLogModal canReadChecklist={permissions.checklist_view !== false} canManageChecklist={permissions.checklist_view !== false && permissions.checklist_manage !== false} group={logGroup} mode={logMode} options={options} busy={busy} error={actionError} onCancel={() => { setLogGroup(null); setLogMode("create"); setActionError(""); }} onSubmit={saveLog} onChecklistSaved={rememberChecklistItem} onChecklistUpdated={rememberChecklistItem} onChecklistDeleted={forgetChecklistItem} /> : null}

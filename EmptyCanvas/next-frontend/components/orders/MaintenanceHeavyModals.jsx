@@ -7,6 +7,7 @@ import { orderCreatedDate, orderDeliveryDate, orderPriority } from "./order-summ
 import OrderComponentSearch from "./OrderComponentSearch";
 import { text, lower, finite, formatMoney, dateValue, formatDate, splitNames, normalizeMaintenanceSpareEntry, normalizeSpareEntries, normalizeNeededSpareEntries, normalizeMaintenanceChecklist, issueText, MaintenanceComponentCards } from "./MaintenanceComponentCards";
 import { DeleteConfirmDialog, DeleteVerificationDialog } from "../shared/SystemDeleteDialogs";
+import { MAINTENANCE_REPORT_APPROVAL_PATH } from "../../lib/maintenance-report-approval-policy.mjs";
 import { confirmDelete as confirmDeleteAction } from "../../lib/client-confirm";
 
 const MAINTENANCE_SPARE_EXPORT_COLUMNS = [
@@ -232,7 +233,7 @@ function Progress({ stage }) {
   );
 }
 
-export function MaintenanceDetailsModal({ group, busy, onClose, onLog, onSecondLog, onDone, onExport, onAction, permissions = {} }) {
+export function MaintenanceDetailsModal({ group, busy, onClose, onLog, onSecondLog, onDone, onExport, onAction, permissions = {}, reportApprovalEnabled = false }) {
   const [photosOpen, setPhotosOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [componentSearch, setComponentSearch] = useState("");
@@ -274,6 +275,7 @@ export function MaintenanceDetailsModal({ group, busy, onClose, onLog, onSecondL
   const canSecondLog = group.state.key === "in-progress" && Number(group.maxLogCount || 1) < 2;
   const canDownload = ["in-progress", "done"].includes(group.state.key);
   const showDoneMeta = group.state.key === "done";
+  const singleReportNumber=reportApprovalEnabled && /^ORD-([1-9][0-9]{0,9})$/.exec(group.orderIdLabel || "");
 
   return (
     <>
@@ -309,6 +311,7 @@ export function MaintenanceDetailsModal({ group, busy, onClose, onLog, onSecondL
             <div className="co-modal-actions ro-actions ro-actions--right next-maintenance-modal-actions order-detail-workflow-actions">
               {canTemplate && permissions.export !== false ? <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => onExport(group, { template: true })} disabled={busy}><ClassicOrderIcon name="download" />Download Template</button> : null}
               {canDownload && permissions.export !== false ? <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => onExport(group)} disabled={busy}><ClassicOrderIcon name="download" />Download</button> : null}
+              {singleReportNumber && canDownload && permissions.export !== false && !busy ? <a className="ro-action-btn ro-action-btn--dark" href={MAINTENANCE_REPORT_APPROVAL_PATH+"?number="+singleReportNumber[1]}><ClassicOrderIcon name="check-circle" />Electronic Report Approval</a> : null}
               {canLog && permissions.log !== false ? <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => onLog(group)} disabled={busy}><ClassicOrderIcon name="clipboard" />Log Maintenance</button> : null}
               {canSecondLog && permissions.log !== false ? <button type="button" className="ro-action-btn ro-action-btn--light next-maintenance-second-log-btn" onClick={() => onSecondLog(group)} disabled={busy}><ClassicOrderIcon name="clipboard" />Make Second Log</button> : null}
               {canDone && permissions.mark_arrived !== false ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onDone(group)} disabled={busy}><ClassicOrderIcon name="check-circle" />Mark as Delivered</button> : null}

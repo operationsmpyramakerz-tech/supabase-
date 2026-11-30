@@ -951,7 +951,11 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
         const y = pageH - mB - 72;
         const gap = 14;
         const w = (contentW - gap) / 2;
-        doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(10).text("Signatures", mL, y - 16, { width: contentW });
+        const reportLabel=params.reportApprovalPreview
+          ? "REVIEW COPY — NOT ELECTRONICALLY APPROVED"
+          : params.reportApprovalCertificate ? "APPROVED TECHNICAL REPORT — SEE ELECTRONIC RECORD" : "";
+        const footerLabel=reportLabel ? reportLabel+" · "+String(params.reportApprovalRevision||"").slice(0,12) : "Signatures";
+        doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(reportLabel?8.8:10).text(footerLabel, mL, y - 16, { width: contentW });
         drawFooterSignatureBox(mL, y, w, "Technician Signature");
         drawFooterSignatureBox(mL + w + gap, y, w, "Machine Owner Signature");
       } catch {}
@@ -971,6 +975,7 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
   });
   drawSignatureFooters();
   if (!templateMode && params.approvalCertificate) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, params.approvalCertificate);
+  if (!templateMode && params.reportApprovalCertificate) require("./maintenance-report-approval-pdf.cjs").appendMaintenanceReportApprovalPdf(doc, params.reportApprovalCertificate);
 
   return await new Promise((resolve, reject) => {
     const done = () => resolve();

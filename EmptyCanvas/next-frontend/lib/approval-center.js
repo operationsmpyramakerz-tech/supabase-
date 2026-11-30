@@ -1,5 +1,6 @@
 import "server-only";
 import {prApprovalSource} from "./pr-approval-policy.mjs";
+import {maintenanceReportApprovalSource} from "./maintenance-report-approval-policy.mjs";
 import {checkPrCenterSource} from "./pr-approval-service";
 import { loadApprovalDetails, loadApprovalQueue } from "./approval-engine";
 import { signatureMemberId } from "./signature-image-policy.mjs";
@@ -13,7 +14,7 @@ function explicitView(account,key) {
 }
 // Approval settings do not authorize business records. The assigned/owned
 // engine queue is intersected with the current ERP source permissions.
-// Orders Review and the explicit one-PR pilot have independent source adapters.
+// Orders Review, PR and maintenance reports have independent source adapters.
 // Unknown modules remain invisible.
 function createSourceChecker(account) {
   const actor=signatureMemberId(account);
@@ -24,6 +25,8 @@ function createSourceChecker(account) {
   return async request=>{
     const pr=prApprovalSource(request);
     if(pr)return checkPrCenterSource(account,request,pr);
+    const report=maintenanceReportApprovalSource(request);
+    if(report)return (await import("./maintenance-report-approval-service")).checkMaintenanceReportCenterSource(account,request,report);
     const source=orderSource(request);
     if(!source||(!canViewOwn&&!canViewReview))return null;
     if(actor!==request.ownerMemberId&&!canViewReview)return null;

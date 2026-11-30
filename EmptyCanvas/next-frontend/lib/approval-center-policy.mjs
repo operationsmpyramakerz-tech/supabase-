@@ -1,3 +1,4 @@
+import {maintenanceReportApprovalSource} from "./maintenance-report-approval-policy.mjs";
 import {prApprovalSource} from "./pr-approval-policy.mjs";
 // Only trusted module adapters may make a workflow visible in the center.
 // Unknown modules and ambiguous source IDs fail closed, even for an admin.
@@ -22,7 +23,7 @@ export function parseCenterDetail(params) {
   if ([...params.keys()].some(key=>!["id","action","subject"].includes(key)) ||
     ["id","action","subject"].some(key=>params.getAll(key).length!==1))throw centerError("Invalid request.");
   const id=params.get("id"),actionKey=params.get("action"),subjectKey=params.get("subject");
-  if(!requestIdOk(id)||!(orderSource({actionKey,subjectKey})||prApprovalSource({actionKey,subjectKey})))throw centerError("Approval request not found.",404);
+  if(!requestIdOk(id)||!(orderSource({actionKey,subjectKey})||prApprovalSource({actionKey,subjectKey})||maintenanceReportApprovalSource({actionKey,subjectKey})))throw centerError("Approval request not found.",404);
   return {requestId:id,target:{actionKey,subjectKey}};
 }
 export function orderSource(row) {
@@ -51,12 +52,12 @@ export function authorizeOrderSource({request,actor,rows,canViewOwn,canViewRevie
 // Explicit projection: never serialize raw RPC objects, signature ink,
 // digests, material/workflow snapshots, owner IDs, or event JSON.
 export function projectCenterRow(row,source) {
-  if(!source||!requestIdOk(row?.id)||!(orderSource(row)||prApprovalSource(row))||!CENTER_STATUSES.slice(1).includes(row.status))return null;
+  if(!source||!requestIdOk(row?.id)||!(orderSource(row)||prApprovalSource(row)||maintenanceReportApprovalSource(row))||!CENTER_STATUSES.slice(1).includes(row.status))return null;
   if(!Number.isInteger(row.approvedCount)||!Number.isInteger(row.requiredCount)||row.approvedCount<0||row.requiredCount<1||row.requiredCount>30||row.approvedCount>row.requiredCount)return null;
   return {
     id:row.id,actionKey:row.actionKey,subjectKey:row.subjectKey,
     title:source.title,module:source.module,recordLabel:source.recordLabel,href:source.href,
-    status:row.isCurrent===false?"superseded":prApprovalSource(row)&&source.stale===true?"reapproval_required":row.status,
+    status:row.isCurrent===false?"superseded":(prApprovalSource(row)||maintenanceReportApprovalSource(row))&&source.stale===true?"reapproval_required":row.status,
     cycle:row.cycle,mode:row.mode,createdAt:row.createdAt,closedAt:row.closedAt,
     approvedCount:row.approvedCount,requiredCount:row.requiredCount,
     awaitingMember:row.isCurrent!==false&&row.status==="pending"&&source.stale!==true&&row.awaitingMember===true,
