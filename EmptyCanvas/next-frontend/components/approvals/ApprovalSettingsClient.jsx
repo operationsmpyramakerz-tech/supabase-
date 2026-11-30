@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { APPROVAL_MODES } from "../../lib/approval-settings-policy.mjs";
 import styles from "./ApprovalSettings.module.css";
 
@@ -42,6 +42,7 @@ export default function ApprovalSettingsClient() {
   const [search,setSearch]=useState("");
   const [memberSearch,setMemberSearch]=useState("");
   const [historyOpen,setHistoryOpen]=useState(false);
+  const editorRef=useRef(null);
 
   const rule=rules.find(row=>row.actionKey===selected);
   const changed=!!rule&&!!draft&&JSON.stringify(draft)!==JSON.stringify(draftFrom(rule));
@@ -68,9 +69,11 @@ export default function ApprovalSettingsClient() {
   },[]);
 
   function pickRule(row) {
-    if(busy||row.actionKey===selected)return;
+    if(busy)return;
+    if(row.actionKey===selected){if(window.matchMedia("(max-width: 760px)").matches)editorRef.current?.scrollIntoView({block:"start",behavior:"instant"});return;}
     if(changed&&!window.confirm("Discard unsaved rule changes?"))return;
     setSelected(row.actionKey);setDraft(draftFrom(row));setMemberSearch("");setError("");setNotice("");setHistoryOpen(false);
+    if(window.matchMedia("(max-width: 760px)").matches)requestAnimationFrame(()=>editorRef.current?.scrollIntoView({block:"start",behavior:"instant"}));
   }
   function patchDraft(patch){setDraft(current=>({...current,...patch}));setNotice("");}
   function addMember(id) {
@@ -113,14 +116,14 @@ export default function ApprovalSettingsClient() {
   const enabledCount=rules.filter(item=>item.requireSignature).length;
 
   return <div className={styles.root}>
-    <header className={styles.heading}>
+    <div className={styles.heading}>
       <div className={styles.headingCopy}>
         <span className={styles.eyebrow}><SettingsIcon name="shield"/> APPROVAL GOVERNANCE</span>
         <h1>Signature &amp; Approval Settings</h1><p>Set who signs each operation, and in which order.</p>
       </div>
       <button className={styles.refresh} type="button" onClick={refresh} disabled={loading||busy} title="Refresh settings" aria-label="Refresh settings"><SettingsIcon name="refresh"/></button>
-    </header>
-    <div className={styles.info}><SettingsIcon name="lock"/><div><strong>Configuration only</strong><span>Rules are stored now. Existing approval workflows are not changed until each module is integrated.</span></div></div>
+    </div>
+    <div className={styles.info}><SettingsIcon name="lock"/><div><strong>Configuration only</strong><span>Rules take effect when each module is integrated. Existing approvals are unchanged.</span></div></div>
     <div className={styles.metrics}>
       <div><span>Operations</span><strong>{loading?"—":rules.length}</strong></div>
       <div><span>Signature required</span><strong>{loading?"—":enabledCount}</strong></div>
@@ -140,7 +143,7 @@ export default function ApprovalSettingsClient() {
         </div>)}
         {grouped.length===0&&<p className={styles.muted}>No matching operations.</p>}
       </aside>
-      {draft&&rule&&<form className={styles.editor} onSubmit={save}>
+      {draft&&rule&&<form ref={editorRef} className={styles.editor} onSubmit={save}>
         <div className={styles.editorTitle}>
           <span className={styles.heroIcon}><SettingsIcon name="signature"/></span>
           <div><span className={styles.eyebrow}>{rule.module}</span><h2>{rule.title}</h2><small>Rule {rule.revision?("#"+rule.revision):"not saved"}</small></div>

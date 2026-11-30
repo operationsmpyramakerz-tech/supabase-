@@ -124,6 +124,8 @@ function routeDefaults(localPath) {
     "/notifications": { title: "Notifications", activePath: "/next/notifications" },
     "/how-it-works": { title: "How it works", activePath: "/next/how-it-works" },
     "/account": { title: "User Profile", activePath: "/next/account" },
+    "/approval-settings": { title: "Approval Settings", activePath: "/next/account", bodyClass: "page-approval-settings" },
+    "/approvals": { title: "Approvals Center", activePath: "/next/account", bodyClass: "page-approvals-center" },
     "/app-install": { title: "Install Operations Hub", activePath: "/next/app-install" },
     "/events": { title: "Events", activePath: "/next/events" },
     "/events-calendar": { title: "Events", activePath: "/next/events-calendar" },

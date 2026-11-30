@@ -1,0 +1,20 @@
+/* Two approval routes use the regular persistent shell. Scope defensive SVG
+   sizing to these routes only; do not alter any other page's chrome. */
+body:is(.page-approval-settings,.page-approvals-center) .classic-app-shell .main-header .erp-title-chevron-icon {
+  display:inline-flex!important; width:18px!important; height:18px!important;
+  flex:0 0 18px!important; align-items:center; justify-content:center;
+}
+body:is(.page-approval-settings,.page-approvals-center) .classic-app-shell .main-header .erp-title-chevron-icon svg {
+  display:block!important; width:18px!important; height:18px!important; max-width:18px!important; max-height:18px!important;
+}
+body:is(.page-approval-settings,.page-approvals-center) .classic-app-shell .main-header .erp-title-chevron-label {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+@media(max-width:768px){
+ body:is(.page-approval-settings,.page-approvals-center) .classic-app-shell .main-header .erp-title-chevron-icon {
+   width:15px!important;height:15px!important;flex-basis:15px!important;
+ }
+ body:is(.page-approval-settings,.page-approvals-center) .classic-app-shell .main-header .erp-title-chevron-icon svg {
+   width:15px!important;height:15px!important;max-width:15px!important;max-height:15px!important;
+ }
+}

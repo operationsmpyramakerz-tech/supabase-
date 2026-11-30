@@ -115,6 +115,7 @@ const HEADER_ICON_BY_TITLE = Object.freeze({
   "Database": "archive", "Database Table": "archive",
   "Notifications": "file-text", "History": "archive",
   "User Profile": "users", "How it works": "book-open",
+  "Approval Settings": "shield", "Approvals Center": "folder-check",
 });
 
 function PageTitleChevron({ title, activePath }) {

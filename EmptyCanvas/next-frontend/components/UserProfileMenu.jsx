@@ -1,6 +1,7 @@
 "use client";
 
 import { featureAllowed } from "../lib/feature-permissions-registry";
+import { canManageSignatureSettings } from "../lib/approval-settings-policy.mjs";
 import { beginAuthRouteTransition } from "../lib/auth-route-transition";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -43,6 +44,7 @@ function MenuIcon({ name }) {
     "aria-hidden": true,
   };
   const paths = {
+    approval: <><rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></>,
     user: <><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></>,
     clock: <><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></>,
     database: <><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></>,
@@ -376,6 +378,17 @@ export default function UserProfileMenu({ account }) {
         {featureAllowed(account, "account.view") ? (
           <button type="button" className="user-menu-item" role="menuitem" onClick={() => navigate("/next/account")}>
             <span className="umi-ico"><MenuIcon name="user" /></span><span className="umi-label">User Profile</span>
+          </button>
+        ) : null}
+
+        {featureAllowed(account, "account.view") ? (
+          <button type="button" className="user-menu-item" role="menuitem" onClick={() => navigate("/next/approvals")}>
+            <span className="umi-ico"><MenuIcon name="approval" /></span><span className="umi-label">Approvals Center</span>
+          </button>
+        ) : null}
+        {canManageSignatureSettings(account) ? (
+          <button type="button" className="user-menu-item" role="menuitem" onClick={() => navigate("/next/approval-settings")}>
+            <span className="umi-ico"><MenuIcon name="approval" /></span><span className="umi-label">Signature &amp; Approval Settings</span>
           </button>
         ) : null}
 
