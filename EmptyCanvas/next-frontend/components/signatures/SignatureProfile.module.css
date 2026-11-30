@@ -29,7 +29,7 @@
 .header { text-align: center; }
 .dialog .header h2 { font-size: 24px; line-height: 1.2; margin: 0; font-weight: 800; letter-spacing: -.025em; color: var(--sig-ink); }
 .notice { display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 11px; padding: 9px 10px; background: #fff0e1; color: #b54c05; font-size: 12px; line-height: 1.4; text-align: center; font-weight: 550; }
-.notice svg, .savedBadge svg, .tabs svg, .clear svg, .upload svg { flex-shrink: 0; }
+.notice svg, .savedBadge svg, .tabs svg, .clear svg, .uploadIcon svg { flex-shrink: 0; }
 .current { border: 1px solid var(--sig-line); border-radius: 13px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .currentHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--sig-ink); font-size: 14px; }
 .savedBadge { display: inline-flex; align-items: center; gap: 4px; border-radius: 7px; padding: 4px 7px; color: #16743a; background: #e1f4e5; font-size: 12px; font-weight: 650; white-space: nowrap; line-height: 1.25; }
@@ -44,12 +44,20 @@
 .drawing { touch-action: none; cursor: crosshair; }
 .hint { position: absolute; left: 0; right: 0; top: 52%; transform: translateY(-50%); display: grid; justify-items: center; gap: 4px; text-align: center; color: #8b9097; font-size: 14px; pointer-events: none; line-height: 1.3; }
 .baseline { position: absolute; left: 5%; right: 5%; bottom: 14%; height: 1px; background: #b7b9be; pointer-events: none; }
-.clear { position: absolute; top: 7px; right: 7px; display: inline-flex; align-items: center; gap: 6px; justify-content: center; z-index: 1; background: #f0f1f3; color: #303238; border: 0; border-radius: 9px; min-height: 34px; padding: 6px 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.clear { position: absolute; top: 7px; right: 7px; display: inline-flex; align-items: center; gap: 6px; justify-content: center; z-index: 2; background: #f0f1f3; color: #303238; border: 0; border-radius: 9px; min-height: 34px; padding: 6px 9px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .tools { display: flex; align-items: center; gap: 12px; color: var(--sig-muted); font-size: 13px; line-height: 1.4; margin-top: -3px; }
 .tools small { font-size: 13px; }
-.upload { font-size: 13px; font-weight: 700; position: relative; display: inline-flex; gap: 7px; min-height: 40px; align-items: center; padding: 8px 12px; border-radius: 9px; background: #fff1e6; color: #b8550c; cursor: pointer; }
-.upload input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
-.upload:focus-within { outline: 2px solid #f77b1a; outline-offset: 2px; }
+/* Upload uses the existing preview as the file picker. The clear button remains
+   a separate control above the label, and ink is still rendered only by canvas. */
+.preview[data-mode="upload"] { min-height: 166px; display: grid; align-items: center; }
+.uploadTarget { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; margin: 0; cursor: pointer; }
+.dialog .uploadTarget input { position: absolute; width: 1px; height: 1px; min-height: 0; inset: 0; padding: 0; margin: 0; border: 0; opacity: 0; }
+.uploadTarget[data-disabled="true"] { cursor: default; }
+.uploadTarget:focus-within { outline: 2px solid #f77b1a; outline-offset: -3px; border-radius: inherit; }
+.uploadCue { display: grid; justify-items: center; gap: 5px; padding: 11px; text-align: center; color: #17191d; line-height: 1.3; pointer-events: none; }
+.uploadIcon { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 13px; color: #b8550c; background: #fff0e1; }
+.uploadCue strong { font-size: 18px; font-weight: 800; }
+.uploadCue small { color: #787d84; font-size: 12px; font-weight: 500; }
 .password { display: grid; gap: 7px; font-size: 13px; font-weight: 750; color: var(--sig-ink); }
 .password label { font-size: 14px; color: inherit; margin: 0; font-weight: 750; }
 .passwordField { display: grid; grid-template-columns: 36px minmax(0, 1fr) 42px; align-items: center; min-height: 49px; border: 1px solid var(--sig-line); border-radius: 12px; color: var(--sig-ink); background: var(--sig-surface); overflow: hidden; }

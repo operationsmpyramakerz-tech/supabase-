@@ -196,12 +196,18 @@ function SignatureDialog({ signature, onClose, onSaved }) {
         <div className={styles.preview} data-mode={mode}>
           <canvas ref={canvas} width={WIDTH} height={HEIGHT} className={mode === "draw" ? styles.drawing : ""} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} onLostPointerCapture={stopDrawing} aria-label={mode === "draw" ? "Draw your signature here" : "Signature image preview"}/>
           {mode === "draw" && <div className={styles.baseline} aria-hidden="true"/>}
-          {!hasInk && <div className={styles.hint}>{mode === "draw" ? <SignatureMark size={37}/> : <DialogIcon name="upload" size={28}/>}<span>{importing ? "Preparing image…" : mode === "draw" ? "Sign here" : "Upload a clear signature"}</span></div>}
+          {mode === "draw" && !hasInk && <div className={styles.hint}><SignatureMark size={37}/><span>Sign here</span></div>}
+          {mode === "upload" && <label className={styles.uploadTarget} data-disabled={busy || importing} title={hasInk ? "Choose another image" : undefined}>
+            <input type="file" accept="image/png,image/jpeg,image/webp" aria-label={hasInk ? "Choose another image" : "Choose image"} onChange={chooseImage} disabled={busy || importing}/>
+            {!hasInk && <span className={styles.uploadCue} aria-hidden="true">
+              <span className={styles.uploadIcon}><DialogIcon name="upload" size={28}/></span>
+              <strong>{importing ? "Preparing image…" : "Choose image"}</strong>
+              <small>PNG, JPG or WEBP</small>
+            </span>}
+          </label>}
           <button type="button" className={styles.clear} onClick={clearCanvas} disabled={busy || importing || !hasInk}><DialogIcon name="erase" size={16}/>Clear</button>
         </div>
-        <div className={styles.tools}>
-          {mode === "upload" ? <label className={styles.upload}><DialogIcon name="upload" size={17}/>Choose image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseImage} disabled={busy || importing}/></label> : <small>Use your finger, mouse or pen.</small>}
-        </div>
+        {mode === "draw" && <div className={styles.tools}><small>Use your finger, mouse or pen.</small></div>}
         {replacing && <div className={styles.password}>
           <label htmlFor={passwordId}>Current password</label>
           <div className={styles.passwordField}>
