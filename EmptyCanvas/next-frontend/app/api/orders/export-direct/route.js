@@ -78,6 +78,7 @@ export async function POST(request) {
     await verifyScopedOrderAccess(scope, gate.account || {}, body?.orderIds);
     const result = await renderOrderExport({
       account: gate.account || {},
+      approvalExportScope: scope,
       orderIds: body?.orderIds,
       kind: body?.kind,
       tab: body?.tab,

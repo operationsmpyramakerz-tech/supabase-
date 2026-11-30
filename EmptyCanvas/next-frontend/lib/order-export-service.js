@@ -8,6 +8,8 @@ import grandTotalModule from "./order-export-grand-total.cjs";
 import { getProductsCatalog } from "./products-service";
 import { exportProductResourceUrl } from "./export-product-resource.mjs";
 import { loadOperationsOrderDetails } from "./operations-orders-data";
+import { loadOrderApprovalPdfCertificate } from "./order-approval-pdf-service";
+import { orderApprovalPdfInput } from "./order-approval-pdf-policy.mjs";
 import { COMBINED_ORDER_METRIC_KEYS, combinedMetricColumnKey, mergeCombinedOrderRows } from "./combined-order-rows.mjs";
 import { mapSelectedCombinedOrderItems } from "./combined-order-groups.mjs";
 import { combinedOrderKitAttribution } from "./order-kit-attribution.mjs";
@@ -215,8 +217,9 @@ async function buildOrderExportPayload(orderIds = [], account = {}, {
   preparedItems = null,
   preparedProductMaps = null,
   publicOrigin = "",
+  approvalSourceSink = null,
 } = {}) {
-  const items = Array.isArray(preparedItems) ? preparedItems : await loadOperationsOrderDetails(orderIds);
+  const items = Array.isArray(preparedItems) ? preparedItems : await loadOperationsOrderDetails(orderIds, { approvalSourceSink });
   if (!Array.isArray(items) || !items.length) {
     const error = new Error("Orders not found");
     error.status = 404;
@@ -614,7 +617,7 @@ async function renderPipedPdf(renderer, payload) {
   return await bufferPromise;
 }
 
-async function renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, showGrandTotal = false }) {
+async function renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, showGrandTotal = false, approvalCertificate = null }) {
   const selectedExportColumns = normalizeOrderExportColumns(columns, { tab });
   const combinedColumnDefs = Array.isArray(payload?.combinedOrders) && payload.combinedOrders.length > 1
     ? selectedCombinedColumnDefs(columns, payload, { tab })
@@ -652,6 +655,7 @@ async function renderDeliveryPdf({ payload, tab, columns, instruction, sortMode,
     recipientLabelLeft: exportPayload.receiptView.recipientLabelLeft,
     thirdSignatureLabel: exportPayload.receiptView.thirdSignatureLabel,
     signatureLabels: exportSignatureLabels,
+    approvalCertificate,
   });
   return {
     buffer,
@@ -735,7 +739,7 @@ function normalizeMaintenanceSpareColumns(value) {
   return selected.length ? [...new Set(selected)] : allowed;
 }
 
-async function renderMaintenancePdf({ payload, template = false, sparePartColumns, checklist, publicOrigin = "" }) {
+async function renderMaintenancePdf({ payload, template = false, sparePartColumns, checklist, publicOrigin = "", approvalCertificate = null }) {
   if (orderTypeKey(payload?.first?.orderType) !== orderTypeKey("Request Maintenance")) {
     const error = new Error("This export is only available for maintenance orders.");
     error.status = 400;
@@ -806,6 +810,7 @@ async function renderMaintenancePdf({ payload, template = false, sparePartColumn
   const first = payload.first || {};
   const buffer = await renderPipedPdf(pipeMaintenanceReceiptPDF, {
     template,
+    approvalCertificate,
     orderId: payload.orderIdRange,
     createdAt: payload.createdAt,
     technicianName: latestLog?.technicianName || "—",
@@ -1253,6 +1258,7 @@ export async function renderOrderExport({
   sparePartColumns = null,
   checklist = null,
   publicOrigin = "",
+  approvalExportScope = null,
 } = {}) {
   const ids = [...new Set((Array.isArray(orderIds) ? orderIds : []).map((id) => text(id)).filter(Boolean))];
   if (ids.length > 5000) {
@@ -1282,13 +1288,23 @@ export async function renderOrderExport({
       throw error;
     }
   }
+  const cleanKind = text(kind).toLowerCase();
+  const captureApproval = Boolean(approvalExportScope) && !template && ["pdf", "maintenance-pdf"].includes(cleanKind)
+    && ids.length <= 500 && normalizedCombinedOrders.length <= 1;
+  let approvalInput = null;
   const payload = normalizedCombinedOrders.length > 1
     ? await buildCombinedOrderExportPayload(normalizedCombinedOrders, account, publicOrigin)
-    : await buildOrderExportPayload(ids, account, { repeatedComponentMode, publicOrigin });
-  const cleanKind = text(kind).toLowerCase();
-  if (cleanKind === "maintenance-pdf") return await renderMaintenancePdf({ payload, template, sparePartColumns, checklist, publicOrigin });
+    : await buildOrderExportPayload(ids, account, { repeatedComponentMode, publicOrigin,
+      approvalSourceSink: captureApproval ? rows => {
+        approvalInput = structuredClone(orderApprovalPdfInput(rows, ids, cleanKind));
+      } : null,
+    });
+  const approvalCertificate = approvalInput ? await loadOrderApprovalPdfCertificate({
+    input: approvalInput, account, scope: approvalExportScope,
+  }) : null;
+  if (cleanKind === "maintenance-pdf") return await renderMaintenancePdf({ payload, template, sparePartColumns, checklist, publicOrigin, approvalCertificate });
   if (cleanKind === "excel") return await renderExcel({ payload, tab, columns, instruction, sortMode, showGrandTotal, publicOrigin });
-  return await renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, showGrandTotal });
+  return await renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, showGrandTotal, approvalCertificate });
 }
 
 export const __orderExportServiceTest = {

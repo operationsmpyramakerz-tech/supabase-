@@ -256,6 +256,7 @@ async function pipeDeliveryReceiptPDF(
     recipientLabelLeft = "Delivered to",
     thirdSignatureLabel = null,
     signatureLabels = null,
+    approvalCertificate = null,
     showFooterSignature = true,
     exportColumns = null,
     exportColumnDefs = null,
@@ -935,6 +936,7 @@ async function pipeDeliveryReceiptPDF(
     doc.y = barY + barHeight + 6;
   }
 
+  if (approvalCertificate) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, approvalCertificate);
   doc.end();
 }
 

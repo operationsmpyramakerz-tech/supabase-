@@ -839,7 +839,7 @@ async function enrichOperationsMaintenanceRows(details, timings = null) {
   return details.map((item) => byId.get(text(item?.id)) || item);
 }
 
-export async function loadOperationsOrderDetails(orderIds = [], { timings = null, productsSink = null } = {}) {
+export async function loadOperationsOrderDetails(orderIds = [], { timings = null, productsSink = null, approvalSourceSink = null } = {}) {
   if (!isSupabaseConfigured()) return null;
   // Try a single live PostgreSQL bundle first. It reads all components and
   // their product/kit/proposal references in one network round trip. No
@@ -847,6 +847,7 @@ export async function loadOperationsOrderDetails(orderIds = [], { timings = null
   // The existing exact-ID verified REST loader is the safety fallback.
   const fast = await loadFastOrderDetailsBundle(orderIds, { timings });
   if (fast) {
+    if (approvalSourceSink) approvalSourceSink(fast.rows);
     const prepareStartedAt = performance.now();
     const details = await enrichOrderDetailGrouping(
       fast.rows.map(serializeOperationsOrderDetail),
@@ -862,6 +863,7 @@ export async function loadOperationsOrderDetails(orderIds = [], { timings = null
 
   const dbStartedAt = performance.now();
   const rows = await loadRawOrderRowsByIds(orderIds);
+  if (approvalSourceSink) approvalSourceSink(rows);
   if (timings) timings.db = performance.now() - dbStartedAt;
   const enrichStartedAt = performance.now();
   const serialized = rows.map(serializeOperationsOrderDetail);

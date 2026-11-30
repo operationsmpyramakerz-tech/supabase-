@@ -970,6 +970,7 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
     }
   });
   drawSignatureFooters();
+  if (!templateMode && params.approvalCertificate) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, params.approvalCertificate);
 
   return await new Promise((resolve, reject) => {
     const done = () => resolve();
