@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AppShell from "../../components/AppShell";
 import EventsCalendarClient from "../../components/events/EventsCalendarClient";
 import { loadDirectEventsPageData, hasEventRequestsAdminAccess } from "../../lib/events-data";
+import { verifyEventApprovalAccess } from "../../lib/event-confirmation-approval-service";
 import { directPageMutationAccess } from "../../lib/order-action-auth";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +50,7 @@ export default async function EventsCalendarPage() {
         initialEvents={events}
         canMutateRequests={directPageMutationAccess(pageData.account, ["Event Requests"]) === true}
         canArchiveRequests={hasEventRequestsAdminAccess(pageData.account)}
+        eventApprovalEnabled={await verifyEventApprovalAccess(pageData.account)}
         bootstrapWarnings={pageData.warnings || []}
       />
     </AppShell>

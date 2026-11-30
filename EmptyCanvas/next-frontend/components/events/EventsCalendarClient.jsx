@@ -204,7 +204,7 @@ function DetailsModal({ event, canOpenRequests, canCancel, canConfirm, onConfirm
   return <EventsDetailsModal event={event} calendarMode canOpenRequests={canOpenRequests} canCancel={canCancel} canWorkflow={canConfirm} onConfirmEvent={onConfirmEvent} onRequestAction={onRequestAction} onClose={onClose} busy={busy} />;
 }
 
-export default function EventsCalendarClient({ account, initialEvents = [], canMutateRequests = false, canArchiveRequests = false }) {
+export default function EventsCalendarClient({ account, initialEvents = [], canMutateRequests = false, canArchiveRequests = false, eventApprovalEnabled = false }) {
   const access = useMemo(() => allowedSet(account), [account]);
   const canCreate = canMutateRequests && access.has("event requests") && featureAllowed(account, "events.requests.view") && featureAllowed(account, "events.requests.create");
   const canOpenRequests = access.has("event requests") && featureAllowed(account, "events.requests.view")
@@ -396,6 +396,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
       <div className="agenda-top">
         <section className="agenda-stats" aria-label="Event totals">{stats.map(stat => <button type="button" key={stat.key} className={`agenda-stat agenda-stat--${stat.key}`} aria-pressed={summaryView === stat.key} aria-controls="eventsAgendaRows" onClick={() => {setOpenMenuId(null);setSummaryView(current => current === stat.key ? null : stat.key);}}><span className="agenda-stat-icon"><EventIcon name={stat.icon}/></span><span><small>{stat.label}</small><strong>{stat.count}</strong></span></button>)}</section>
       </div>
+      {eventApprovalEnabled && <a className="secondary-button" href="/next/events-calendar/approval" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,margin:"0 0 12px",padding:"12px 14px"}}><span aria-hidden="true" style={{fontSize:18,lineHeight:1}}>✓</span>Event approvals</a>}
       <div className="agenda-layout">
         <aside className="agenda-left">
           <section className="agenda-panel agenda-calendar" aria-label="Weekly event calendar">
