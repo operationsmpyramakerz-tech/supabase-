@@ -1,6 +1,8 @@
 import "server-only";
 import {rpc} from "./supabase-rest";
 import {signatureMemberId} from "./signature-image-policy.mjs";
+import {APPROVAL_CENTER_PAGE,canOpenApprovalsCenter} from "./approval-page-access-policy.mjs";
+import {verifyApprovalPageAccess} from "./approval-page-access-server";
 import {featureAllowed} from "./feature-permissions-registry";
 import {directPageAccessLevel,directPageMutationAccess} from "./order-action-auth";
 import {invalidateLegacyReviewCaches} from "./orders-review-data";
@@ -15,7 +17,7 @@ export async function reviewSignAction(account,raw,operation){
   const canDecide=reviewAccess&&directPageMutationAccess(account,["Orders Review"])===true&&
     featureAllowed(account,"orders.review.approve",{legacyAllowed:false})&&featureAllowed(account,"orders.review.bulk_approve",{legacyAllowed:false});
   const canResubmit=ownAccess&&directPageMutationAccess(account,["Current Orders"])===true&&featureAllowed(account,"orders.my.edit",{legacyAllowed:false});
-  if(raw.surface==="center"&&!featureAllowed(account,"account.view"))throw reviewSignError("Approvals Center access denied.",403);
+  if(raw.surface==="center"&&(!canOpenApprovalsCenter(account)||!await verifyApprovalPageAccess(account,APPROVAL_CENTER_PAGE)))throw reviewSignError("Approvals Center access denied.",403);
   if(raw.surface==="review"?!reviewAccess:!reviewAccess&&!ownAccess)throw reviewSignError("Order details access denied.",403);
   if(operation==="decide"&&!canDecide||operation==="resubmit"&&!canResubmit)throw reviewSignError("Edit access is required for this action.",403);
   const actor=signatureMemberId(account), name=String(account.name||account.username||"").trim().slice(0,160);

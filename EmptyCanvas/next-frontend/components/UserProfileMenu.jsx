@@ -1,6 +1,7 @@
 "use client";
 
 import { featureAllowed } from "../lib/feature-permissions-registry";
+import { canOpenApprovalsCenter } from "../lib/approval-page-access-policy.mjs";
 import { canManageSignatureSettings } from "../lib/approval-settings-policy.mjs";
 import { beginAuthRouteTransition } from "../lib/auth-route-transition";
 
@@ -381,7 +382,7 @@ export default function UserProfileMenu({ account }) {
           </button>
         ) : null}
 
-        {featureAllowed(account, "account.view") ? (
+        {canOpenApprovalsCenter(account) ? (
           <button type="button" className="user-menu-item" role="menuitem" onClick={() => navigate("/next/approvals")}>
             <span className="umi-ico"><MenuIcon name="approval" /></span><span className="umi-label">Approvals Center</span>
           </button>

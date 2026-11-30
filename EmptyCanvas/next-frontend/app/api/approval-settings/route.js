@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDirectAccountGate } from "../../../lib/products-auth";
+import { APPROVAL_SETTINGS_PAGE } from "../../../lib/approval-page-access-policy.mjs";
+import { verifyApprovalPageAccess } from "../../../lib/approval-page-access-server";
 import { getApprovalSettings, saveApprovalSettings } from "../../../lib/approval-settings";
 import { canManageSignatureSettings, readApprovalSettingsRequest } from "../../../lib/approval-settings-policy.mjs";
 
@@ -10,7 +12,7 @@ const respond=(data,status=200)=>NextResponse.json(data,{status,headers:{"Cache-
 async function settingsAccount() {
   const gate=await getDirectAccountGate([]);
   if (!gate.ok || !gate.account) throw Object.assign(new Error("Authentication required."),{status:gate.status||503,publicApprovalSettingsError:true});
-  if (!canManageSignatureSettings(gate.account)) throw Object.assign(new Error("Signature settings access denied."),{status:403,publicApprovalSettingsError:true});
+  if (!canManageSignatureSettings(gate.account) || !await verifyApprovalPageAccess(gate.account,APPROVAL_SETTINGS_PAGE)) throw Object.assign(new Error("Signature settings access denied."),{status:403,publicApprovalSettingsError:true});
   return gate.account;
 }
 function failedSettings(error) {

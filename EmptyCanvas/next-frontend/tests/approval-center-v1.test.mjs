@@ -47,7 +47,8 @@ test("existing engine kept read-only, APIs independently authenticate, shell rou
   for(const filename of ["../app/api/approvals/route.js","../app/api/approvals/detail/route.js"]){
     const route=read(filename);
     assert.match(route,/getDirectAccountGate\(\[\]\)/);
-    assert.match(route,/featureAllowed\(gate.account,"account.view"\)/);
+    assert.match(route,/canOpenApprovalsCenter\(gate.account\)/);
+    assert.match(route,/verifyApprovalPageAccess\(gate.account,APPROVAL_CENTER_PAGE\)/);
     assert.match(route,/private, no-store/);
     assert.doesNotMatch(route,/export async function (POST|PATCH|PUT|DELETE)/);
   }

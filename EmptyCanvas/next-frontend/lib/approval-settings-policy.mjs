@@ -1,3 +1,5 @@
+import { APPROVAL_SETTINGS_PAGE, hasExplicitApprovalPageAccess } from "./approval-page-access-policy.mjs";
+
 // Shared permission check for the new page and API. Always fail closed.
 // No implicit grant from a role, "admin", or a legacy account.
 export const SIGNATURE_SETTINGS_PERMISSION = "account.signature_settings_manage";
@@ -9,7 +11,7 @@ export const APPROVAL_MODES = Object.freeze([
 export function canManageSignatureSettings(account) {
   const state=account?.featureAccess;
   const grant=state?.grants?.[SIGNATURE_SETTINGS_PERMISSION];
-  return state?.mode==="enforced" && grant?.allowed===true && grant.scope==="all" && state.grants?.["account.view"]?.allowed!==false;
+  return hasExplicitApprovalPageAccess(account, APPROVAL_SETTINGS_PAGE) && state?.mode==="enforced" && grant?.allowed===true && grant.scope==="all" && state.grants?.["account.view"]?.allowed!==false;
 }
 const settingsError=(message,status=400)=>Object.assign(new Error(message),{status,publicApprovalSettingsError:true});
 const validMemberId = id => typeof id==="string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);

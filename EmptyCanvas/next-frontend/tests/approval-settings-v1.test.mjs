@@ -6,17 +6,19 @@ import { FEATURE_DEFINITIONS, ACTIVE_PILOT_FEATURE_KEYS, LEGACY_DEFAULT_FEATURE_
 import { featureModuleForPage } from "../lib/users-center-page-feature-map.mjs";
 import { legacyFeaturePreview } from "../lib/users-center-legacy-permission-preview.mjs";
 
-const manager = {featureAccess:{mode:"enforced",grants:{[key]:{allowed:true,scope:"all"}}}};
+const pageAccess={pages:[{pageId:"2",pageKey:"approval-settings",routePath:"/next/approval-settings",accessLevel:"edit",isEnabled:true}]};
+const manager = {pageAccess,featureAccess:{mode:"enforced",grants:{[key]:{allowed:true,scope:"all"}}}};
 const draft={actionKey:"orders.review.request_products",expectedRevision:null,requireSignature:true,mode:"sequential",memberIds:["first","second"]};
 const members=[{id:"first",name:"First",department:"Operations"},{id:"second",name:"Second",department:"R&D"}];
 
 test("manager privilege is explicit, all-scope and never inherited",()=>{
   assert.equal(canManageSignatureSettings({role:"admin"}),false);
-  assert.equal(canManageSignatureSettings({featureAccess:{mode:"legacy",grants:manager.featureAccess.grants}}),false);
-  assert.equal(canManageSignatureSettings({featureAccess:{mode:"enforced",grants:{}}}),false);
-  assert.equal(canManageSignatureSettings({featureAccess:{mode:"enforced",grants:{[key]:{allowed:true,scope:"own"}}}}),false);
-  assert.equal(canManageSignatureSettings({featureAccess:{mode:"enforced",grants:{...manager.featureAccess.grants,"account.view":{allowed:false}}}}),false);
+  assert.equal(canManageSignatureSettings({pageAccess,featureAccess:{mode:"legacy",grants:manager.featureAccess.grants}}),false);
+  assert.equal(canManageSignatureSettings({pageAccess,featureAccess:{mode:"enforced",grants:{}}}),false);
+  assert.equal(canManageSignatureSettings({pageAccess,featureAccess:{mode:"enforced",grants:{[key]:{allowed:true,scope:"own"}}}}),false);
+  assert.equal(canManageSignatureSettings({pageAccess,featureAccess:{mode:"enforced",grants:{...manager.featureAccess.grants,"account.view":{allowed:false}}}}),false);
   assert.equal(canManageSignatureSettings(manager),true);
+  assert.equal(canManageSignatureSettings({...manager,pageAccess:undefined}),false);
   assert.equal(FEATURE_DEFINITIONS.find(entry=>entry.key===key).module,"account");
   assert.ok(ACTIVE_PILOT_FEATURE_KEYS.includes(key));
   assert.ok(!LEGACY_DEFAULT_FEATURE_KEYS.includes(key));
