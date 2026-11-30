@@ -7,6 +7,7 @@ const READ_ACTION = /(?:^|\.)(?:view|view_details|details|read|export|download|p
 const NEVER_INHERIT = new Set([
   'orders.operations.delete', // New destructive capability must be explicitly granted.
   'expenses.users.edit', // Password-free expense edits require an explicit grant.
+  'account.signature_settings_manage', // Global approval settings must never inherit Page Access.
   'preparing.stages.__granular', 'preparing.tabs.__granular',
   'orders.shopping.sources.__granular',
 ]);

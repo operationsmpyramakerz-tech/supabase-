@@ -985,6 +985,7 @@ export const FEATURE_DEFINITIONS = Object.freeze(
     "key": "account.password",
     "label": "Verify/change own password"
   },
+  { "module": "account", "key": "account.signature_settings_manage", "label": "Manage Signature Settings" },
   {
     "module": "sla",
     "key": "sla.view",
@@ -1236,6 +1237,6 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "events.team.view", "events.team.member_create", "events.team.member_edit",
   "events.team.member_delete", "events.team.attendance_manage", "events.team.photo_upload",
   "notifications.view", "notifications.read_manage", "notifications.preferences",
-  "account.view", "account.edit", "account.avatar", "account.password",
+  "account.view", "account.edit", "account.avatar", "account.password", "account.signature_settings_manage",
   "guide.view",
 ]);
