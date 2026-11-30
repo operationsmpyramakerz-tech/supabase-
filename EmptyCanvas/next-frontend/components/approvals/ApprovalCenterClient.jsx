@@ -5,7 +5,7 @@ import OrderSignPanel from "./OrderSignPanel";
 
 const scopes=[["all","All"],["assigned","To Approve"],["owned","My Requests"]];
 const statuses=[["all","All"],["pending","Pending"],["approved","Approved"],["returned","Returned"],["rejected","Rejected"],["superseded","Superseded"]];
-const labels=Object.fromEntries(statuses);
+const labels={...Object.fromEntries(statuses),reapproval_required:"Re-approval required"};
 const stages={signed:"Signed",pending:"Pending",waiting:"Waiting",returned:"Returned",rejected:"Rejected",closed:"Closed"};
 const date=(value)=>value&&Number.isFinite(Date.parse(value))?new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short"}).format(new Date(value)):"—";
 function Glyph({name}) {
@@ -39,7 +39,7 @@ function Detail({data,onChange}) {
     <div className={styles.timeline}>{data.assignments.map((item,i)=><div className={styles.step} key={i}><span className={styles.ordinal}>{item.stageStatus==="signed"?<Glyph name="check"/>:item.ordinal}</span><strong>{item.label}</strong><Status status={item.stageStatus}/></div>)}</div>
     <h3>Decision history</h3>
     {data.decisions.length?data.decisions.map((d,i)=><div className={styles.decision} key={d.id||i}><div><strong>{d.actorName}</strong><span>{date(d.decidedAt)}</span></div><Status status={{approve:"approved",return:"returned",reject:"rejected"}[d.decision]||d.decision}/>{d.reason&&<p>{d.reason}</p>}</div>):<p className={styles.muted}>No decisions yet.</p>}
-    {["pending","returned"].includes(data.status)&&<OrderSignPanel target={{action:data.actionKey,number:data.subjectKey.slice(6)}} cycleId={data.id} surface="center" onChange={onChange}/>}
+    {data.subjectKey.startsWith("order:")&&["pending","returned"].includes(data.status)&&<OrderSignPanel target={{action:data.actionKey,number:data.subjectKey.slice(6)}} cycleId={data.id} surface="center" onChange={onChange}/>}
     <p className={styles.disclaimer}>This is the recorded approval cycle. The original request determines the current document and approval eligibility.</p>
     <a className={styles.primary} href={data.href}>Open original request <Glyph name="arrow"/></a>
   </>;
@@ -92,7 +92,7 @@ export default function ApprovalCenterClient({canManage=false}) {
       <div><span className={styles.eyebrow}><Glyph name="shield"/> APPROVALS CENTER</span><h1>Manage approvals</h1><p>Follow your assigned and submitted approval requests.</p></div>
       <button className={styles.refresh} type="button" disabled={loading} onClick={()=>setReload(n=>n+1)} aria-label="Refresh approvals"><Glyph name="refresh"/></button>
     </div>
-    <div className={styles.info}><Glyph name="inbox"/><p>New signature-enabled Orders Review requests appear here. Other modules and historical approvals retain their existing workflows.</p></div>
+    <div className={styles.info}><Glyph name="inbox"/><p>Signature-enabled requests you are authorized to review appear here. Existing workflows and historical approvals stay unchanged.</p></div>
     <div className={styles.tabs} aria-label="Request scope">{scopes.map(([key,label])=><button type="button" key={key} aria-pressed={scope===key} onClick={()=>setScope(key)}>{label}</button>)}</div>
     <div className={styles.filters} aria-label="Approval status">{statuses.map(([key,label])=><button type="button" key={key} aria-pressed={status===key} onClick={()=>setStatus(key)}>{label}</button>)}</div>
     <label className={styles.search}><Glyph name="search"/><input aria-label="Search loaded approval requests" placeholder="Search loaded requests" value={search} onChange={event=>setSearch(event.target.value)}/></label>

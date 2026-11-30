@@ -103,9 +103,14 @@ async function convertFilledWordToPdf(raw) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
-export async function renderPrPdf(raw) {
-  try { return await convertFilledWordToPdf(raw); }
-  catch (error) { console.warn("[purchase-requisition] Word-to-PDF conversion unavailable, using native PDF renderer:", error?.message); }
+export async function renderPrPdf(raw, {approvalPreview=false,approvalCertificate=null}={}) {
+  // Never change ordinary exports. Electronic review copies and the approved
+  // copy intentionally render through the same native path: the certificate is
+  // an appendix to the exact saved document, not ink inserted into editable fields.
+  if (!approvalPreview && !approvalCertificate) {
+    try { return await convertFilledWordToPdf(raw); }
+    catch (error) { console.warn("[purchase-requisition] Word-to-PDF conversion unavailable, using native PDF renderer:", error?.message); }
+  }
   const form = normalizePrForm(raw);
   await ensurePdfArabicSupport();
   const doc = new PDFDocument({size:"A4", margin:0, compress:true, bufferPages:true});
@@ -214,7 +219,7 @@ export async function renderPrPdf(raw) {
   function footer() {
     const yy=pageHeight-39;
     doc.save().moveTo(left,yy-9).lineTo(rightEdge,yy-9).lineWidth(.8).strokeColor(palette.rule).stroke().restore();
-    write("PRO Pyramakerz  •  Purchase Requisition",left,yy,370,20,{size:7.5,rtl:false,color:palette.secondary});
+    write(approvalPreview?"REVIEW COPY · NOT ELECTRONICALLY APPROVED":approvalCertificate?"PURCHASE REQUISITION · See electronic approval record":"PRO Pyramakerz  •  Purchase Requisition",left,yy,approvalPreview||approvalCertificate?420:370,20,{size:7.5,rtl:false,color:palette.secondary});
     write(String(pageNumber),rightEdge-35,yy,35,20,{size:8,rtl:false,align:"right",color:palette.secondary});
   }
   const newPage=()=>{footer();doc.addPage();pageNumber++;brand();return 101;};
@@ -415,6 +420,45 @@ export async function renderPrPdf(raw) {
     }
   }
   footer();
+  if (approvalCertificate) {
+    const cert=approvalCertificate;
+    const signers=[...cert.signatures].sort((a,b)=>a.ordinal-b.ordinal);
+    const stamp=value=>new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Cairo",dateStyle:"medium",timeStyle:"short"}).format(new Date(value))+" (Cairo)";
+    // Certificate headings use continuous Helvetica strings. The existing
+    // Arabic renderer is used only for actual Arabic values; the original
+    // PR text layout remains unchanged.
+    const label=(value,x,y,w,size=10,bold=false,color=palette.ink,h=24)=>{
+      if(hasPrArabic(value)){
+        write(value,x,y,w,h,{size,bold,color,rtl:true,align:"left",padding:0,maxLines:2});
+        return;
+      }
+      withNativeArabicPdfText(doc,()=>doc.font(bold?"Helvetica-Bold":"Helvetica").fontSize(size).fillColor(color)
+        .text(String(value),x,y,{width:w,height:h,lineGap:2,characterSpacing:0,ellipsis:true}));
+    };
+    for(let offset=0;offset<signers.length;offset+=4){
+      doc.addPage();pageNumber++;brand();
+      label("ELECTRONIC PR APPROVAL RECORD",left,103,pageContent,19,true,palette.orange);
+      label("APPROVED  |  ORD-"+cert.orderNumber+"  |  Cycle "+cert.cycle+"  |  "+cert.mode,left,136,pageContent,12,true);
+      label(form.prNumber,left,163,pageContent,12,true);
+      label("Approved: "+stamp(cert.closedAt),left,187,pageContent,10);
+      label("Saved revision: "+cert.revision,left,210,pageContent,9,false,palette.secondary);
+      let sy=241;
+      for(const [index,signer] of signers.slice(offset,offset+4).entries()){
+        doc.roundedRect(left,sy,pageContent,108,9).fillAndStroke("#FFFFFF",palette.rule);
+        doc.roundedRect(left+10,sy+10,148,88,8).fill("#F5F6F8");
+        doc.image(Buffer.from(signer.png,"base64"),left+18,sy+16,{fit:[132,76],align:"center",valign:"center"});
+        const ix=left+172,iw=pageContent-184;
+        label("SIGNER "+(offset+index+1)+" / "+signers.length,ix,sy+10,iw,9,true,palette.orange);
+        label(signer.name,ix,sy+28,iw,13,true,palette.ink,35);
+        label(stamp(signer.decidedAt),ix,sy+68,iw,10);
+        label("Saved signature version #"+signer.version,ix,sy+87,iw,9,false,palette.secondary);
+        sy+=119;
+      }
+      label("Electronic approval applies only to this saved PR revision. It does not approve the order, receipt or payment.",left,pageHeight-103,pageContent,10,false,palette.ink,32);
+      label("Electronic approval record; not a cryptographic PDF signature.",left,pageHeight-72,pageContent,9,false,palette.secondary);
+      footer();
+    }
+  }
   doc.end();return await ready;
 }
 export function prDownloadName(raw,ext){const form=normalizePrForm(raw);return `purchase-requisition-${safe(form.prNumber||form.workOrder||"draft")}.${ext}`;}

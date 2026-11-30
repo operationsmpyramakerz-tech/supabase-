@@ -9,6 +9,9 @@ import { getProductsForOrderDetails } from "../../../lib/products-service";
 import { prInitialForm, prClearLegacyAutofilledNumber, prSyncSavedWithLiveOrder, prVisibleItemsDiffer } from "../../../lib/purchase-requisition-data.mjs";
 import { prStorageIdentityFromRows, readSavedPurchaseRequisition } from "../../../lib/purchase-requisition-storage";
 
+import { prApprovalAccess, PR_APPROVAL_PATH } from "../../../lib/pr-approval-policy.mjs";
+import { verifyPrApprovalAccess } from "../../../lib/pr-approval-service";
+
 export const dynamic = "force-dynamic";
 function ErrorState({message}){return <section className="pr-error-page" role="alert"><h2>Purchase Requisition</h2><p>{message}</p><a href="/next/operations-orders">Back to Operations Orders</a></section>;}
 export default async function PurchaseRequisitionPage({searchParams}){
@@ -22,6 +25,7 @@ export default async function PurchaseRequisitionPage({searchParams}){
   let savedAt = null;
   let updatedFromOrder = false;
   let loadError = "";
+  let approvalNumber = null;
   try{
     await assertOrderIdsInScope(gate.account,"orders.operations.export",ids);
     const items=await loadOperationsOrderDetails(ids);
@@ -31,6 +35,15 @@ export default async function PurchaseRequisitionPage({searchParams}){
       return [];
     });
     form=prInitialForm(items,gate.account,products);
+    // No extra database call or new UI for non-pilot users.
+    if (prApprovalAccess(gate.account)) {
+      try {
+        const identity = prStorageIdentityFromRows(items);
+        if (identity.orderNumbers.length === 1 && await verifyPrApprovalAccess(gate.account)) {
+          approvalNumber = String(identity.orderNumbers[0]);
+        }
+      } catch { /* The legacy PR page must stay available. */ }
+    }
     try {
       const saved = await readSavedPurchaseRequisition(prStorageIdentityFromRows(items));
       if (saved) {
@@ -46,6 +59,9 @@ export default async function PurchaseRequisitionPage({searchParams}){
     }
   }catch(error){return <ErrorState message={error?.message||"Could not read this order"}/>;}
   return <AppShell account={gate.account} title="Purchase Requisition" eyebrow="Operations Orders" activePath="/next/operations-orders" bodyClass="operations-orders-page purchase-requisition-page">
+    {approvalNumber && <div style={{maxWidth:980,margin:"8px auto 12px",padding:"0 12px",textAlign:"right"}}>
+      <a className="primary-button" href={PR_APPROVAL_PATH+"?number="+approvalNumber}>Electronic PR Approval →</a>
+    </div>}
     <PurchaseRequisitionClient initialForm={form} orderIds={ids} initialSavedAt={savedAt} initialOrderSync={updatedFromOrder} initialLoadError={loadError}/>
   </AppShell>;
 }

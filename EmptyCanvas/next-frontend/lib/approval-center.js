@@ -1,4 +1,6 @@
 import "server-only";
+import {prApprovalSource} from "./pr-approval-policy.mjs";
+import {checkPrCenterSource} from "./pr-approval-service";
 import { loadApprovalDetails, loadApprovalQueue } from "./approval-engine";
 import { signatureMemberId } from "./signature-image-policy.mjs";
 import { featureAllowed } from "./feature-permissions-registry";
@@ -11,8 +13,8 @@ function explicitView(account,key) {
 }
 // Approval settings do not authorize business records. The assigned/owned
 // engine queue is intersected with the current ERP source permissions.
-// Only the Orders Review source adapter is ready in V1; remaining modules
-// stay invisible until their module-specific source authorization exists.
+// Orders Review and the explicit one-PR pilot have independent source adapters.
+// Unknown modules remain invisible.
 function createSourceChecker(account) {
   const actor=signatureMemberId(account);
   const canViewOwn=explicitView(account,"orders.my.view")&&explicitView(account,"orders.my.view_details");
@@ -20,6 +22,8 @@ function createSourceChecker(account) {
   let visibility;
   const cache=new Map();
   return async request=>{
+    const pr=prApprovalSource(request);
+    if(pr)return checkPrCenterSource(account,request,pr);
     const source=orderSource(request);
     if(!source||(!canViewOwn&&!canViewReview))return null;
     if(actor!==request.ownerMemberId&&!canViewReview)return null;
