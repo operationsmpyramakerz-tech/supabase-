@@ -1,0 +1,56 @@
+.dialog {
+  border: 0; padding: 0; box-sizing: border-box; width: min(calc(100% - 28px), 500px);
+  max-width: none; max-height: none; overflow: visible; color: #17191d;
+  background: #fff; border-radius: 27px; margin: auto; box-shadow: 0 25px 85px #0003;
+  animation: signatureIn .22s ease-out both;
+}
+.dialog::backdrop { background: #11182773; backdrop-filter: blur(7px); }
+.topIcon {
+  position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); width: 58px; height: 58px;
+  border-radius: 19px; display: grid; place-items: center; background: #141414; color: white;
+  box-shadow: 0 10px 28px #0003; z-index: 2;
+}
+.sheet {
+  padding: 44px 24px 24px; max-height: min(80dvh, 780px); box-sizing: border-box; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 14px; border-radius: inherit; overscroll-behavior: contain;
+}
+.header { text-align: center; }
+.header h2 { font-size: 24px; line-height: 1.2; margin: 0 0 8px; font-weight: 800; }
+.header p { margin: 0; font-size: 13px; color: #737984; }
+.current { border: 1px solid #e2e4e7; border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+.current small { color: #737984; font-weight: 600; }
+.current img { height: 54px; width: 100%; object-fit: contain; background: #fff; border-radius: 6px; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; border-radius: 15px; padding: 4px; gap: 4px; background: #f0f1f3; }
+.tabs button { background: transparent; color: #565b64; border: 0; border-radius: 11px; padding: 13px 5px; font-size: 14px; font-weight: 700; min-height: 44px; cursor: pointer; }
+.tabs button.active { background: #17191d; color: #fff; }
+.preview { border: 1px dashed #d4d6d9; border-radius: 14px; background: #fff; overflow: hidden; position: relative; }
+.preview canvas { width: 100%; height: auto; display: block; aspect-ratio: 8/3; }
+.drawing { touch-action: none; cursor: crosshair; }
+.hint { position: absolute; left: 0; right: 0; bottom: 43%; text-align: center; color: #969ba4; font-size: 14px; pointer-events: none; }
+.tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #747983; }
+.clear { background: #f0f1f3; color: #333; border: 0; border-radius: 9px; min-height: 40px; padding: 8px 16px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.upload { font-size: 13px; font-weight: 700; position: relative; display: inline-flex; min-height: 40px; align-items: center; padding: 8px 12px; border-radius: 9px; background: #fff1e6; color: #b8550c; cursor: pointer; }
+.upload input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.upload:focus-within { outline: 2px solid #f77b1a; outline-offset: 2px; }
+.password { display: grid; gap: 7px; font-size: 13px; font-weight: 700; }
+.password input { min-width: 0; min-height: 50px; border: 1px solid #e0e1e4; border-radius: 13px; font-size: 16px; padding: 10px 14px; color: inherit; background: transparent; }
+.actions { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+.actions button { border: 0; border-radius: 15px; font-weight: 750; font-size: 15px; min-height: 54px; padding: 10px 8px; color: #222; background: #eee; cursor: pointer; }
+.actions button:last-child { background: #f77a13; color: #fff; }
+.dialog button:disabled { opacity: .48; cursor: not-allowed; }
+.error, .inlineError, .success { font-size: 13px; margin: 0; padding: 8px; border-radius: 8px; }
+.error, .inlineError { color: #b91c1c; background: #fee2e2; }
+.success { color: #11643b; background: #e1f8e9; }
+.inlineError, .success { margin: 6px 12px; }
+@keyframes signatureIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 700px) {
+  .dialog { margin: auto 0 0; width: 100%; border-radius: 27px 27px 0 0; }
+  .sheet { padding: 42px 20px calc(20px + env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 60px); }
+}
+:global(html[data-theme="dark"]) .dialog { background: #222428; color: #fff; }
+:global(html[data-theme="dark"]) .tabs { background: #373a40; }
+:global(html[data-theme="dark"]) .tabs button { color: #dbdadc; }
+:global(html[data-theme="dark"]) .tabs .active { color: #fff; }
+:global(html[data-theme="dark"]) .header p, :global(html[data-theme="dark"]) .tools, :global(html[data-theme="dark"]) .current small { color: #c4c7ce; }
+:global(html[data-theme="dark"]) .current { border-color: #464950; }
+@media (prefers-reduced-motion: reduce) { .dialog { animation: none; } }

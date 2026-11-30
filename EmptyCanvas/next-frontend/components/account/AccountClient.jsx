@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import SignatureProfile from "../signatures/SignatureProfile";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const EditFieldModal = dynamic(() => import("./AccountDialogs").then((module) => module.EditFieldModal), { ssr: false });
@@ -418,6 +419,7 @@ export default function AccountClient({ initialAccount }) {
                   </button>
                 );
               })}
+              <SignatureProfile />
             </div>
           </section>
 
