@@ -3,6 +3,7 @@ import AppShell from "../../components/AppShell";
 import ExpensesClient from "../../components/expenses/ExpensesClient";
 import { getDirectAccountGate } from "../../lib/products-auth";
 import { featureGate } from "../../lib/feature-permissions-server";
+import { verifySettlementApprovalAccess } from "../../lib/expense-settlement-approval-service";
 import { expensesForAccount } from "../../lib/expenses-data";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +61,7 @@ export default async function ExpensesPage() {
       <ExpensesClient
         account={gate.account}
         initialPayload={expensePayload || { success: true, items: [] }}
+        settlementApprovalEnabled={await verifySettlementApprovalAccess(gate.account,"own")}
         bootstrapWarnings={[]}
       />
     </AppShell>

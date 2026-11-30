@@ -448,7 +448,7 @@ function AllExpensesSheet({ items, lastSettledAt, onClose, onScreenshots, onExpo
   </div>, document.body);
 }
 
-export default function ExpensesClient({ account, initialPayload = {}, initialTypes = [], cashInFromOptions = [], orderOptions = [], bootstrapWarnings = [] }) {
+export default function ExpensesClient({ account, initialPayload = {}, initialTypes = [], cashInFromOptions = [], orderOptions = [], bootstrapWarnings = [], settlementApprovalEnabled = false }) {
   const [items, setItems] = useState(() => sortTransactions(initialPayload?.items));
   const [lastSettledAt, setLastSettledAt] = useState(initialPayload?.lastSettledAt || null);
   const [lastSettledDate, setLastSettledDate] = useState(initialPayload?.lastSettledDate || null);
@@ -623,6 +623,7 @@ export default function ExpensesClient({ account, initialPayload = {}, initialTy
             </div>
             <div className="total-card__actions">{can("settle") ? <button className="settle-btn" type="button" onClick={() => setModal("settle")}><ClassicExpenseIcon name="check-circle" size={15}/><span>Settled my account</span></button> : null}<div className={`last-settled ${lastSettledDate || lastSettledAt ? "" : "last-settled--empty"}`}><span className="last-settled__label">Last settlement</span><span className="last-settled__date">{formatDate(lastSettledDate || lastSettledAt, "No settlements yet")}</span><span className="last-settled__receipt">{lastSettlementReceipt ? `Receipt #${lastSettlementReceipt}` : ""}</span></div></div>
           </section>
+          {settlementApprovalEnabled && <a className="secondary-button" href="/next/expenses/approval" style={{display:"flex",justifyContent:"center",alignItems:"center",gap:8,marginTop:12,padding:"12px 14px"}}><ClassicExpenseIcon name="check-circle" size={18}/>Settlement approvals</a>}
 
         </aside>
 

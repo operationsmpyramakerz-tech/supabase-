@@ -1,4 +1,5 @@
 import "server-only";
+import {settlementApprovalSource} from "./expense-settlement-approval-policy.mjs";
 import {stageApprovalSource} from "./preparing-stage-approval-policy.mjs";
 import {prApprovalSource} from "./pr-approval-policy.mjs";
 import {maintenanceReportApprovalSource} from "./maintenance-report-approval-policy.mjs";
@@ -30,6 +31,8 @@ function createSourceChecker(account) {
     if(report)return (await import("./maintenance-report-approval-service")).checkMaintenanceReportCenterSource(account,request,report);
     const stage=stageApprovalSource(request);
     if(stage)return (await import("./preparing-stage-approval-service")).checkStageApprovalCenterSource(account,request,stage);
+    const settlement=settlementApprovalSource(request);
+    if(settlement)return (await import("./expense-settlement-approval-service")).checkSettlementApprovalCenterSource(account,request,settlement);
     const source=orderSource(request);
     if(!source||(!canViewOwn&&!canViewReview))return null;
     if(actor!==request.ownerMemberId&&!canViewReview)return null;

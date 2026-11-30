@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import * as policy from "../lib/expense-settlement-approval-policy.mjs";
+import {parseCenterDetail,projectCenterRow} from "../lib/approval-center-policy.mjs";
+const {settlementApprovalAccess,settlementApprovalSource,settlementApprovalDocument,parseSettlementApprovalRead,parseSettlementApprovalWrite}=policy;
+const expenseId="receipt-1",revision="a".repeat(64);
+const config={url:"https://test.example",storageBucket:"operations-files"};
+const url=config.url+"/storage/v1/object/public/operations-files/settlement-123-0-abc-receipt.png";
+const raw={reportKind:"saved-expense-settlement-v1",expenseId,sourceOwner:"owner",storedUserId:"EMP-01",memberName:"Sample",date:"2026-11-21",createdAt:"2026-11-21T10:00Z",reason:"Settled my account",fundsType:"Online Transfer",settledBy:"Treasurer",recipient:"Sample",cashIn:"0",cashOut:"120.123456",receipt:"",screenshots:JSON.stringify([{name:"Receipt.png",url}])};
+const page=(pageKey,routePath,accessLevel="edit")=>({pageKey,routePath,pageId:"42",isEnabled:true,accessLevel});
+const own=["expenses.view","expenses.settle","expenses.export","expenses.screenshot"],review=["expenses.users.view","expenses.users.export"];
+const pilot=page("expense-settlement-approvals","/next/expenses/approval");
+const account=(keys,rows=[page("expenses","/next/expenses"),page("expenses-users","/next/expenses/users"),pilot])=>({id:"owner",name:"Sample",pageAccess:{pages:rows},featureAccess:{mode:"enforced",grants:Object.fromEntries(keys.map(key=>[key,{allowed:true,scope:"all"}]))}});
+test("pilot defaults off and does not broaden legacy or scoped financial permissions",()=>{
+ assert.equal(settlementApprovalAccess(account(own),"own",true),true);
+ assert.equal(settlementApprovalAccess(account(review),"review",true),true);
+ assert.equal(settlementApprovalAccess(account(review),"own"),false);
+ assert.equal(settlementApprovalAccess(account(own,[pilot]),"own"),false);
+ assert.equal(settlementApprovalAccess(account(own,[]),"own"),false);
+ const a=account(own);a.featureAccess.grants["expenses.screenshot"].scope="own";assert.equal(settlementApprovalAccess(a,"own"),false);
+ assert.equal(settlementApprovalAccess(account(own,[page("expenses","/next/expenses"),{...pilot,accessLevel:"view"}]),"own",true),false);
+});
+test("strict request parsing and evidence is restricted to existing settlement references",()=>{
+ const read=extra=>parseSettlementApprovalRead(new URLSearchParams({expenseId,...extra}));
+ assert.equal(read({download:"evidence",revision,index:"0"}).index,0);
+ for(const bad of [{download:"evidence",index:"0"},{download:"evidence",revision,index:"6"},{download:"preview",revision,index:"0"},{url},{expenseId:"../other"}])assert.throws(()=>read(bad));
+ const input={expenseId,operation:"submit",id:null,revision,confirmed:true};
+ assert.equal(parseSettlementApprovalWrite(input).operation,"submit");
+ for(const bad of [{...input,actor:"other"},{...input,cashOut:"5"},{...input,document:raw},{...input,confirmed:false},{...input,operation:"decide",id:"1",decision:"approve"},{...input,operation:"decide",id:"1",decision:"return",reason:" "}])assert.throws(()=>parseSettlementApprovalWrite(bad));
+ const data=settlementApprovalDocument(raw,expenseId,config);assert.equal(data.refs[0].url,url);assert.equal(data.document.documents[0].url,undefined);assert.equal(data.document.sourceOwner,undefined);assert.equal(data.document.cashOut,"120.123456");
+ for(const bad of ["http://test.example","https://bad.example","https://test.example.evil.org","https://test.example/storage/v1/object/public/operations-files/settlement-../a.png",url+"?token=abc",url.replace("settlement-","cashin-"),url.replace("settlement-","expense-edit-other-"),url.replace(".png",".html")])assert.equal(settlementApprovalDocument({...raw,screenshots:[{name:"Bad",url:bad}]},expenseId,config),null);
+ assert.equal(settlementApprovalDocument({...raw,screenshots:null},expenseId,config),null);
+ assert.ok(settlementApprovalDocument({...raw,fundsType:"Cash Payment",receipt:"R-12",screenshots:null},expenseId,config));
+ assert.equal(settlementApprovalDocument({...raw,cashIn:"1"},expenseId,config),null);
+ assert.equal(settlementApprovalDocument({...raw,cashOut:"-1"},expenseId,config),null);
+});
+test("Center resolves only settlement sources with current source authorization",()=>{
+ const row={id:"42",actionKey:"expenses.settlement",subjectKey:"expense-settlement:"+expenseId,status:"pending",approvedCount:0,requiredCount:1,awaitingMember:true};
+ const source=settlementApprovalSource(row);assert.equal(source.expenseId,expenseId);
+ assert.equal(parseCenterDetail(new URLSearchParams({id:row.id,action:row.actionKey,subject:row.subjectKey})).target.subjectKey,row.subjectKey);
+ assert.equal(projectCenterRow(row,null),null);
+ assert.equal(projectCenterRow(row,{...source,stale:true}).status,"reapproval_required");
+ assert.equal(settlementApprovalSource({...row,subjectKey:"expense-settlement:../x"}),null);
+});
+test("server only submits canonical receipt and exposes no unverified evidence URL",async()=>{
+ let state={ok:true,currentRevision:revision,document:raw,request:null,canSubmit:true},calls=[];
+ const deps={...policy,REVIEW_SIGN_ERRORS:{},signatureMemberId:a=>a.id,getSupabaseConfig:()=>config,
+  rpc:async(name,params)=>{calls.push({name,params});return name.endsWith("_access_v1")?true:state;},validateOrderApprovalPdfCertificate:()=>null};
+ const src=readFileSync(new URL("../lib/expense-settlement-approval-service.js",import.meta.url),"utf8").replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+ const service=new Function(...Object.keys(deps),src+";return {getSettlementApproval,changeSettlementApproval,settlementApprovalDownload,verifySettlementApprovalAccess};")(...Object.values(deps));
+ const active=account(own),legacy={...active,featureAccess:{mode:"legacy"}};
+ assert.equal(await service.verifySettlementApprovalAccess(legacy,"own"),false);assert.equal(calls.length,0);
+ assert.equal((await service.getSettlementApproval(active,expenseId)).document.documents[0].url,undefined);
+ await service.changeSettlementApproval(active,{expenseId,operation:"submit",id:null,revision,confirmed:true});
+ const last=calls.at(-1).params;assert.equal(last.p_actor,"owner");assert.equal(last.p_revision,revision);assert.equal(Object.hasOwn(last,"p_document"),false);
+ const q={expenseId,download:"evidence",revision,index:0};assert.equal((await service.settlementApprovalDownload(active,q)).evidenceUrl,url);
+ await assert.rejects(service.settlementApprovalDownload(active,{...q,revision:"b".repeat(64)}),{status:409});
+ await assert.rejects(service.settlementApprovalDownload(legacy,q),{status:403});
+ state={...state,document:{...raw,screenshots:[{name:"bad",url:"https://bad.example/evil.png"}]}};
+ await assert.rejects(service.settlementApprovalDownload(active,q),{status:409});
+});
