@@ -20,6 +20,24 @@ function SignatureIcon({ size = 22 }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 17 3.5-1 12-12a2.1 2.1 0 0 1 3 3L9.5 19 6 20Z"/><path d="m16 6 3 3M3 22h18"/></svg>;
 }
 
+// Keep ink decoration separate from the canvas: only the user's strokes are saved.
+function SignatureMark({ size = 22 }) {
+  return <svg width={size} height={size} viewBox="0 0 40 28" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17c9-5 17-1 24-3 6-2 11-7 9-10-3-4-13 7-16 13-2 4-3 7-1 7 3 0 6-8 9-11"/></svg>;
+}
+
+function DialogIcon({ name, size = 18 }) {
+  const paths = {
+    shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>,
+    check: <path d="m5 12 4 4L19 6"/>,
+    upload: <><path d="M12 16V3m-5 5 5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></>,
+    erase: <><path d="m4 14 9-10a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-9 10H8l-4-4a2 2 0 0 1 0-3Z"/><path d="m9 9 7 7M11 21h10"/></>,
+    lock: <><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></>,
+    eye: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></>,
+    eyeOff: <><path d="m3 3 18 18M10 5.2a11 11 0 0 1 2-.2c6.4 0 10 7 10 7a19 19 0 0 1-3 3.7M6.2 6.2C3.5 8.1 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4.1-.9"/><path d="M10 10a3 3 0 0 0 4 4"/></>,
+  };
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
 function position(event, canvas) {
   const bounds = canvas.getBoundingClientRect();
   return { x: (event.clientX - bounds.left) * WIDTH / bounds.width, y: (event.clientY - bounds.top) * HEIGHT / bounds.height };
@@ -77,10 +95,12 @@ function SignatureDialog({ signature, onClose, onSaved }) {
   const [mode, setMode] = useState("draw");
   const [hasInk, setHasInk] = useState(false);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const titleId = useId();
+  const passwordId = useId();
   const replacing = Boolean(signature?.version);
   useEffect(() => {
     const node = dialog.current;
@@ -155,27 +175,43 @@ function SignatureDialog({ signature, onClose, onSaved }) {
   }
 
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy && !importing) onClose(); }}>
-    <div className={styles.topIcon}><SignatureIcon size={29}/></div>
+    <div className={styles.topIcon}><SignatureMark size={40}/></div>
     <form className={styles.sheet} onSubmit={save}>
-      <header className={styles.header}>
-        <h2 id={titleId}>{replacing ? "Update Signature" : "Create Signature"}</h2>
-        <p>{replacing ? "Your previous signature will be preserved." : "Register the signature you will use for approvals."}</p>
-      </header>
-      {signature?.image ? <div className={styles.current}><small>Current signature</small><img src={signature.image} alt="Your saved signature" /></div> : null}
-      <div className={styles.tabs} role="group" aria-label="Signature method">
-        <button type="button" className={mode === "draw" ? styles.active : ""} aria-pressed={mode === "draw"} onClick={() => selectMode("draw")} disabled={busy || importing}>Draw</button>
-        <button type="button" className={mode === "upload" ? styles.active : ""} aria-pressed={mode === "upload"} onClick={() => selectMode("upload")} disabled={busy || importing}>Upload image</button>
+      <div className={styles.sheetBody}>
+        <header className={styles.header}>
+          <h2 id={titleId}>{replacing ? "Update Signature" : "Create Signature"}</h2>
+        </header>
+        <div className={styles.notice}><DialogIcon name="shield" size={18}/><span>{replacing ? "Previous signature will be preserved." : "Register the signature you will use for approvals."}</span></div>
+        {signature?.image ? <div className={styles.current}>
+          <div className={styles.currentHead}><strong>Current signature</strong><span className={styles.savedBadge}><DialogIcon name="check" size={14}/>Saved</span></div>
+          <img src={signature.image} alt="Your saved signature" />
+        </div> : null}
+        <div className={styles.newSignature}>
+          <h3>New signature</h3>
+          <div className={styles.tabs} role="group" aria-label="Signature method">
+            <button type="button" className={mode === "draw" ? styles.active : ""} aria-pressed={mode === "draw"} onClick={() => selectMode("draw")} disabled={busy || importing}><SignatureMark size={24}/>Draw</button>
+            <button type="button" className={mode === "upload" ? styles.active : ""} aria-pressed={mode === "upload"} onClick={() => selectMode("upload")} disabled={busy || importing}><DialogIcon name="upload"/>Upload image</button>
+          </div>
+        </div>
+        <div className={styles.preview} data-mode={mode}>
+          <canvas ref={canvas} width={WIDTH} height={HEIGHT} className={mode === "draw" ? styles.drawing : ""} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} onLostPointerCapture={stopDrawing} aria-label={mode === "draw" ? "Draw your signature here" : "Signature image preview"}/>
+          {mode === "draw" && <div className={styles.baseline} aria-hidden="true"/>}
+          {!hasInk && <div className={styles.hint}>{mode === "draw" ? <SignatureMark size={37}/> : <DialogIcon name="upload" size={28}/>}<span>{importing ? "Preparing image…" : mode === "draw" ? "Sign here" : "Upload a clear signature"}</span></div>}
+          <button type="button" className={styles.clear} onClick={clearCanvas} disabled={busy || importing || !hasInk}><DialogIcon name="erase" size={16}/>Clear</button>
+        </div>
+        <div className={styles.tools}>
+          {mode === "upload" ? <label className={styles.upload}><DialogIcon name="upload" size={17}/>Choose image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseImage} disabled={busy || importing}/></label> : <small>Use your finger, mouse or pen.</small>}
+        </div>
+        {replacing && <div className={styles.password}>
+          <label htmlFor={passwordId}>Current password</label>
+          <div className={styles.passwordField}>
+            <span aria-hidden="true" className={styles.lock}><DialogIcon name="lock" size={19}/></span>
+            <input id={passwordId} type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your current password" value={password} onChange={(event) => setPassword(event.target.value)} required maxLength={128} disabled={busy}/>
+            <button type="button" className={styles.eye} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)} disabled={busy}><DialogIcon name={showPassword ? "eyeOff" : "eye"} size={20}/></button>
+          </div>
+        </div>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
       </div>
-      <div className={styles.preview}>
-        <canvas ref={canvas} width={WIDTH} height={HEIGHT} className={mode === "draw" ? styles.drawing : ""} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={stopDrawing} onPointerCancel={stopDrawing} onLostPointerCapture={stopDrawing} aria-label={mode === "draw" ? "Draw your signature here" : "Signature image preview"}/>
-        {!hasInk && <div className={styles.hint}>{importing ? "Preparing image…" : mode === "draw" ? "Sign here" : "Upload a clear signature"}</div>}
-      </div>
-      <div className={styles.tools}>
-        {mode === "upload" ? <label className={styles.upload}>Choose image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseImage} disabled={busy || importing}/></label> : <small>Use your finger, mouse or pen.</small>}
-        <button type="button" className={styles.clear} onClick={clearCanvas} disabled={busy || importing || !hasInk}>Clear</button>
-      </div>
-      {replacing && <label className={styles.password}>Current password<input type="password" autoComplete="current-password" placeholder="Enter your current password" value={password} onChange={(event) => setPassword(event.target.value)} required maxLength={128} disabled={busy}/></label>}
-      {error && <p className={styles.error} role="alert">{error}</p>}
       <div className={styles.actions}>
         <button type="button" disabled={busy || importing} onClick={onClose}>Cancel</button>
         <button type="submit" disabled={busy || importing || !hasInk || (replacing && !password.trim())}>{busy ? "Saving…" : "Save Signature"}</button>
