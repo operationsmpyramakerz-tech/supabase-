@@ -1,4 +1,5 @@
 "use client";
+import { STAGE_APPROVAL_PATH } from '../../lib/preparing-stage-approval-policy.mjs';
 import { useEffect, useRef, useState } from 'react';
 
 function Icon({ name, size = 22 }) {
@@ -70,7 +71,7 @@ async function fitImage(file, budget) {
   }
 }
 
-export default function ProjectStageClosure({ projectId, stage, allowed, onClosed }) {
+export default function ProjectStageClosure({ projectId, stage, allowed, onClosed, approvalEnabled = false }) {
   const endpoint = `/next/api/projects-preparing/stage-closures?projectId=${encodeURIComponent(projectId)}&stage=${encodeURIComponent(stage)}`;
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -239,6 +240,7 @@ export default function ProjectStageClosure({ projectId, stage, allowed, onClose
           <span className="pr-sc-readonly">Open · Read only</span>
         )}
       </div>
+      {record && approvalEnabled && <div style={{display:'flex',justifyContent:'flex-end',padding:'8px 0 0'}}><a className="pr-sc-card-action" href={STAGE_APPROVAL_PATH+'?'+new URLSearchParams({projectId,stage})}>Electronic Stage Approval <Icon name="arrow" size={15}/></a></div>}
       {!open && error && <div className="pr-sc-error" role="alert">{error}</div>}
 
       <dialog ref={dialog}
