@@ -51,8 +51,64 @@ test("Reason uses an isolated two-column layout and the mobile sheet reserves a 
   assert.match(modal, /className=\{layout.reason\} dir="ltr"><span>Reason<\/span><strong dir="auto">/);
   assert.match(css, /\.redesign \.reason\s*\{[\s\S]*?grid-template-columns: max-content minmax\(0, 1fr\)/);
   assert.match(css, /\.redesign \.reason > strong\s*\{[\s\S]*?overflow-wrap: anywhere/);
-  assert.match(css, /--review-sheet-bottom-gap: calc\(24px \+ env\(safe-area-inset-bottom, 0px\)\)/);
-  assert.match(css, /margin: 0 0 var\(--review-sheet-bottom-gap\) !important/);
-  assert.match(css, /max-height: calc\(100dvh - clamp\(76px, 7\.5dvh, 108px\) - var\(--review-sheet-bottom-gap\)\) !important/);
+  assert.match(css, /padding: clamp\(76px, 7\.5vh, 108px\) 0 calc\(24px \+ env\(safe-area-inset-bottom, 0px\)\) !important/);
+  assert.match(css, /height: min\(100svh, var\(--review-visible-height, 100svh\)\) !important/);
+  assert.match(css, /max-height: 100% !important/);
   assert.match(modal, /\{redesigned \? approvalPanel : null\}/);
+});
+
+test("Review geometry follows the visible viewport and releases listeners when the sheet closes", () => {
+  const review = modal.slice(modal.indexOf("function ReviewDetailsModal("), modal.indexOf("function PasswordModal("));
+  const start = review.indexOf("  useLayoutEffect(() => {");
+  const end = review.indexOf("  useEffect(() => {", start);
+  const effect = review.slice(start, end);
+  function target() {
+    const listeners = new Map();
+    return {
+      listeners,
+      addEventListener(event, fn) { listeners.set(event, fn); },
+      removeEventListener(event, fn) { assert.equal(listeners.get(event), fn); listeners.delete(event); }
+    };
+  }
+  const win = Object.assign(target(), {innerHeight: 840});
+  const viewport = Object.assign(target(), {height: 795.9, offsetTop: 0});
+  win.visualViewport = viewport;
+  const props = new Map();
+  const overlayRef = {current: {style: {setProperty: (name, value) => props.set(name, value)}}};
+  // Execute the real layout effect with mock DOM/viewport APIs.
+  let cleanup;
+  new Function("window", "overlayRef", "group", "useLayoutEffect", effect)(win, overlayRef,
+    {key: "ORD-186", orderType: "Request Products"}, callback => { cleanup = callback(); });
+  assert.equal(props.get("--review-visible-height"), "795px");
+  assert.equal(props.get("--review-visible-top"), "0px");
+  viewport.height = 540.7;
+  viewport.offsetTop = 15.4;
+  viewport.listeners.get("resize")();
+  assert.equal(props.get("--review-visible-height"), "540px");
+  assert.equal(props.get("--review-visible-top"), "15px");
+  viewport.height = 900; // Over-reported viewport must not exceed layout height.
+  viewport.listeners.get("scroll")();
+  assert.equal(props.get("--review-visible-height"), "840px");
+  win.innerHeight = 412;
+  win.listeners.get("resize")();
+  assert.equal(props.get("--review-visible-height"), "412px");
+  cleanup();
+  assert.equal(win.listeners.size, 0);
+  assert.equal(viewport.listeners.size, 0);
+  win.visualViewport = undefined;
+  new Function("window", "overlayRef", "group", "useLayoutEffect", effect)(
+    win, overlayRef, {}, callback => {cleanup = callback();});
+  assert.equal(props.get("--review-visible-height"), "412px");
+  cleanup();
+  assert.equal(win.listeners.size, 0);
+  new Function("window", "overlayRef", "group", "useLayoutEffect", effect)(
+    win, {current: null}, {}, callback => {assert.equal(callback(), undefined);});
+  assert.equal(win.listeners.size, 0);
+});
+test("Mobile review actions stay inside the viewport, and Close moves to the upper right", () => {
+  assert.match(modal, /ref=\{redesigned \? overlayRef : undefined\}/);
+  assert.match(modal, /redesigned \? " " \+ layout.reviewOverlay : ""/);
+  assert.match(css, /\.reviewOverlay[^{}]*\{[^}]*position: fixed !important;[^}]*inset: var\(--review-visible-top, 0px\) 0 auto !important/);
+  assert.match(css, /\.reviewOverlay > \.redesign > :global\(section\[aria-label="Order approval actions"\]\)\s*\{[^}]*flex: 0 0 auto !important/);
+  assert.match(css, /\.reviewOverlay[^{}]*:global\(\.co-modal-close\)\s*\{[^}]*top: 8px !important;[^}]*right: 10px !important/);
 });

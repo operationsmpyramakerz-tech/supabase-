@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderSignPanel from "../approvals/OrderSignPanel";
@@ -216,6 +216,32 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [componentSearch, setComponentSearch] = useState("");
   const moreRef = useRef(null);
+  const overlayRef = useRef(null);
+
+  // The Android browser/PWA can resize its visible viewport independently of
+  // the layout viewport. Keep only the redesigned review sheet inside it.
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    if (!overlay) return undefined;
+    const viewport = window.visualViewport;
+    const update = () => {
+      const height = Math.min(window.innerHeight, viewport?.height ?? window.innerHeight);
+      const offsetTop = Math.max(0, viewport?.offsetTop ?? 0);
+      if (Number.isFinite(height) && height > 0) {
+        overlay.style.setProperty("--review-visible-height", `${Math.floor(height)}px`);
+        overlay.style.setProperty("--review-visible-top", `${Math.floor(offsetTop)}px`);
+      }
+    };
+    update();
+    window.addEventListener("resize", update);
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+    };
+  }, [group?.key, group?.orderType]);
 
   useEffect(() => {
     if (!group) return undefined;
@@ -309,7 +335,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
         </div>;
   const approvalPanel = signTarget ? <OrderSignPanel key={group.key} target={signTarget} revisionKey={signRevisionKey} onLegacy={enabled=>setLegacyKey(enabled?signKey:"")} onChange={onSignedChange} compactFooter={redesigned}/> : null;
 
-  return <div className="co-modal-overlay is-open" aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div ref={redesigned ? overlayRef : undefined} className={`co-modal-overlay is-open${redesigned ? " " + layout.reviewOverlay : ""}`} aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={`co-modal-dialog next-review-order-modal${maintenance ? " next-maintenance-review-modal" : ""}${redesigned ? " " + layout.redesign : ""}`} role="dialog" aria-modal="true" aria-label={`${group.orderIdLabel} review details`}>
       <span className="co-modal-type-badge" style={{ "--co-order-type-accent": typeMeta.accent, "--co-order-type-accent-dark": typeMeta.accentDark }} aria-hidden="true"><ClassicOrderIcon name={typeMeta.icon} /></span>
       {(showEdit || showArchive || showUnarchive) ? <div className="co-modal-more" ref={moreRef}>

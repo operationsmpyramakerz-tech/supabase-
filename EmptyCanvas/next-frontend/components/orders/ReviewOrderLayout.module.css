@@ -223,20 +223,73 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 768px) {
-  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign {
-    /* Raise the sheet clear of the phone's navigation/safe area, rather than
-       letting the fixed approval controls extend below the visible viewport. */
-    --review-sheet-bottom-gap: calc(24px + env(safe-area-inset-bottom, 0px));
+  /* Reserve the bottom clearance on the viewport-sized overlay itself.
+     Using the smallest stable viewport as a ceiling also handles devices
+     which briefly over-report their dynamic viewport height. The explicit
+     overlay class scopes the geometry to product/withdrawal review only. */
+  :global(body .next-classic-orders-parity .co-modal-overlay.is-open).reviewOverlay,
+  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .co-modal-overlay.is-open).reviewOverlay {
+    position: fixed !important;
+    inset: var(--review-visible-top, 0px) 0 auto !important;
+    height: var(--review-visible-height, 100vh) !important;
+    height: min(100svh, var(--review-visible-height, 100svh)) !important;
+    max-height: none !important;
     box-sizing: border-box !important;
-    margin: 0 0 var(--review-sheet-bottom-gap) !important;
-    max-height: calc(100dvh - clamp(76px, 7.5dvh, 108px) - var(--review-sheet-bottom-gap)) !important;
-    padding-bottom: 14px !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: clamp(76px, 7.5vh, 108px) 0 calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow: hidden !important;
   }
-  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign::after {
-    /* The sheet already reserves the safe gap; do not add a second spacer
-       inside the flex layout after the approval footer. */
+
+  :global(body .next-classic-orders-parity) .reviewOverlay > :global(.co-modal-dialog.next-review-order-modal).redesign,
+  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity) .reviewOverlay > :global(.co-modal-dialog.next-review-order-modal).redesign {
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+    padding-bottom: 20px !important;
+    overflow: visible !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  :global(body .next-classic-orders-parity) .reviewOverlay > :global(.co-modal-dialog.next-review-order-modal).redesign::after,
+  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity) .reviewOverlay > :global(.co-modal-dialog.next-review-order-modal).redesign::after {
     content: none !important;
     display: none !important;
+  }
+  /* Keep the header and approval footer fixed within the sheet; the item
+     list, not the approval buttons, gives up height for a smaller viewport. */
+  .reviewOverlay > .redesign > :global(.co-modal-header) {
+    flex: 0 0 auto !important;
+  }
+  :global(body .next-classic-orders-parity) .reviewOverlay > .redesign > :global(.co-modal-scroll-region),
+  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity) .reviewOverlay > .redesign > :global(.co-modal-scroll-region) {
+    display: block !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    padding: 0 0 10px !important;
+  }
+  .reviewOverlay > .redesign > :global(section[aria-label="Order approval actions"]) {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    box-sizing: border-box !important;
+    padding-bottom: 4px !important;
+    max-height: min(54svh, 440px, max(64px, calc(var(--review-visible-height, 100svh) - 220px))) !important;
+    overflow-y: auto !important;
+  }
+
+  /* Move the close target to the upper-right corner, keeping its full
+     tappable area and the existing icon styling. */
+  :global(body .next-classic-orders-parity) .reviewOverlay > :global(.co-modal-dialog.next-review-order-modal).redesign > :global(.co-modal-close),
+  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity) .reviewOverlay > :global(.co-modal-dialog.next-review-order-modal).redesign > :global(.co-modal-close) {
+    position: absolute !important;
+    top: 8px !important;
+    right: 10px !important;
+    z-index: 9 !important;
   }
   .componentsFrame { padding: 6px; }
 }
