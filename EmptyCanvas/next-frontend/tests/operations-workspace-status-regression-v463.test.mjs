@@ -51,6 +51,7 @@ function harness(rows=sample,{rpc=true, scope={scope:'all',visibleIds:[]}}={}) {
     return found.sort((a,b)=>b.order_number-a.order_number).slice(Number(params.offset)||0,(Number(params.offset)||0)+(Number(params.limit)||1000));
   };
   const env={...status,...filters,operationsWorkspaceType,performance:{now:()=>0},recordPerformanceSample:()=>{},process:{env:{}},select,
+    attachHandoffStates:async items=>items, // independent enrichment is verified in the handoff tests
     isSupabaseConfigured:()=>true,resolveOrderScope:async()=>scope,visibleOrderRow:(r,s)=>ownerInOrderScope(r,s.scope,s.visibleIds),
     canUseOrderCandidateRpc:()=>rpc,loadOrderCandidateNumbersRpc:async opts=>{calls.push(opts);return candidates(opts.cursor,opts.wanted,opts.orderType);},noteOrderCandidateRpcError:()=>{},
     canUseOrderSummaryRpc:()=>rpc,loadOrderSummaryRowsRpc:async ({numbers})=>rows.filter(r=>numbers.includes(r.order_number)),noteOrderSummaryRpcError:()=>{},

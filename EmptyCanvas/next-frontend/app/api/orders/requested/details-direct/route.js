@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { attachHandoffStates } from "../../../../../lib/order-handoff-server";
 import { performance } from "node:perf_hooks";
 import { getLegacyAccountGate } from "../../../../../lib/products-auth";
 import { featureGate } from "../../../../../lib/feature-permissions-server";
@@ -66,7 +67,7 @@ export async function POST(request) {
   try {
     await assertOrderIdsInScope(gate.account, "orders.operations.details", orderIds);
     const items = await loadOperationsOrderDetails(orderIds, { timings: stages });
-    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles(items, featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
+    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles(await attachHandoffStates(items), featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
     return noStore({ error: "Operations Orders direct Supabase data is unavailable." }, { status: 503, headers: timing(performance.now() - detailsStartedAt, stages) });
   } catch (error) {
     return noStore(

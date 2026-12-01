@@ -1,4 +1,5 @@
 "use client";
+import { orderHandoffState, canStartOperationsReceipt, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { operationsDeliveredTransferQuantity } from "../../lib/operations-delivered-transfer.mjs";
@@ -634,7 +635,8 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const delivered = group.stage === 4;
   const shipping = group.stage === 3;
 
-  const canReceive = !maintenance && (
+  const handoffState = group.hasApproved ? orderHandoffState(group) : "";
+  const canReceive = !maintenance && canStartOperationsReceipt(group) && (
     (tab === "approved" && group.stage === 2 && group.hasApproved)
     || (tab === "remaining" && group.stage === 3 && group.hasRemaining)
     || (tab === "remaining" && group.stage === 4 && group.hasRemaining && orderTypeKey(group.orderType) === "requestproducts")
@@ -1003,6 +1005,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
           /></div>}
           {!maintenance ? <div className={layout.grandTotal} aria-label="Grand total for all components in this view"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div> : null}
           {!isEditing && !archived && allApproved ? <OperationsApprovalSummary key={group.key} group={group} canReadCertificate={permissions.export === true} /> : null}
+          {!maintenance && handoffState && !isEditing ? <div role="status" style={{ borderRadius:14, padding:"13px 16px", margin:"8px 0", fontWeight:700, background:handoffState === "ready" ? "#D1FAE5" : "#FFF0D8", color:handoffState === "ready" ? "#065F46" : "#9A3412" }}>{HANDOFF_LABELS[handoffState] || "Handoff pending"}</div> : null}
           {!maintenance ? workflowActions : null}
           {isEditing ? (
             <div className="next-operations-edit-footer">

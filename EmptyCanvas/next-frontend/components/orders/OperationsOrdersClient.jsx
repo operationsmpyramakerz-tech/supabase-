@@ -1,4 +1,5 @@
 "use client";
+import { orderHandoffState, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
 import { operationsArrivedItemVisible, operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
@@ -553,6 +554,11 @@ function statusVars(group) {
 }
 
 function StatusPill({ group, tab = "", className = "co-status-btn" }) {
+  const handoff = group.hasApproved ? orderHandoffState(group) : "";
+  if (handoff) {
+    const colors = handoff === "ready" || handoff === "collected" ? STATUS_COLORS.approved : handoff === "preparing" ? STATUS_COLORS.received : STATUS_COLORS["under-supervision"];
+    return <span className={className} style={{ "--tag-bg": colors.bg, "--tag-fg": colors.fg, "--tag-border": colors.bd }}>{HANDOFF_LABELS[handoff] || "Handoff pending"}</span>;
+  }
   const forceShipping = tab === "received" && group.stage === 3;
   const partialDelivered = (tab === "all" || tab === "delivered") && isPartiallyDeliveredOrder({
     stage: group.stage,
@@ -623,7 +629,7 @@ function OperationsOrderCard({ group, tab, onOpen, onCreator, onPrefetch, canOpe
         </div>
         <div className="next-operations-card-head-actions">
           <div className="next-operations-card-status">
-            {group.stage === 2 && group.hasApproved && group.hasRejected ? <MixedStatusPill /> : <StatusPill group={group} tab={tab} />}
+            {group.stage === 2 && group.hasApproved && group.hasRejected && !orderHandoffState(group) ? <MixedStatusPill /> : <StatusPill group={group} tab={tab} />}
           </div>
           <button type="button" className="co-creator-btn next-operations-creator-btn" aria-label={`Created by ${group.createdByName || "user"}`} title={`Created by ${group.createdByName || "user"}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onCreator?.(event.currentTarget, group); }}>
             <span className="next-operations-creator-icon"><ClassicOrderIcon name="user" /></span>

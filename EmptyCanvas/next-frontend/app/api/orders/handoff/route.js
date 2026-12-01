@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { handoffGate, loadHandoffOrders, decideHandoffOrder } from "../../../../lib/order-handoff-server";
+import { readReviewSignRequest } from "../../../../lib/orders-review-sign-policy.mjs";
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+function respond(payload, status = 200) {
+  return NextResponse.json(payload, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+function failure(error) {
+  const status = Number(error?.status);
+  return respond({ error: status === 401 ? "Sign in required." : status === 403 ? "Page access or edit permission required." :
+    [400,409,413,415].includes(status) ? error.message : "Unable to access the order workflow. Verify the handoff SQL is installed." },
+    [400,401,403,409,413,415].includes(status) ? status : 503);
+}
+export async function GET(request) {
+  try {
+    const p = new URL(request.url).searchParams;
+    const mode = p.get("mode");
+    const { actor } = await handoffGate(mode);
+    const payload = await loadHandoffOrders(actor, mode, { tab: p.get("tab") || "all", query: p.get("q") || "", cursor: p.get("cursor") || null });
+    return respond(payload);
+  } catch (error) { return failure(error); }
+}
+export async function POST(request) {
+  try {
+    const body = await readReviewSignRequest(request);
+    const mode = body.mode;
+    const { actor } = await handoffGate(mode);
+    return respond(await decideHandoffOrder(actor, mode, body.orderNumber, body.revision));
+  } catch (error) { return failure(error); }
+}

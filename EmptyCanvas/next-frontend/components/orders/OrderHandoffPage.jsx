@@ -1,0 +1,19 @@
+import { redirect } from "next/navigation";
+import AppShell from "../AppShell";
+import { HANDOFF_PAGES, handoffGate, loadHandoffOrders } from "../../lib/order-handoff-server";
+import OrderHandoffClient from "./OrderHandoffClient";
+export default async function OrderHandoffPage({ mode }) {
+  const title = HANDOFF_PAGES[mode];
+  try {
+    const { account, actor } = await handoffGate(mode);
+    let initial;
+    try { initial = await loadHandoffOrders(actor, mode); }
+    catch { initial = { orders: [], canAct: false, error: "Order workflow is unavailable. Verify the database update is installed and your Page Access is enabled." }; }
+    return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={`/next/${mode}-orders`} bodyClass="order-handoff-page" pageStyles={["/next/css/order-handoff-v1.css"]}>
+      <OrderHandoffClient mode={mode} initial={initial} />
+    </AppShell>;
+  } catch (error) {
+    if (error?.status === 401) redirect(`/login?next=/next/${mode}-orders`);
+    return <main className="standalone-state"><section className="state-card"><h1>{title}</h1><p>{error?.status === 403 ? "Your account does not have access to this page." : "Unable to verify your access. Please retry."}</p><a className="primary-button" href="/next/home">Return to Home</a></section></main>;
+  }
+}

@@ -1,5 +1,6 @@
 import { operationsDeliveredTransferQuantity } from "./operations-delivered-transfer.mjs";
 import "server-only";
+import { attachHandoffStates } from "./order-handoff-server";
 import { normalizeOperationsStatuses, operationsMatchesStatuses } from "./operations-status-filter.mjs";
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsActiveOrderRows, operationsEffectiveApprovalStage, operationsApprovalRowMatches } from "./operations-remaining-status.mjs";
 import { operationsWorkspaceType } from "./operations-order-pages.mjs";
@@ -812,7 +813,7 @@ export async function loadOperationsOrdersPage({
 
   const pageGroups = outputGroups.slice(0, safeLimit);
   return {
-    items: pageGroups.flatMap((group) => group.items),
+    items: await attachHandoffStates(pageGroups.flatMap((group) => group.items)),
     pageInfo: {
       limit: safeLimit,
       serverFiltered: true,
