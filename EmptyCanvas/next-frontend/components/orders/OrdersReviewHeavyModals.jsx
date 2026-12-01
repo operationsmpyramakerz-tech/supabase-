@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderSignPanel from "../approvals/OrderSignPanel";
+import layout from "./ReviewOrderLayout.module.css";
 import { reviewSignTarget } from "../../lib/orders-review-sign-policy.mjs";
 import UnifiedOrderCreatorPopover from "./UnifiedOrderCreatorPopover";
 
@@ -188,7 +189,7 @@ function ReviewDetailsLoadState({ group, loading, error, onRetry, onClose }) {
     <div className="co-modal-dialog next-review-order-modal" role="dialog" aria-modal="true" aria-label={`${group.orderIdLabel} review details`}>
       <span className="co-modal-type-badge" style={{ "--co-order-type-accent": typeMeta.accent, "--co-order-type-accent-dark": typeMeta.accentDark }} aria-hidden="true"><ClassicOrderIcon name={typeMeta.icon} /></span>
       <button type="button" className="co-modal-close" onClick={onClose} aria-label="Close order details" />
-      <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status">Order review</div></div></div>
+      <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status">{isMaintenanceOrder(group.orderType) ? "Order review" : group.orderIdLabel}</div></div></div>
       <div className="co-modal-scroll-region">
       <div className="next-review-order-modal-summary" aria-label="Review order summary">
         <div><span>Created Date</span><strong>{formatDate(orderCreatedDate(group))}</strong></div>
@@ -259,7 +260,10 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
   const showArchive = permissions.archive && !archived && ["not-started", "approved", "rejected"].includes(activeTab);
   const showUnarchive = permissions.unarchive && (archived || activeTab === "archive");
   const maintenance = isMaintenanceOrder(group.orderType);
-  const headerTitle = orderTypeHeaderTitle(group.orderType, group.orderTypeColor, statusLabel(approval));
+  const redesigned = !maintenance;
+  const headerTitle = redesigned ? group.orderIdLabel : orderTypeHeaderTitle(group.orderType, group.orderTypeColor, statusLabel(approval));
+  // The order total is independent of filtering, sorting and progressive row rendering.
+  const grandTotal = group.items.reduce((sum, item) => sum + itemTotal(item), 0);
   const typeMeta = orderTypeMeta(group.orderType, group.orderTypeColor);
   const groupedItems = useMemo(() => {
     const matches = componentSearch.trim()
@@ -282,19 +286,31 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
     const qtyEdited = item?.quantityEdited ?? item?.quantity_edited_by_supervisor ?? item?.quantityEditedBySupervisor;
     const showEdited = qtyEdited !== null && qtyEdited !== undefined && qtyEdited !== "" && finite(qtyEdited) !== qtyRequested;
     const safeUrl = text(item?.productUrl ?? item?.product_url);
+    const itemControls = canAct && !maintenance && (permissions.quantity || (legacy && permissions.approve));
+    const editing = editingQty === text(item?.id);
+    const showItemStatus = !maintenance && (!redesigned || legacy || itemApproval !== "not-started");
+    const quantity = showEdited ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(qtyRequested)}</span><strong className="sv-qty-new">{formatQuantity(qtyEdited)}</strong></span> : <strong>{formatQuantity(qtyRequested)}</strong>;
     return <div className="co-item next-review-order-item" key={text(item?.id) || index}>
-      <div className="co-item-left"><div className="co-item-title"><div className="co-item-name">{text(item?.productName) || "Unknown Product"}</div>{/^https?:\/\//i.test(safeUrl) ? <a className="co-item-link" href={safeUrl} target="_blank" rel="noopener noreferrer" title="Open component link" aria-label="Open component link" onClick={(event) => event.stopPropagation()}><ClassicOrderIcon name="external-link" /></a> : null}</div>{!maintenance ? <div className="co-item-sub">Unit: {formatMoney(item?.unitPrice)} · Total: {formatMoney(itemTotal(item))}</div> : null}</div>
-      <div className="co-item-right">
-        {!maintenance ? <div className="co-item-total">Qty: {showEdited ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(qtyRequested)}</span><strong className="sv-qty-new">{formatQuantity(qtyEdited)}</strong></span> : <strong>{formatQuantity(qtyRequested)}</strong>}</div> : null}
-        {!maintenance ? <ApprovalPill approval={itemApproval} className="co-item-status" reason={itemReason} onReason={onReason} /> : null}
-        {canAct && !maintenance && (permissions.quantity || (legacy && permissions.approve)) ? <div className="next-review-item-actions">{permissions.quantity ? <button className="next-review-action-btn next-review-action-btn--edit" type="button" disabled={itemBusy} onClick={() => setEditingQty((current) => current === text(item?.id) ? "" : text(item?.id))}><ClassicOrderIcon name="edit-2" /><span>Edit qty</span></button> : null}{legacy && permissions.approve ? <button className="next-review-action-btn next-review-action-btn--reject" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Rejected")}><ClassicOrderIcon name="x" /><span>Reject</span></button> : null}{legacy && permissions.approve ? <button className="next-review-action-btn next-review-action-btn--approve" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Approved")}><ClassicOrderIcon name="check" /><span>Approve</span></button> : null}</div> : null}
-        {editingQty === text(item?.id) ? <QuantityEditor item={item} busy={itemBusy} onSave={onQuantitySave} onCancel={() => setEditingQty("")} /> : null}
-      </div>
+      <div className="co-item-left"><div className="co-item-title"><div className="co-item-name">{text(item?.productName) || "Unknown Product"}</div>{/^https?:\/\//i.test(safeUrl) ? <a className="co-item-link" href={safeUrl} target="_blank" rel="noopener noreferrer" title="Open component link" aria-label="Open component link" onClick={(event) => event.stopPropagation()}><ClassicOrderIcon name="external-link" /></a> : null}</div>{!maintenance ? <div className="co-item-sub">Unit: {formatMoney(item?.unitPrice ?? item?.unit_price)} · Total: {formatMoney(itemTotal(item))}</div> : null}</div>
+      {redesigned ? <div className={layout.quantity}><span>QTY</span>{quantity}</div> : null}
+      {(!redesigned || showItemStatus || itemControls || editing) ? <div className="co-item-right">
+        {!redesigned && !maintenance ? <div className="co-item-total">Qty: {quantity}</div> : null}
+        {showItemStatus ? <ApprovalPill approval={itemApproval} className="co-item-status" reason={itemReason} onReason={onReason} /> : null}
+        {itemControls ? <div className="next-review-item-actions">{permissions.quantity ? <button className="next-review-action-btn next-review-action-btn--edit" type="button" disabled={itemBusy} onClick={() => setEditingQty((current) => current === text(item?.id) ? "" : text(item?.id))}><ClassicOrderIcon name="edit-2" /><span>Edit qty</span></button> : null}{legacy && permissions.approve ? <button className="next-review-action-btn next-review-action-btn--reject" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Rejected")}><ClassicOrderIcon name="x" /><span>Reject</span></button> : null}{legacy && permissions.approve ? <button className="next-review-action-btn next-review-action-btn--approve" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Approved")}><ClassicOrderIcon name="check" /><span>Approve</span></button> : null}</div> : null}
+        {editing ? <QuantityEditor item={item} busy={itemBusy} onSave={onQuantitySave} onCancel={() => setEditingQty("")} /> : null}
+      </div> : null}
     </div>;
   };
 
+  const toolbar = <div className={redesigned ? layout.toolbar : "co-modal-actions ro-actions ro-actions--right order-group-sort-actions order-modal-search-actions order-detail-toolkit"}>
+          <OrderComponentSearch key={`${group.key}:${activeTab}`} value={componentSearch} onChange={setComponentSearch} collapseOnToggle={redesigned} />
+          <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download" />{!redesigned && <span>Download</span>}</button>
+          {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} /> : null}
+        </div>;
+  const approvalPanel = signTarget ? <OrderSignPanel key={group.key} target={signTarget} revisionKey={signRevisionKey} onLegacy={enabled=>setLegacyKey(enabled?signKey:"")} onChange={onSignedChange} compactFooter={redesigned}/> : null;
+
   return <div className="co-modal-overlay is-open" aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className={`co-modal-dialog next-review-order-modal${maintenance ? " next-maintenance-review-modal" : ""}`} role="dialog" aria-modal="true" aria-label={`${group.orderIdLabel} review details`}>
+    <div className={`co-modal-dialog next-review-order-modal${maintenance ? " next-maintenance-review-modal" : ""}${redesigned ? " " + layout.redesign : ""}`} role="dialog" aria-modal="true" aria-label={`${group.orderIdLabel} review details`}>
       <span className="co-modal-type-badge" style={{ "--co-order-type-accent": typeMeta.accent, "--co-order-type-accent-dark": typeMeta.accentDark }} aria-hidden="true"><ClassicOrderIcon name={typeMeta.icon} /></span>
       {(showEdit || showArchive || showUnarchive) ? <div className="co-modal-more" ref={moreRef}>
         <button type="button" className="co-modal-more-btn" aria-label="Order review actions" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((stateValue) => !stateValue)}><span className="co-modal-more-dots">⋮</span></button>
@@ -308,6 +324,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
       <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status">{headerTitle}</div></div></div>
 
       <div className="co-modal-scroll-region">
+      {redesigned ? toolbar : null}
       <div className="next-review-order-modal-summary" aria-label="Review order summary">
         <div><span>Created Date</span><strong>{formatDate(orderCreatedDate(group))}</strong></div>
         <div><span>Delivery Date</span><strong>{formatDate(orderDeliveryDate(group))}</strong></div>
@@ -317,19 +334,17 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
 
       <ProgressTrack value={archived ? 4 : workflowProgress(group)} />
       <div className="co-modal-body">
-        <div className="co-modal-actions ro-actions ro-actions--right order-group-sort-actions order-modal-search-actions order-detail-toolkit">
-          <OrderComponentSearch key={`${group.key}:${activeTab}`} value={componentSearch} onChange={setComponentSearch} />
-          <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download" /><span>Download</span></button>
-          {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} /> : null}
-        </div>
+        {!redesigned ? toolbar : null}
         {!maintenance ? <div className="co-modal-meta co-modal-meta--after-actions">
           <div className="co-meta-row co-meta-row--reason"><span>Reason</span><strong>{group.reason}</strong></div>
         </div> : null}
-        {signTarget ? <OrderSignPanel key={group.key} target={signTarget} revisionKey={signRevisionKey} onLegacy={enabled=>setLegacyKey(enabled?signKey:"")} onChange={onSignedChange}/> : null}
+        {!redesigned ? approvalPanel : null}
         {canAct && permissions.bulk_approve && legacy ? <div className="next-review-bulk-actions"><div><span>Review all components</span><strong>{componentSearch.trim() ? `Applies to ALL ${group.items.length} components, including hidden search results.` : "Apply one decision to every item in this order."}</strong></div><div className="next-classic-review-actions"><button className="btn btn-success btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Approved")}><ClassicOrderIcon name="check" /> Approve all</button><button className="btn btn-danger btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Rejected")}><ClassicOrderIcon name="x" /> Reject all</button></div></div> : null}
         {maintenance ? <div className="next-maintenance-parity next-maintenance-details-embed">
           <MaintenanceComponentCards items={group.items} query={componentSearch} onClearSearch={() => setComponentSearch("")} />
-        </div> : <ProgressiveOrderGroups
+        </div> : <>
+          <div className={`${layout.componentsFrame} ${componentSearch.trim() ? layout.filtered : ""}`} aria-label="Order components">
+          <ProgressiveOrderGroups
           groups={groupedItems}
           mode={sortMode}
           query={componentSearch}
@@ -337,9 +352,13 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
           onClearSearch={() => setComponentSearch("")}
           resetKey={JSON.stringify([group?.key, activeTab, sortMode, componentSearch])}
           renderItem={renderItem}
-        />}
+          />
+          </div>
+          <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div>
+        </>}
       </div>
       </div>
+      {redesigned ? approvalPanel : null}
       <OrderDownloadModal
         open={downloadOpen}
         title={`Download ${group.orderIdLabel}`}

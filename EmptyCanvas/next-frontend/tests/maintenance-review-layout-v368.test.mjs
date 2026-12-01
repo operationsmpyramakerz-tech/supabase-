@@ -20,10 +20,10 @@ test("Orders Review uses exactly the shared maintenance detail component, not th
   assert.match(source, /import \{ MaintenanceComponentCards \} from "\.\/MaintenanceComponentCards"/);
   assert.match(source, /\{maintenance \? <div className="next-maintenance-parity next-maintenance-details-embed">/);
   assert.match(source, /<MaintenanceComponentCards items=\{group\.items\} query=\{componentSearch\}/);
-  assert.match(source, /: <ProgressiveOrderGroups/);
+  assert.match(source, /<ProgressiveOrderGroups\s+groups=\{groupedItems\}/);
   assert.match(source, /\{!maintenance \? <OrderSortButton/);
   // Bulk approval applies to maintenance as well as other order types.
-  assert.match(source, /\{canAct && permissions\.bulk_approve \? <div className="next-review-bulk-actions"/);
+  assert.match(source, /\{canAct && permissions\.bulk_approve && legacy \? <div className="next-review-bulk-actions"/);
   assert.match(source, /const canAct = !archived && approval === "not-started" && activeTab === "not-started"/);
   assert.match(source, /onBulkDecision\(group, "Approved"\)/);
   assert.match(source, /onBulkDecision\(group, "Rejected"\)/);

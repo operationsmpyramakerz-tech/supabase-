@@ -5,3 +5,26 @@
 .actions{display:flex;gap:8px;flex-wrap:wrap}.root button:not(.refresh):not(.link){font:inherit;font-size:.84rem;font-weight:750;padding:12px 14px;min-height:44px;border:1px solid #e4e5e7;border-radius:12px;background:#f5f6f8;color:#151b24;cursor:pointer;flex:1;white-space:normal}.root button.primary{background:#fc7616;color:#fff;border-color:#fc7616}.root button.danger{background:#fff1f2;color:#b42333;border-color:#f5c7ce}.root button:disabled{opacity:.55;cursor:not-allowed}.confirm{padding:12px;border:1px solid #f7d7b9;border-radius:12px;background:#fff8f0;display:grid;gap:10px}.confirm label:not(.checkbox){display:grid;gap:6px;font-size:.82rem;font-weight:700}.confirm textarea{font:inherit;width:100%;border:1px solid #ddd;border-radius:10px;resize:vertical;padding:10px;box-sizing:border-box;background:#fff;color:#171b24}.checkbox{display:flex;align-items:flex-start;gap:9px;font-size:.84rem}.checkbox input{accent-color:#f87913;margin-top:3px;width:18px;height:18px;flex:none}.signature{background:#fff;border:1px solid #eee;border-radius:10px;padding:8px}.signature img{display:block;max-width:100%;height:85px;object-fit:contain;margin:auto}.reason{background:#fff7ed;border:1px solid #fed7aa;padding:10px;border-radius:10px;font-size:.82rem;overflow-wrap:anywhere}.reason p{margin:4px 0 0;white-space:pre-wrap}.error{background:#fff1f2;color:#9e2332;padding:10px;border-radius:10px;font-size:.82rem;margin:0}.link{border:none;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}.muted{margin:0}.root a{color:#9a4712;font-weight:700;text-decoration:underline}
 @media(max-width:480px){.root{padding:12px}.actions{display:grid;grid-template-columns:1fr 1fr}.actions button.primary:first-child{grid-column:1/-1}.summary{gap:6px}.items{max-height:230px}}
 @media(prefers-reduced-motion:reduce){.track span{transition:none}}
+
+/* Product order detail footer: opt-in, outside the scrolling order content. */
+.root.compactFooter{flex:0 0 auto;border:0;border-top:1px solid #e9eaec;border-radius:0;margin:0;padding:10px 0 0;gap:8px;background:#fff;max-height:min(54dvh,440px);overflow:auto;overscroll-behavior:contain;min-height:0}
+.compactActions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.root.compactFooter .compactActions button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:42px;padding:8px 6px;border-radius:12px;font-size:13px;line-height:1.25;font-weight:800;box-shadow:none}
+.root.compactFooter .compactActions button svg{width:18px;height:18px;flex:none}
+.root.compactFooter .compactActions .returnButton{background:#fff3e4;border-color:#fae4c7;color:#9a4510}
+.root.compactFooter .compactActions .rejectButton{background:#ffe4e6;border-color:#fbd1d5;color:#b91c1c}
+.root.compactFooter .compactActions .signButton{grid-column:1/-1;background:#131416;border-color:#131416;color:#fff;min-height:44px;font-size:15px}
+.root.compactFooter .compactActions .signButton svg{width:27px;height:23px}
+.compactStatus{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#666e78;font-size:12px;font-weight:650}
+.compactConfirm{display:grid;gap:8px;min-width:0}
+.compactConfirm .items{max-height:min(180px,28dvh)}
+.approvedCard{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#e5f6e9;border:1px solid #b8e1c3;color:#185b31;border-radius:13px;min-width:0}
+.approvedIcon{width:32px;height:32px;background:#238644;color:#fff;border-radius:50%;display:grid;place-items:center;font-size:19px;font-weight:800;flex:none}
+.approvedCard>div{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+.approvedCard strong{font-size:14px}
+.approvedCard small{font-size:12px;color:#376d48}
+.approvedLabel{background:#c4ebce;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:800;flex:none}
+:global(html[data-theme="dark"]) .root.compactFooter{background:#181a20;border-color:#34363d;color:#f3f4f6}
+:global(html[data-theme="dark"]) .compactStatus{color:#c4c7ce}
+:global(html[data-theme="dark"]) .compactFooter .muted{color:#bfc4cb}
+@media(max-width:360px){.root.compactFooter .compactActions button{font-size:11px;gap:4px}.root.compactFooter .compactActions .signButton{font-size:14px}}
