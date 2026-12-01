@@ -257,6 +257,7 @@ async function pipeDeliveryReceiptPDF(
     thirdSignatureLabel = null,
     signatureLabels = null,
     approvalCertificate = null,
+    approvalCertificateLayout = "appendix",
     showFooterSignature = true,
     exportColumns = null,
     exportColumnDefs = null,
@@ -295,6 +296,9 @@ async function pipeDeliveryReceiptPDF(
     && (explicitSignatureLabels === null || explicitSignatureLabels.length > 0);
 
   const safeRows = Array.isArray(rows) ? rows : [];
+  const compactApproval = approvalCertificate && approvalCertificateLayout === "compact"
+    ? require("./order-approval-compact-pdf.cjs").layoutCompactOrderApprovalPdf(doc, approvalCertificate)
+    : null;
 
   // Default behavior keeps the original grouping by reason.
   // For Current Orders we can disable grouping & hide the reason tag bar.
@@ -820,7 +824,12 @@ async function pipeDeliveryReceiptPDF(
       return value.native ? withNativeArabicPdfText(doc, measure) : measure();
     });
     const rowH = Math.max(20, ...measuredHeights) + 8;
-    ensureSpace(rowH + 4, { onNewPage: repeatHeader });
+    // Keep the first approval box with the final table row/optional total when
+    // they have room on a single page. All other PDF exports are unchanged.
+    const reserve = compactApproval && visualIndex === safeRows.length - 1
+      ? compactApproval.firstRowReserve + 18 + (showGrandTotal ? 53 : 0)
+      : 0;
+    ensureSpace(rowH + 4 + reserve, { onNewPage: repeatHeader });
 
     const y = doc.y;
     if (visualIndex % 2 === 1) doc.rect(tableX, y, tableW, rowH).fillColor(COLORS.zebra).fill();
@@ -915,7 +924,7 @@ async function pipeDeliveryReceiptPDF(
   // the LAST component table (not in the fixed signature footer).
   // ensureSpace places the entire bar on a new page when necessary.
   if (showGrandTotal === true) {
-    ensureSpace(53);
+    ensureSpace(53 + (compactApproval?.firstRowReserve || 0));
     const barY = doc.y + 6;
     const barHeight = 36;
     const totalAmount = grandTotalFromExportRows(safeRows);
@@ -936,7 +945,14 @@ async function pipeDeliveryReceiptPDF(
     doc.y = barY + barHeight + 6;
   }
 
-  if (approvalCertificate) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, approvalCertificate);
+  if (compactApproval) {
+    require("./order-approval-compact-pdf.cjs").drawCompactOrderApprovalPdf(doc, compactApproval, {
+      bottomY: () => metrics().effectiveBottomY,
+      newPage: () => { doc.addPage(); drawPageHeader({ compact: true }); drawFooterSignature(); },
+    });
+  } else if (approvalCertificate) {
+    require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, approvalCertificate);
+  }
   doc.end();
 }
 

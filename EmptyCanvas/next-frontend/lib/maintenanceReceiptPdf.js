@@ -973,8 +973,16 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
       drawMaintenanceCard(item, index);
     }
   });
+  const compactApproval = !templateMode && params.approvalCertificate && params.approvalCertificateLayout === "compact";
+  if (compactApproval) {
+    const {layoutCompactOrderApprovalPdf,drawCompactOrderApprovalPdf} = require("./order-approval-compact-pdf.cjs");
+    drawCompactOrderApprovalPdf(doc,layoutCompactOrderApprovalPdf(doc,params.approvalCertificate),{
+      bottomY: () => metrics().maxY,
+      newPage: startReportPage,
+    });
+  }
   drawSignatureFooters();
-  if (!templateMode && params.approvalCertificate) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, params.approvalCertificate);
+  if (!templateMode && params.approvalCertificate && !compactApproval) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, params.approvalCertificate);
   if (!templateMode && params.reportApprovalCertificate) require("./maintenance-report-approval-pdf.cjs").appendMaintenanceReportApprovalPdf(doc, params.reportApprovalCertificate);
 
   return await new Promise((resolve, reject) => {
