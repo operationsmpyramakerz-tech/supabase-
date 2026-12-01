@@ -8,7 +8,7 @@ import OrderPriorityBadge from "./OrderPriorityBadge";
 import OrdersEmptyState from "./OrdersEmptyState";
 import OrdersListLoading from "./OrdersListLoading";
 import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
-import { HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
+import { handoffDisplayState, handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
 
 const tabsFor = mode => [
   { key: "all", label: "All", icon: "layers" },
@@ -26,9 +26,10 @@ const statusColors = {
   preparing: ["#DBEAFE", "#1D4ED8", "#BFDBFE"],
   ready: ["#D1FAE5", "#065F46", "#A7F3D0"],
   collected: ["#D1FAE5", "#065F46", "#A7F3D0"],
+  approved: ["#D1FAE5", "#065F46", "#A7F3D0"],
 };
-function statusStyle(order) {
-  const [bg, fg, border] = statusColors[order.state] || ["#F3F4F6", "#374151", "#E5E7EB"];
+function statusStyle(order, mode) {
+  const [bg, fg, border] = statusColors[handoffDisplayState(order.state, mode)] || ["#F3F4F6", "#374151", "#E5E7EB"];
   return { "--tag-bg": bg, "--tag-fg": fg, "--tag-border": border };
 }
 const stepIcons = [["Review", "eye"], ["Accounts", "activity"], ["Warehouse", "truck"], ["Operations", "home"]];
@@ -61,7 +62,7 @@ const date = value => {
 };
 const auditDate = value => { const d = new Date(value || ""); return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat("en-GB", {day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Cairo"}).format(d) : "—"; };
 const stage = order => ["pending_accounts","preparing","ready","collected"].indexOf(order.state);
-const titleFor = order => HANDOFF_LABELS[order.state] || order.state;
+const titleFor = (order, mode) => handoffDisplayLabel(order.state, mode);
 const total = order => order.items.reduce((sum,item) => sum + Math.abs(Number(item.qty)||0)*Math.abs(Number(item.unitPrice)||0),0);
 const safeUrl = value => { try { const u = new URL(value); return ["https:","http:"].includes(u.protocol) ? u.href : ""; } catch { return ""; } };
 async function readResponse(response) {
@@ -99,13 +100,13 @@ function OrderDetail({ order, mode, canAct, busy, error, onClose, onConfirm }) {
       </div>
       <div className="oh-owner">{order.owner || "Unknown user"} · {order.type}</div>
       <div className="oh-metadata">{[["Created date",date(order.created)],["Delivery date",date(order.delivery)],["Components",order.items.length],["Priority",<OrderPriorityBadge value={order.priority||"Normal"}/>]].map(([k,v])=><div key={k}><small>{k}</small>{k==="Priority"?v:<strong>{v}</strong>}</div>)}</div>
-      <div className="oh-steps" aria-label={titleFor(order)}>
+      <div className="oh-steps" aria-label={titleFor(order, mode)}>
         {stepIcons.map(([label, icon],i)=><div className="oh-step-unit" key={label}>
           {i>0 ? <span className={i<=currentStage+1?"oh-step-line oh-step-line-done":"oh-step-line"} aria-hidden="true"/> : null}
           <span className={i<=currentStage+1 ? "oh-step oh-step-done" : "oh-step"} title={label} aria-label={label}><ClassicOrderIcon name={icon}/></span>
         </div>)}
       </div>
-      <div role="status" className={`oh-status oh-${order.state}`}>{titleFor(order)}</div>
+      <div role="status" className={`oh-status oh-${handoffDisplayState(order.state, mode)}`}>{titleFor(order, mode)}</div>
       <div className="oh-reason"><strong>REASON</strong><span dir="auto">{order.reason||"—"}</span></div>
       <div className="oh-components">{!matchingItems.length ? <p className="oh-component-empty">No matching components.</p> : null}{matchingItems.map(item=><div className="oh-component" key={item.id}><div><strong>{item.name}{safeUrl(item.url) ? <> <a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.name}`}><ClassicOrderIcon name="external-link"/></a></> : null}</strong>{mode==="accounts" ? <small>Unit: {money(item.unitPrice)} · Total: {money(Math.abs(Number(item.qty)||0)*Math.abs(Number(item.unitPrice)||0))}</small>:null}</div><div className="oh-qty"><small>QTY</small><strong>{Math.abs(Number(item.qty)||0)}</strong></div></div>)}</div>
       {mode==="accounts" ? <div className="oh-total"><strong>Grand Total</strong><strong>{money(total(order))}</strong></div>:null}
@@ -186,7 +187,7 @@ export default function OrderHandoffClient({ mode, initial }) {
               </div>
             </div>
             <div className="next-operations-card-head-actions">
-              <div className="next-operations-card-status"><span className="co-status-btn" style={statusStyle(order)}>{titleFor(order)}</span></div>
+              <div className="next-operations-card-status"><span className="co-status-btn" style={statusStyle(order, mode)}>{titleFor(order, mode)}</span></div>
               <button type="button" className="co-creator-btn next-operations-creator-btn" aria-label={`Created by ${order.owner||"Unknown user"}`} onClick={event=>{event.stopPropagation();setCreator({name:order.owner||"Unknown user",placement:creatorPopoverPlacement(event.currentTarget)});}}><span className="next-operations-creator-icon"><ClassicOrderIcon name="user"/></span></button>
             </div>
           </div>
