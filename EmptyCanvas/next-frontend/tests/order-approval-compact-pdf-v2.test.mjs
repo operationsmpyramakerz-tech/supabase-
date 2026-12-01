@@ -39,8 +39,20 @@ test("compact Review PDF contains all three fields below the last table, without
   assert.equal(getPages(sample),1);
   const single=pageText(sample,1);
   assert.match(single,/Storage plastic box/);assert.match(single,/Approval Tester/);assert.match(single,/01 Dec 2026, 11:41/);
+  assert.match(single,/Head of Department:/);
+  assert.match(single,/Signature:/);
+  assert.match(single,/Date:\s+01 Dec 2026, 11:41/);
+  assert.doesNotMatch(single,/رئيس القسم|التوقيع|التاريخ/);
+  assert.ok(single.indexOf("Head of Department:")<single.indexOf("Approval Tester"));
   assert.ok(single.indexOf("Storage plastic box")<single.indexOf("Approval Tester"));
   assert.doesNotMatch(single,/Order Review Approval|ELECTRONIC APPROVAL RECORD|Saved signature version/);
+  const handover=join(dir,"compact-handover.pdf");
+  await write(pipeDeliveryReceiptPDF,{...delivery,signatureLabels:["Operations","Delivered to"],approvalCertificate:certificate(),approvalCertificateLayout:"compact"},handover);
+  assert.equal(getPages(handover),1);
+  const handoverText=pageText(handover,1);
+  assert.ok(handoverText.indexOf("Storage plastic box")<handoverText.indexOf("Head of Department:"));
+  assert.ok(handoverText.indexOf("Head of Department:")<handoverText.indexOf("Handover confirmation"));
+  assert.match(handoverText,/Operations/);assert.match(handoverText,/Delivered to/);
   const total=join(dir,"compact-total.pdf");
   await write(pipeDeliveryReceiptPDF,{...delivery,showGrandTotal:true,approvalCertificate:certificate(),approvalCertificateLayout:"compact"},total);
   assert.equal(getPages(total),1);
@@ -59,6 +71,8 @@ test("compact Review PDF contains all three fields below the last table, without
   await write(pipeDeliveryReceiptPDF,{...delivery,approvalCertificate:certificate(names),approvalCertificateLayout:"compact"},multiple);
   const all=pageText(multiple);
   for(const name of ["Approval Tester","Signer Four","Signer Five","Signer Six","Signer Seven"])assert.ok(all.includes(name),name);
+  assert.equal((all.match(/Head of Department:/g)||[]).length,7);
+  assert.equal((all.match(/Signature:/g)||[]).length,7);
   assert.equal((all.match(/01 Dec 2026, 11:41/g)||[]).length,7);
   assert.doesNotMatch(all,/ELECTRONIC APPROVAL RECORD/);
   const withdraw=join(dir,"compact-withdraw.pdf");
@@ -67,7 +81,7 @@ test("compact Review PDF contains all three fields below the last table, without
   const maintenancePath=join(dir,"compact-maintenance.pdf");
   await write(pipeMaintenanceReceiptPDF,{...maintenance,approvalCertificate:certificate(["Approval Tester"],"orders.review.request_maintenance"),approvalCertificateLayout:"compact"},maintenancePath);
   const maint=pageText(maintenancePath);
-  assert.match(maint,/Approval Tester/);assert.match(maint,/Technician Signature/);assert.doesNotMatch(maint,/Order Review Approval/);
+  assert.match(maint,/Approval Tester/);assert.match(maint,/Head of Department:/);assert.match(maint,/Technician Signature/);assert.doesNotMatch(maint,/Order Review Approval/);
   const blank=join(dir,"compact-template.pdf");
   await write(pipeMaintenanceReceiptPDF,{...maintenance,template:true,approvalCertificate:certificate(["Approval Tester"],"orders.review.request_maintenance"),approvalCertificateLayout:"compact"},blank);
   assert.doesNotMatch(pageText(blank),/Approval Tester/);
