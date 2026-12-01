@@ -17,6 +17,7 @@
 .root.compactFooter .compactActions .signButton svg{width:27px;height:23px}
 .compactStatus{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#666e78;font-size:12px;font-weight:650}
 .compactConfirm{display:grid;gap:8px;min-width:0}
+.root.compactFooter .confirm .actions .confirmButton{background:#131416;border-color:#131416;color:#fff}
 .compactConfirm .items{max-height:min(180px,28dvh)}
 .approvedCard{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#e5f6e9;border:1px solid #b8e1c3;color:#185b31;border-radius:13px;min-width:0}
 .approvedIcon{width:32px;height:32px;background:#238644;color:#fff;border-radius:50%;display:grid;place-items:center;font-size:19px;font-weight:800;flex:none}

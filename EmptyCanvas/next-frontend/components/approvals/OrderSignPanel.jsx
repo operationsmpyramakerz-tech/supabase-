@@ -17,6 +17,7 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
  const [choice,setChoice]=useState(""),[reason,setReason]=useState(""),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[signature,setSignature]=useState(null);
  const [actionError,setActionError]=useState("");
  const action=target?.action,number=target?.number;
+ const directConfirm=compactFooter&&surface==="review";
  useEffect(()=>{
   if(!action||!number)return;
   const controller=new AbortController();
@@ -40,8 +41,10 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
  },[choice,data?.signatureVersion]);
  if(!action||!number||data?.legacy||data?.historical)return null;
  function select(next){setChoice(next);setReason("");setConfirmed(false);setSignature(null);setActionError("");}
- async function submit(){
-  if(busy||!confirmed||!data?.request||!choice)return;
+ async function submit(clickedConfirm=false){
+  // In the compact order detail, the explicit Confirm click is the consent.
+  // Other approval surfaces retain their existing checkbox requirement.
+  if(busy||clickedConfirm!==true||(!directConfirm&&!confirmed)||!data?.request||!choice)return;
   if(choice==="approve"&&(!signature||signature.version!==data.signatureVersion))return;
   if(["return","reject"].includes(choice)&&!reason.trim())return;
   setBusy(true);setActionError("");
@@ -55,7 +58,7 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
   }catch(err){setActionError(err.message);}finally{setBusy(false);}
  }
  const r=data?.request;
- const documentDetails=r&&((data.canAct||data.canResubmit)&&<details className={styles.document} open>
+ const documentDetails=!directConfirm&&r&&((data.canAct||data.canResubmit)&&<details className={styles.document} open>
       <summary>Review exact current order ({data.document.items.length} components)</summary>
       <div className={styles.items}>{data.document.items.map(item=><div className={styles.item} key={value(item.id)}>
         <strong dir="auto">{item.product_name||"Component"}</strong><div className={styles.meta}><span>Requested: <b>{value(item.quantity_requested)||"—"}</b></span><span>Reviewed: <b>{value(item.quantity_edited_by_supervisor??item.quantity_requested)||"—"}</b></span><span>Unit: <b>{money(item.unit_price)}</b></span></div>
@@ -66,11 +69,12 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
       <strong>{choice==="approve"?"Confirm your signed approval":choice==="return"?"Return this order":choice==="reject"?"Reject this order":"Confirm resubmission"}</strong>
       {choice==="approve"&&(signature?<div className={styles.signature}><img alt="Your saved signature" src={signature.image}/></div>:<p className={styles.muted}>Loading saved signature…</p>)}
       {["return","reject"].includes(choice)&&<label>Reason<textarea value={reason} maxLength={2000} onChange={e=>setReason(e.target.value)} placeholder="Explain the reason…" rows={3} disabled={busy}/></label>}
-      <label className={styles.checkbox}><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy}/><span>{choice==="approve"?"I reviewed this version and authorize use of my saved signature.":choice==="resubmit"?"I reviewed the current version and want to restart approval.":"I confirm this decision and reason."}</span></label>
-      <div className={styles.actions}><button type="button" disabled={busy} onClick={()=>select("")}>Cancel</button><button type="button" className={choice==="reject"?styles.danger:styles.primary} disabled={busy||!confirmed||(choice==="approve"&&!signature)||(["return","reject"].includes(choice)&&!reason.trim())} onClick={submit}>{busy?"Saving…":"Confirm"}</button></div>
+      {!directConfirm&&<label className={styles.checkbox}><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy}/><span>{choice==="approve"?"I reviewed this version and authorize use of my saved signature.":choice==="resubmit"?"I reviewed the current version and want to restart approval.":"I confirm this decision and reason."}</span></label>}
+      <div className={styles.actions}><button type="button" disabled={busy} onClick={()=>select("")}>Cancel</button><button type="button" className={directConfirm?styles.confirmButton:choice==="reject"?styles.danger:styles.primary} disabled={busy||(!directConfirm&&!confirmed)||(choice==="approve"&&(!signature||signature.version!==data?.signatureVersion))||(["return","reject"].includes(choice)&&!reason.trim())} onClick={()=>submit(true)}>{busy?"Saving…":"Confirm"}</button></div>
     </div>;
- // The compact presentation is opt-in for product-order details only. The
- // same reviewed snapshot, signature check, confirmation and POST are shared.
+ // The compact presentation is opt-in for product-order details only.
+ // The visible order replaces the duplicate review section while the
+ // revision-bound signature check and confirmed POST are still shared.
  if(compactFooter&&surface==="review"){
   const status=r?.effectiveStatus||r?.status;
   const verified=status==="approved"&&r?.verifiedCurrentApproval===true;
@@ -91,7 +95,7 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
     </div>}
     {data.canAct&&!data.signatureVersion&&<p className={styles.muted}>Register your signature in <a href="/next/account">Account</a> before approving. Reopen this order afterwards.</p>}
     {data.canResubmit&&!choice&&<button type="button" className={styles.primary} onClick={()=>select("resubmit")}>Resubmit for approval</button>}
-    {choice&&<div className={styles.compactConfirm}>{documentDetails}{confirmation}</div>}
+    {choice&&<div className={styles.compactConfirm}>{confirmation}</div>}
     {actionError&&<p className={styles.error} role="alert">{actionError} <button type="button" className={styles.link} disabled={busy} onClick={refresh}>Refresh</button></p>}
    </>:null}
   </section>;
