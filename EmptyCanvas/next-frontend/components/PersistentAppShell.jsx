@@ -26,7 +26,7 @@ function routePerformanceStyles(localPath) {
   // Keep large late-stage parity rules off the global shell. These bundles are
   // exact extractions from the tail of classic-parity.css, so the route keeps
   // the same cascade while unrelated pages avoid parsing those selectors.
-  if (["/orders", "/orders-review", "/operations-orders"].includes(localPath) || operationsPageForPath(localPath) || reviewPageForPath(localPath) || myOrderPageForPath(localPath)) {
+  if (["/orders", "/orders-review", "/operations-orders", "/accounts-orders", "/warehouse-orders"].includes(localPath) || operationsPageForPath(localPath) || reviewPageForPath(localPath) || myOrderPageForPath(localPath)) {
     return [
       "/next/css/orders-performance.css?v=current-orders-pure-white-v6",
       "/next/css/order-mobile-performance.css?v=floating-order-type-desktop-v4",
@@ -109,6 +109,8 @@ function routeDefaults(localPath) {
     "/orders": { title: "My Orders", activePath: "/next/orders", bodyClass: "current-orders-page order-modal-fit-screen" },
     "/orders-review": { title: "Orders Review", activePath: "/next/orders-review" },
     "/operations-orders": { title: "Operations Orders", activePath: "/next/operations-orders" },
+    "/accounts-orders": { title: "Accounts Orders", activePath: "/next/accounts-orders", bodyClass: "order-modal-fit-screen operations-orders-page order-handoff-page" },
+    "/warehouse-orders": { title: "Warehouse Orders", activePath: "/next/warehouse-orders", bodyClass: "order-modal-fit-screen operations-orders-page order-handoff-page" },
     "/maintenance-orders": { title: "Maintenance Orders", activePath: "/next/maintenance-orders" },
     "/stocktaking": { title: "Stocktaking", activePath: "/next/stocktaking", bodyClass: "stocktaking-page" },
     "/products": { title: "Products", activePath: "/next/products" },

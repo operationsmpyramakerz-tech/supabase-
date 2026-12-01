@@ -1,11 +1,59 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
+import OrderTypeBadge from "./OrderTypeBadge";
+import ClassicOrderIcon from "./ClassicOrderIcon";
+import OrderPriorityBadge from "./OrderPriorityBadge";
+import OrdersEmptyState from "./OrdersEmptyState";
+import OrdersListLoading from "./OrdersListLoading";
+import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 import { HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
-const tabsFor = mode => mode === "accounts"
-  ? [["all","All"],["pending_accounts","Pending"],["approved","Approved"]]
-  : [["all","All"],["preparing","To Prepare"],["ready","Ready"],["collected","Collected"]];
+const tabsFor = mode => [
+  { key: "all", label: "All", icon: "layers" },
+  ...(mode === "accounts" ? [
+    { key: "pending_accounts", label: "Pending", icon: "pause-circle" },
+    { key: "approved", label: "Approved", icon: "check-circle" },
+  ] : [
+    { key: "preparing", label: "To Prepare", icon: "package" },
+    { key: "ready", label: "Ready", icon: "check-circle" },
+    { key: "collected", label: "Collected", icon: "truck" },
+  ]),
+];
+const statusColors = {
+  pending_accounts: ["#FFEDD5", "#9A3412", "#FED7AA"],
+  preparing: ["#DBEAFE", "#1D4ED8", "#BFDBFE"],
+  ready: ["#D1FAE5", "#065F46", "#A7F3D0"],
+  collected: ["#D1FAE5", "#065F46", "#A7F3D0"],
+};
+function statusStyle(order) {
+  const [bg, fg, border] = statusColors[order.state] || ["#F3F4F6", "#374151", "#E5E7EB"];
+  return { "--tag-bg": bg, "--tag-fg": fg, "--tag-border": border };
+}
+const stepIcons = [["Review", "eye"], ["Accounts", "activity"], ["Warehouse", "truck"], ["Operations", "home"]];
+function useHeaderSearch(query, setQuery) {
+  useEffect(() => {
+    const input = document.querySelector(".classic-app-shell .main-header .searchbar input");
+    if (!input) return undefined;
+    const previous = ["placeholder", "aria-label", "maxlength"].map(name => [name, input.getAttribute(name)]);
+    input.placeholder = "Search ORD, component, reason";
+    input.setAttribute("aria-label", "Search orders");
+    input.maxLength = 120;
+    input.value = "";
+    const listener = event => setQuery(String(event.target.value || "").slice(0,120));
+    input.addEventListener("input", listener);
+    return () => {
+      input.removeEventListener("input", listener);
+      previous.forEach(([name, value]) => value === null ? input.removeAttribute(name) : input.setAttribute(name, value));
+      input.value = "";
+    };
+  }, [setQuery]);
+  useEffect(() => {
+    const input = document.querySelector(".classic-app-shell .main-header .searchbar input");
+    if (input && input.value !== query) input.value = query;
+  }, [query]);
+}
 const money = value => "EGP " + (Number(value) || 0).toLocaleString("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const date = value => {
   const parsed = new Date(value || "");
@@ -21,11 +69,11 @@ async function readResponse(response) {
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data;
 }
-function CartIcon() {
-  return <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 3h3l3 13h11l3-9H6"/><circle cx="9" cy="21" r="1"/><circle cx="18" cy="21" r="1"/></svg>;
-}
 function OrderDetail({ order, mode, canAct, busy, error, onClose, onConfirm }) {
   const [confirming, setConfirming] = useState(false);
+  const [componentQuery, setComponentQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const matchingItems = order.items.filter(item => String(item.name || "").toLowerCase().includes(componentQuery.trim().toLowerCase()));
   const isAction = mode === "accounts" ? order.state === "pending_accounts" : order.state === "preparing";
   const currentStage = stage(order);
   const actionLabel = mode === "accounts" ? "Approve" : "Mark as Ready for Pickup";
@@ -39,29 +87,41 @@ function OrderDetail({ order, mode, canAct, busy, error, onClose, onConfirm }) {
   useEffect(() => { const previous = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = previous; }; }, []);
   return createPortal(<div className="oh-overlay" onClick={() => !busy && onClose()}>
     <section className="oh-dialog" role="dialog" aria-modal="true" aria-label={`Order ORD-${order.orderNumber}`} onClick={e=>e.stopPropagation()}>
-      <button ref={closeRef} type="button" className="oh-close" aria-label="Close order" disabled={busy} onClick={onClose}>×</button>
-      <div className="oh-dialog-icon"><CartIcon/></div>
-      <h2>ORD-{order.orderNumber}</h2>
+      <header className="oh-dialog-header">
+        <div className="oh-dialog-icon"><OrderTypeBadge type={order.type}/></div>
+        <h2>ORD-{order.orderNumber}</h2>
+        <button ref={closeRef} type="button" className="oh-close" aria-label="Close order" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
+      </header>
+      <div className="oh-dialog-scroll">
+      <div className="oh-tools">
+        <button type="button" className="oh-search-toggle" aria-label="Search components" aria-expanded={searchOpen} onClick={()=>{setSearchOpen(!searchOpen);setComponentQuery("");}}><ClassicOrderIcon name={searchOpen ? "x" : "search"}/></button>
+        {searchOpen ? <input autoFocus aria-label="Search components" placeholder="Search components" value={componentQuery} onChange={event=>setComponentQuery(event.target.value)}/> : null}
+      </div>
       <div className="oh-owner">{order.owner || "Unknown user"} · {order.type}</div>
-      <div className="oh-metadata">{[["Created date",date(order.created)],["Delivery date",date(order.delivery)],["Components",order.items.length],["Priority",order.priority||"Normal"]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div>
+      <div className="oh-metadata">{[["Created date",date(order.created)],["Delivery date",date(order.delivery)],["Components",order.items.length],["Priority",<OrderPriorityBadge value={order.priority||"Normal"}/>]].map(([k,v])=><div key={k}><small>{k}</small>{k==="Priority"?v:<strong>{v}</strong>}</div>)}</div>
       <div className="oh-steps" aria-label={titleFor(order)}>
-        {["Review","Accounts","Warehouse","Operations"].map((label,i)=><div className={i<=currentStage+1?"oh-step oh-step-done":"oh-step"} key={label}><span>{i<=currentStage?"✓":i+1}</span><small>{label}</small></div>)}
+        {stepIcons.map(([label, icon],i)=><div className="oh-step-unit" key={label}>
+          {i>0 ? <span className={i<=currentStage+1?"oh-step-line oh-step-line-done":"oh-step-line"} aria-hidden="true"/> : null}
+          <span className={i<=currentStage+1 ? "oh-step oh-step-done" : "oh-step"} title={label} aria-label={label}><ClassicOrderIcon name={icon}/></span>
+        </div>)}
       </div>
       <div role="status" className={`oh-status oh-${order.state}`}>{titleFor(order)}</div>
       <div className="oh-reason"><strong>REASON</strong><span dir="auto">{order.reason||"—"}</span></div>
-      <div className="oh-components">{order.items.map(item=><div className="oh-component" key={item.id}><div><strong>{item.name}{safeUrl(item.url) ? <> <a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.name}`}>↗</a></> : null}</strong>{mode==="accounts" ? <small>Unit: {money(item.unitPrice)} · Total: {money(Math.abs(Number(item.qty)||0)*Math.abs(Number(item.unitPrice)||0))}</small>:null}</div><div className="oh-qty"><small>QTY</small><strong>{Math.abs(Number(item.qty)||0)}</strong></div></div>)}</div>
+      <div className="oh-components">{!matchingItems.length ? <p className="oh-component-empty">No matching components.</p> : null}{matchingItems.map(item=><div className="oh-component" key={item.id}><div><strong>{item.name}{safeUrl(item.url) ? <> <a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.name}`}><ClassicOrderIcon name="external-link"/></a></> : null}</strong>{mode==="accounts" ? <small>Unit: {money(item.unitPrice)} · Total: {money(Math.abs(Number(item.qty)||0)*Math.abs(Number(item.unitPrice)||0))}</small>:null}</div><div className="oh-qty"><small>QTY</small><strong>{Math.abs(Number(item.qty)||0)}</strong></div></div>)}</div>
       {mode==="accounts" ? <div className="oh-total"><strong>Grand Total</strong><strong>{money(total(order))}</strong></div>:null}
       {order.accountsAt ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {auditDate(order.accountsAt)}</span></div>:null}
       {order.warehouseAt ? <div className="oh-audit"><strong>✓ Ready for Pickup</strong><span>{order.warehouseBy} · {auditDate(order.warehouseAt)}</span></div>:null}
       {order.collectedAt ? <div className="oh-audit"><strong>✓ Collected by Operations</strong><span>{auditDate(order.collectedAt)}</span></div>:null}
       {error ? <p className="oh-error" role="alert">{error}</p>:null}
       {isAction && canAct ? confirming ? <div className="oh-confirm"><strong>{mode==="accounts"?"Confirm financial approval?":"Confirm every approved component is ready?"}</strong><div><button type="button" disabled={busy} onClick={()=>setConfirming(false)}>Cancel</button><button type="button" className="oh-primary" disabled={busy} onClick={()=>onConfirm(order)}>{busy?"Saving…":"Confirm"}</button></div></div> : <button type="button" className="oh-primary" onClick={()=>setConfirming(true)} disabled={busy}>{actionLabel}</button> : null}
+      </div>
     </section>
   </div>, document.body);
 }
 export default function OrderHandoffClient({ mode, initial }) {
   const [orders,setOrders]=useState(initial.orders||[]);
   const [selected,setSelected]=useState(null);
+  const [creator,setCreator]=useState(null);
   const [tab,setTab]=useState("all");
   const [query,setQuery]=useState("");
   const [next,setNext]=useState(initial.nextCursor||null);
@@ -72,8 +132,21 @@ export default function OrderHandoffClient({ mode, initial }) {
   const [loading,setLoading]=useState(false);
   const [busy,setBusy]=useState(false);
   const listVersion=useRef(0);
+  const loadedFilter=useRef(JSON.stringify(["all",""]));
+  useHeaderSearch(query,setQuery);
+  useEffect(() => {
+    const filter=JSON.stringify([tab, query.trim()]);
+    if (loadedFilter.current === filter) return undefined;
+    const timer=setTimeout(() => {
+      loadedFilter.current=filter;
+      refresh({nextTab:tab,nextQuery:query.trim()});
+    },250);
+    return () => clearTimeout(timer);
+  },[tab,query]);
+
   async function refresh({ nextTab=tab, nextQuery=query, cursor=null, append=false }={}) {
     const version=++listVersion.current;
+    loadedFilter.current=JSON.stringify([nextTab,nextQuery.trim()]);
     setLoading(true); setError("");
     try {
       const p=new URLSearchParams({mode,tab:nextTab,q:nextQuery});
@@ -95,15 +168,36 @@ export default function OrderHandoffClient({ mode, initial }) {
     } catch(e){setModalError(e.message);}
     finally {setBusy(false);}
   }
-  return <div className="oh-workspace">
-    <div className="oh-toolbar"><form onSubmit={e=>{e.preventDefault();refresh();}}><input value={query} maxLength={120} onChange={e=>setQuery(e.target.value)} aria-label="Search orders" placeholder="Search ORD, component, reason"/><button type="submit" disabled={loading}>Search</button></form><button type="button" title="Refresh orders" onClick={()=>refresh()} disabled={loading}>↻</button></div>
-    <div className="oh-tabs" aria-label="Order status">{tabsFor(mode).map(([k,label])=><button key={k} type="button" aria-pressed={tab===k} className={tab===k?"oh-active":""} disabled={loading} onClick={()=>{setTab(k);refresh({nextTab:k});}}>{label}</button>)}</div>
-    {notice ? <p className="oh-notice" role="status">{notice}</p>:null}
-    {error ? <p role="alert" className="oh-error">{error}</p>:null}
-    {loading&&!orders.length?<p>Loading orders…</p>:null}
-    {!loading&&!orders.length&&!error?<div className="oh-empty">No orders in this view.</div>:null}
-    <div className="oh-list">{orders.map(order=><button type="button" key={order.orderNumber} className="oh-card" onClick={()=>{setModalError("");setSelected(order);}}><span className="oh-card-icon"><CartIcon/></span><span className="oh-card-main"><strong>ORD-{order.orderNumber}</strong><small>{order.owner||"Unknown user"}</small><small>{order.type}{mode==="accounts"?` · ${money(total(order))}`:""}</small></span><span className={`oh-status oh-${order.state}`}>{titleFor(order)}</span></button>)}</div>
-    {next?<button type="button" className="oh-load" disabled={loading} onClick={()=>refresh({cursor:next,append:true})}>{loading?"Loading…":"Load more"}</button>:null}
+  const openOrder = order => {setCreator(null);setModalError("");setSelected(order);};
+  const changeTab = key => {setCreator(null);setTab(key);refresh({nextTab:key,nextQuery:query.trim()});};
+  return <section className="next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace">
+    {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle"/>{notice}</div>:null}
+    <ConnectedOrderStatusTabs tabs={tabsFor(mode)} active={tab} onChange={changeTab} label={mode==="accounts"?"Accounts Orders status":"Warehouse Orders status"}/>
+    {error ? <div role="alert" className="oh-error"><p>{error}</p><button type="button" className="oh-retry" onClick={()=>refresh()} disabled={loading}>Retry</button></div>:null}
+    <section className="operations-orders-list-surface">
+      <div className="co-cards">
+        {orders.map(order=><article key={order.orderNumber} className="co-card next-operations-order-card" role="button" tabIndex={0} aria-label={`Open ORD-${order.orderNumber}`} onClick={()=>openOrder(order)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openOrder(order);}}}>
+          <div className="co-top">
+            <div className="co-main">
+              <OrderTypeBadge type={order.type}/>
+              <div className="orders-workspace-order-info">
+                <div className="co-title">ORD-{order.orderNumber}</div>
+                <div className="orders-workspace-user" title={order.owner||"Unknown user"}>{order.owner||"Unknown user"}</div>
+              </div>
+            </div>
+            <div className="next-operations-card-head-actions">
+              <div className="next-operations-card-status"><span className="co-status-btn" style={statusStyle(order)}>{titleFor(order)}</span></div>
+              <button type="button" className="co-creator-btn next-operations-creator-btn" aria-label={`Created by ${order.owner||"Unknown user"}`} onClick={event=>{event.stopPropagation();setCreator({name:order.owner||"Unknown user",placement:creatorPopoverPlacement(event.currentTarget)});}}><span className="next-operations-creator-icon"><ClassicOrderIcon name="user"/></span></button>
+            </div>
+          </div>
+        </article>)}
+        {!orders.length && loading ? <OrdersListLoading/> : null}
+        {!orders.length && !loading && !error ? <OrdersEmptyState/> : null}
+      </div>
+      {next ? <div className="orders-workspace-load-more"><button type="button" className="ro-action-btn ro-action-btn--light" disabled={loading} onClick={()=>refresh({cursor:next,append:true})}>{loading?"Loading…":"Load more orders"}</button></div> : null}
+      <div className="oh-refresh-row"><button type="button" className="oh-refresh" aria-label="Refresh orders" disabled={loading} onClick={()=>refresh()}><ClassicOrderIcon name="rotate-ccw"/></button></div>
+    </section>
+    <UnifiedOrderCreatorPopover state={creator} onClose={()=>setCreator(null)}/>
     {selected?<OrderDetail key={selected.orderNumber} order={selected} mode={mode} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)setSelected(null);}} onConfirm={approve}/>:null}
-  </div>;
+  </section>;
 }
