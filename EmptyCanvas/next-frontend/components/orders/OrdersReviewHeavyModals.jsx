@@ -212,7 +212,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
   const [moreOpen, setMoreOpen] = useState(false);
   const [legacyKey, setLegacyKey] = useState("");
   const [editingQty, setEditingQty] = useState("");
-  const [sortMode, setSortMode] = useState("product-tag");
+  const [sortMode, setSortMode] = useState("no-tag");
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [componentSearch, setComponentSearch] = useState("");
   const moreRef = useRef(null);
@@ -246,7 +246,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
     };
   }, [group, moreOpen, downloadOpen, onClose]);
 
-  useEffect(() => { setMoreOpen(false); setEditingQty(""); setDownloadOpen(false); setSortMode("product-tag"); setComponentSearch(""); }, [group?.key, activeTab]);
+  useEffect(() => { setMoreOpen(false); setEditingQty(""); setDownloadOpen(false); setSortMode("no-tag"); setComponentSearch(""); }, [group?.key, activeTab]);
   if (!group) return null;
 
   const archived = group.archived;
@@ -305,7 +305,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
   const toolbar = <div className={redesigned ? layout.toolbar : "co-modal-actions ro-actions ro-actions--right order-group-sort-actions order-modal-search-actions order-detail-toolkit"}>
           <OrderComponentSearch key={`${group.key}:${activeTab}`} value={componentSearch} onChange={setComponentSearch} collapseOnToggle={redesigned} />
           <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download" />{!redesigned && <span>Download</span>}</button>
-          {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} /> : null}
+          {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag /> : null}
         </div>;
   const approvalPanel = signTarget ? <OrderSignPanel key={group.key} target={signTarget} revisionKey={signRevisionKey} onLegacy={enabled=>setLegacyKey(enabled?signKey:"")} onChange={onSignedChange} compactFooter={redesigned}/> : null;
 
@@ -336,7 +336,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
       <div className="co-modal-body">
         {!redesigned ? toolbar : null}
         {!maintenance ? <div className="co-modal-meta co-modal-meta--after-actions">
-          <div className="co-meta-row co-meta-row--reason"><span>Reason</span><strong>{group.reason}</strong></div>
+          <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{group.reason}</strong></div>
         </div> : null}
         {!redesigned ? approvalPanel : null}
         {canAct && permissions.bulk_approve && legacy ? <div className="next-review-bulk-actions"><div><span>Review all components</span><strong>{componentSearch.trim() ? `Applies to ALL ${group.items.length} components, including hidden search results.` : "Apply one decision to every item in this order."}</strong></div><div className="next-classic-review-actions"><button className="btn btn-success btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Approved")}><ClassicOrderIcon name="check" /> Approve all</button><button className="btn btn-danger btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Rejected")}><ClassicOrderIcon name="x" /> Reject all</button></div></div> : null}

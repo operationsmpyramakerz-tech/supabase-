@@ -14,6 +14,11 @@ function naturalCompare(a, b) {
 
 export function groupOrderItems(items = [], mode = "product-tag") {
   const source = Array.isArray(items) ? items : [];
+  // The ungrouped view keeps the order's original item sequence. Represent it
+  // as one section so progressive rendering, search and row actions still work.
+  if (mode === "no-tag") {
+    return source.length ? [{ tag: "", folderName: "", items: source.slice(), tone: 0 }] : [];
+  }
   const groups = new Map();
 
   source.forEach((item) => {
@@ -62,7 +67,7 @@ function getSortPopupPosition(trigger, menu) {
   };
 }
 
-export function OrderSortButton({ value = "product-tag", onChange, align = "right" }) {
+export function OrderSortButton({ value = "product-tag", onChange, align = "right", allowNoTag = false }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
   const wrapRef = useRef(null);
@@ -70,9 +75,10 @@ export function OrderSortButton({ value = "product-tag", onChange, align = "righ
   const popupRef = useRef(null);
   const menuRef = useRef(null);
   const options = useMemo(() => [
+    ...(allowNoTag ? [{ value: "no-tag", title: "No tag", note: "Show components in their original order without grouping." }] : []),
     { value: "product-tag", title: "By products tag", note: "Group components by the tag saved on Products." },
     { value: "kit-tag", title: "By kits tag", note: "Group components by their Kits membership." },
-  ], []);
+  ], [allowNoTag]);
 
   const placeMenu = useCallback(() => {
     if (triggerRef.current) {
@@ -158,6 +164,7 @@ export function OrderSortButton({ value = "product-tag", onChange, align = "righ
 }
 
 export function OrderGroupHeader({ group, mode = "product-tag" }) {
+  if (mode === "no-tag") return null;
   const isKit = mode === "kit-tag";
   return (
     <div className={`order-component-group__head order-component-group__head--tone-${group?.tone ?? 0}`}>

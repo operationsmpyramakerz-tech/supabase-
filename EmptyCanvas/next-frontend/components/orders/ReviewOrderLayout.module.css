@@ -90,49 +90,44 @@
   clip-path: inset(50%);
   white-space: nowrap !important;
 }
-:global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign :global(.co-meta-row--reason),
-:global(body.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign :global(.co-meta-row--reason) {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 12px !important;
-  min-height: 40px !important;
-  margin: 0 !important;
-  padding: 10px 12px !important;
-  border: 1px solid #15171a !important;
-  border-radius: 12px !important;
-  background: #141619 !important;
-  color: #fff !important;
-  box-shadow: none !important;
+/* Dedicated review-only layout avoids the classic mobile reason-card overrides. */
+.redesign .reason {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #15171a;
+  border-radius: 12px;
+  background: #141619;
+  color: #fff;
+  text-align: left;
 }
-.redesign :global(.co-meta-row--reason)::before,
-.redesign :global(.co-meta-row--reason)::after { content: none !important; }
-:global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign :global(.co-meta-row--reason) > span,
-:global(body.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign :global(.co-meta-row--reason) > span {
-  display: block !important;
-  color: #fff !important;
-  font-size: 11px !important;
-  font-weight: 800 !important;
+.redesign .reason > span {
+  display: block;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
   letter-spacing: .06em;
   text-transform: uppercase;
-  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 3px 11px 3px 0;
   border-right: 1px solid #67696d;
 }
-:global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign :global(.co-meta-row--reason) > strong,
-:global(body.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign :global(.co-meta-row--reason) > strong {
-  position: static !important;
-  display: block !important;
-  flex: 1 1 auto;
-  width: auto !important;
-  min-width: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  font-size: 13px !important;
-  line-height: 1.45 !important;
-  text-align: start !important;
-  text-shadow: none !important;
-  color: #fff !important;
+.redesign .reason > strong {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  color: #fff;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -229,7 +224,19 @@
 }
 @media (max-width: 768px) {
   :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign {
-    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important;
+    /* Raise the sheet clear of the phone's navigation/safe area, rather than
+       letting the fixed approval controls extend below the visible viewport. */
+    --review-sheet-bottom-gap: calc(24px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box !important;
+    margin: 0 0 var(--review-sheet-bottom-gap) !important;
+    max-height: calc(100dvh - clamp(76px, 7.5dvh, 108px) - var(--review-sheet-bottom-gap)) !important;
+    padding-bottom: 14px !important;
+  }
+  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign::after {
+    /* The sheet already reserves the safe gap; do not add a second spacer
+       inside the flex layout after the approval footer. */
+    content: none !important;
+    display: none !important;
   }
   .componentsFrame { padding: 6px; }
 }
