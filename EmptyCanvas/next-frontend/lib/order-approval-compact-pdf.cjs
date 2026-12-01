@@ -7,15 +7,18 @@ const { containsArabic } = require("./pdfArabicSupport");
 const { layoutMaintenanceArabicText, drawMaintenanceArabicText, wrapLogicalLines } = require("./maintenancePdfTextLayout");
 
 const GAP = 8;
-const PAD = 10;
-const INK_HEIGHT = 38;
-const INK_PAD = 4;
-const LABEL_WIDTH = 90;
-const BOX_WIDTH = 224;
-const DARK = "#111827";
-const MUTED = "#64748B";
-const BORDER = "#E2E8F0";
-const labels = ["Head of Department:", "Signature:", "Date:"];
+// The approved mockup is a 207 × 130 card against a 348-wide table.
+// Scale from those same coordinates, rather than rearranging the three fields.
+const DESIGN_WIDTH = 207;
+const TABLE_WIDTH = 348;
+const BOX_WIDTH = 312;
+const SIGNATURE_SECTION_HEIGHT = 96;
+const FOOTER_HEIGHT = 34;
+const DARK = "#16181D";
+const MUTED = "#777E88";
+const BORDER = "#D6D9DD";
+const FOOTER_BG = "#F4F5F7";
+const ACCENT = "#F97316";
 const date = value => new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Cairo", day: "2-digit", month: "short", year: "numeric",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -40,7 +43,8 @@ function drawText(doc, layout, x, y, width, {align = "right", color = DARK} = {}
   }
   doc.font(layout.fontName).fontSize(layout.fontSize);
   layout.lines.forEach((line, index) => {
-    const offset = align === "right" ? Math.max(0, width-line.width) : 0;
+    const offset = align === "right" ? Math.max(0, width-line.width)
+      : align === "center" ? Math.max(0, (width-line.width)/2) : 0;
     doc.text(line.text, x + offset, y + index * layout.lineHeight, {lineBreak:false});
   });
 }
@@ -48,51 +52,94 @@ function drawText(doc, layout, x, y, width, {align = "right", color = DARK} = {}
 // Measure all names BEFORE pagination; long or mixed-language names are never
 // truncated. A single signer is aligned to the right edge; multiple signers
 // retain their real decision order and each receives the same three fields.
-function layoutCompactOrderApprovalPdf(doc, certificate) {
+function layoutCompactOrderApprovalPdf(doc, certificate, {maxWidth = BOX_WIDTH} = {}) {
   const contentW = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-  const width = Math.min(BOX_WIDTH, contentW);
-  const valueWidth = width - PAD * 2 - LABEL_WIDTH - 5;
-  const labelLayouts = labels.map(label => measureText(doc,label,LABEL_WIDTH,"Helvetica-Bold",8));
   const signatures = [...certificate.signatures].sort((a,b)=>a.ordinal-b.ordinal);
+  // Single signer: identical proportion to the reference card. With multiple
+  // signers scale the SAME design to fit two cards per row, preserving order.
+  const columns = signatures.length > 1 && contentW >= 2*210+GAP ? 2 : 1;
+  const width = Math.min(BOX_WIDTH,maxWidth,contentW*DESIGN_WIDTH/TABLE_WIDTH,(contentW-(columns-1)*GAP)/columns);
+  const scale = width/DESIGN_WIDTH;
+  const leftWidth = 81*scale;
+  const rightWidth = 87*scale;
+  const nameLabel = measureText(doc,"HEAD OF DEPARTMENT",leftWidth,"Helvetica-Bold",6.7*scale);
+  const dateLabel = measureText(doc,"DATE",rightWidth,"Helvetica-Bold",6.7*scale);
+  const signatureLabel = measureText(doc,"SIGNATURE",width-60*scale,"Helvetica",7*scale);
+  const valueTop = Math.max(16*scale,5*scale+Math.max(nameLabel.height,dateLabel.height)+2*scale);
+  const signatureHeight = Math.max(SIGNATURE_SECTION_HEIGHT*scale,81*scale+signatureLabel.height+5*scale);
   const cards = signatures.map(signature => {
-    const name = measureText(doc, signature.name, valueWidth, "Helvetica-Bold", 9.5);
-    const signedAt = measureText(doc, date(signature.decidedAt), valueWidth, "Helvetica", 8.5);
-    const nameH = Math.max(name.height, labelLayouts[0].height, 14);
-    const dateH = Math.max(signedAt.height, labelLayouts[2].height, 12);
-    const inkH = Math.max(INK_HEIGHT, labelLayouts[1].height);
-    return {signature, name, signedAt, nameH, dateH, inkH, height:PAD*2+nameH+inkH+dateH+10};
+    // Short names keep the reference's larger bold type. Fit ordinary longer
+    // names on one line where possible, then wrap rather than truncate.
+    let nameSize = 11;
+    let name = measureText(doc,signature.name,leftWidth,"Helvetica-Bold",nameSize*scale);
+    while (name.lines.length > 1 && nameSize > 9) {
+      nameSize -= 0.5;
+      name = measureText(doc,signature.name,leftWidth,"Helvetica-Bold",nameSize*scale);
+    }
+    const signedAt = measureText(doc,date(signature.decidedAt),rightWidth,"Helvetica-Bold",8.5*scale);
+    const footerHeight = Math.max(FOOTER_HEIGHT*scale,valueTop+Math.max(name.height,signedAt.height)+5*scale);
+    return {signature,name,signedAt,footerHeight,height:signatureHeight+footerHeight};
   });
-  const columns = Math.max(1,Math.min(2,Math.floor((contentW+GAP)/(width+GAP))));
   const rows = [];
   for(let start=0;start<cards.length;start+=columns) {
     const batch=cards.slice(start,start+columns);
     rows.push({cards:batch,height:Math.max(...batch.map(card=>card.height))});
   }
-  return {width,valueWidth,labelLayouts,rows,firstRowReserve:rows.length?GAP+rows[0].height:0};
+  return {width,scale,leftWidth,rightWidth,nameLabel,dateLabel,signatureLabel,valueTop,signatureHeight,rows,firstRowReserve:rows.length?GAP+rows[0].height:0};
 }
 
 function drawCompactOrderApprovalPdf(doc, layout, { bottomY, newPage }) {
+  // Preserve the exact design proportions but avoid creating an isolated
+  // signature page when a normal single-signature report has a smaller
+  // remaining space (notably maintenance reports with fixed footer boxes).
+  if (layout.rows.length === 1 && layout.rows[0].cards.length === 1) {
+    const row = layout.rows[0];
+    const available = bottomY()-doc.y-GAP;
+    if (available < row.height && layout.width > DESIGN_WIDTH) {
+      const maxWidth = Math.floor(layout.width*available/row.height)-2;
+      if (maxWidth >= DESIGN_WIDTH) {
+        const fitted = layoutCompactOrderApprovalPdf(doc,{signatures:[row.cards[0].signature]},{maxWidth});
+        if (fitted.firstRowReserve <= bottomY()-doc.y) layout=fitted;
+      }
+    }
+  }
   for (const row of layout.rows) {
     if (doc.y + GAP + row.height > bottomY()) newPage();
     const y = doc.y + GAP;
     if (y + row.height > bottomY()) throw new Error("Approval box exceeds available report space");
     const right = doc.page.width - doc.page.margins.right;
     row.cards.forEach((card,index) => {
-      const x = right - layout.width - index*(layout.width+GAP);
-      const labelX=x+PAD, valueX=x+layout.width-PAD-layout.valueWidth;
-      const nameY=y+PAD, inkY=nameY+card.nameH+5, dateY=inkY+card.inkH+5;
+      const {width,scale:s,signatureHeight} = layout;
+      const x = right - width - index*(width+GAP);
+      const footerY = y + signatureHeight;
+      const radius = 10*s;
       doc.save();
-      doc.roundedRect(x,y,layout.width,row.height,9).lineWidth(0.8).fillAndStroke("#F8FAFC",BORDER);
-      const labelStyle={align:"left",color:MUTED};
-      drawText(doc,layout.labelLayouts[0],labelX,nameY+(card.nameH-layout.labelLayouts[0].height)/2,LABEL_WIDTH,labelStyle);
-      drawText(doc,card.name,valueX,nameY,layout.valueWidth);
-      drawText(doc,layout.labelLayouts[1],labelX,inkY+(card.inkH-layout.labelLayouts[1].height)/2,LABEL_WIDTH,labelStyle);
-      doc.roundedRect(valueX,inkY,layout.valueWidth,card.inkH,5).lineWidth(0.6).fillAndStroke("#FFFFFF",BORDER);
-      doc.image(Buffer.from(card.signature.png,"base64"),valueX+INK_PAD,inkY+INK_PAD,{
-        fit:[layout.valueWidth-2*INK_PAD,card.inkH-2*INK_PAD],align:"center",valign:"center",
+      // White card, light-grey footer clipped to the same rounded corners.
+      doc.roundedRect(x,y,width,card.height,radius).fill("#FFFFFF");
+      doc.save();
+      doc.roundedRect(x,y,width,card.height,radius).clip();
+      doc.rect(x,footerY,width,card.footerHeight).fill(FOOTER_BG);
+      doc.restore();
+      doc.roundedRect(x,y,width,card.height,radius).lineWidth(0.9*s).strokeColor(BORDER).stroke();
+
+      // The original verified PNG stays untouched. Display it large and
+      // centered, without a nested box, just as in the approved mockup.
+      doc.roundedRect(x+(width-32*s)/2,y+10*s,32*s,3*s,1.5*s).fill(ACCENT);
+      doc.image(Buffer.from(card.signature.png,"base64"),x+20*s,y+20*s,{
+        fit:[width-40*s,54*s],align:"center",valign:"center",
       });
-      drawText(doc,layout.labelLayouts[2],labelX,dateY+(card.dateH-layout.labelLayouts[2].height)/2,LABEL_WIDTH,labelStyle);
-      drawText(doc,card.signedAt,valueX,dateY,layout.valueWidth);
+      doc.moveTo(x+30*s,y+78*s).lineTo(x+width-30*s,y+78*s)
+        .lineWidth(0.8*s).strokeColor("#C9CED4").stroke();
+      drawText(doc,layout.signatureLabel,x+30*s,y+81*s,width-60*s,{align:"center",color:"#858B94"});
+
+      // Exactly two footer columns: title and name, then historical date.
+      doc.moveTo(x+width/2,footerY+7*s).lineTo(x+width/2,y+card.height-7*s)
+        .lineWidth(0.7*s).strokeColor("#DCE0E4").stroke();
+      const labelStyle = {align:"left",color:MUTED};
+      drawText(doc,layout.nameLabel,x+11*s,footerY+5*s,layout.leftWidth,labelStyle);
+      drawText(doc,layout.dateLabel,x+113*s,footerY+5*s,layout.rightWidth,labelStyle);
+      drawText(doc,card.name,x+11*s,footerY+layout.valueTop,layout.leftWidth,{align:card.name.isArabic?"right":"left"});
+      drawText(doc,card.signedAt,x+113*s,footerY+layout.valueTop,layout.rightWidth,{align:"left"});
       doc.restore();
     });
     doc.x=doc.page.margins.left;
