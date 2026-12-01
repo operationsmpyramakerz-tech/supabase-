@@ -12,6 +12,9 @@ const GAP = 8;
 const DESIGN_WIDTH = 207;
 const TABLE_WIDTH = 348;
 const BOX_WIDTH = 312;
+// Quarter of the approved v4 card's area: halve both linear dimensions.
+const CARD_LINEAR_SCALE = 0.5;
+const MIN_FIT_WIDTH = DESIGN_WIDTH * CARD_LINEAR_SCALE;
 const SIGNATURE_SECTION_HEIGHT = 96;
 const FOOTER_HEIGHT = 34;
 const DARK = "#16181D";
@@ -27,11 +30,11 @@ const date = value => new Intl.DateTimeFormat("en-GB", {
 function measureText(doc, value, width, fontName, fontSize) {
   const source = String(value).replace(/[\r\n\t]+/g, " ").trim();
   if (containsArabic(source)) {
-    return layoutMaintenanceArabicText(doc, source, width, {fontName, fontSize, lineGap: 1});
+    return layoutMaintenanceArabicText(doc, source, width, {fontName, fontSize, lineGap: CARD_LINEAR_SCALE});
   }
   doc.font(fontName).fontSize(fontSize);
   const lines = wrapLogicalLines(source, width, text => doc.widthOfString(text));
-  const lineHeight = doc.currentLineHeight(true) + 1;
+  const lineHeight = doc.currentLineHeight(true) + CARD_LINEAR_SCALE;
   return {lines, lineHeight, height: lines.length * lineHeight, fontName, fontSize};
 }
 
@@ -55,10 +58,11 @@ function drawText(doc, layout, x, y, width, {align = "right", color = DARK} = {}
 function layoutCompactOrderApprovalPdf(doc, certificate, {maxWidth = BOX_WIDTH} = {}) {
   const contentW = doc.page.width - doc.page.margins.left - doc.page.margins.right;
   const signatures = [...certificate.signatures].sort((a,b)=>a.ordinal-b.ordinal);
-  // Single signer: identical proportion to the reference card. With multiple
-  // signers scale the SAME design to fit two cards per row, preserving order.
+  // Retain the approved shape and reduce its area by 75%. Multiple signers
+  // keep the same order and two-column layout, scaled down in the same way.
   const columns = signatures.length > 1 && contentW >= 2*210+GAP ? 2 : 1;
-  const width = Math.min(BOX_WIDTH,maxWidth,contentW*DESIGN_WIDTH/TABLE_WIDTH,(contentW-(columns-1)*GAP)/columns);
+  const referenceWidth = Math.min(BOX_WIDTH,contentW*DESIGN_WIDTH/TABLE_WIDTH,(contentW-(columns-1)*GAP)/columns);
+  const width = Math.min(maxWidth,referenceWidth*CARD_LINEAR_SCALE);
   const scale = width/DESIGN_WIDTH;
   const leftWidth = 81*scale;
   const rightWidth = 87*scale;
@@ -95,9 +99,9 @@ function drawCompactOrderApprovalPdf(doc, layout, { bottomY, newPage }) {
   if (layout.rows.length === 1 && layout.rows[0].cards.length === 1) {
     const row = layout.rows[0];
     const available = bottomY()-doc.y-GAP;
-    if (available < row.height && layout.width > DESIGN_WIDTH) {
+    if (available < row.height && layout.width > MIN_FIT_WIDTH) {
       const maxWidth = Math.floor(layout.width*available/row.height)-2;
-      if (maxWidth >= DESIGN_WIDTH) {
+      if (maxWidth >= MIN_FIT_WIDTH) {
         const fitted = layoutCompactOrderApprovalPdf(doc,{signatures:[row.cards[0].signature]},{maxWidth});
         if (fitted.firstRowReserve <= bottomY()-doc.y) layout=fitted;
       }

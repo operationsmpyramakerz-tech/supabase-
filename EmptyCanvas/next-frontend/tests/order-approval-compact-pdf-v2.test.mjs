@@ -30,6 +30,23 @@ async function write(renderer,params,path){
 const getPages=path=>Number(execFileSync("pdfinfo",[path],{encoding:"utf8"}).match(/^Pages:\s+(\d+)/m)[1]);
 const pageText=(path,page)=>execFileSync("pdftotext",page?["-f",String(page),"-l",String(page),"-layout",path,"-"]:["-layout",path,"-"],{encoding:"utf8"});
 
+test("the approved signature card occupies one quarter of its previous area",()=>{
+ const PDFDocument=require("pdfkit");
+ const {layoutCompactOrderApprovalPdf}=require("../lib/order-approval-compact-pdf.cjs");
+ const doc=new PDFDocument({size:"A4",margin:36});
+ doc.resume();
+ try {
+  const layout=layoutCompactOrderApprovalPdf(doc,certificate(["Abdullah"]));
+  const previousWidth=Math.min(312,(doc.page.width-72)*207/348);
+  const previousHeight=previousWidth*130/207;
+  assert.ok(Math.abs(layout.width/previousWidth-0.5)<0.001);
+  // The reference height is nominal; real font ascenders can enlarge the
+  // name's footer by a fraction of a point, without changing the scale.
+  assert.ok(Math.abs(layout.rows[0].height/previousHeight-0.5)<0.005);
+  assert.ok(Math.abs(layout.width*layout.rows[0].height/(previousWidth*previousHeight)-0.25)<0.003);
+ } finally {doc.end();}
+});
+
 test("compact Review PDF contains all three fields below the last table, without a standalone approval appendix",async()=>{
  const external=process.env.PDF_COMPACT_QA_DIR;
  const dir=external||mkdtempSync(join(tmpdir(),"erp-compact-pdf-"));
