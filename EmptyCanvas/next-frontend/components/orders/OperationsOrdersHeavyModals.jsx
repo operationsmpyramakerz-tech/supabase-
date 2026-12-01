@@ -22,19 +22,6 @@ const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: 
 
 const DIRECT_API_BASE = "/next/api";
 
-const STATUS_COLORS = {
-  "under-supervision": { bg: "#FFEDD5", fg: "#9A3412", bd: "#FED7AA" },
-  approved: { bg: "#D1FAE5", fg: "#065F46", bd: "#A7F3D0" },
-  rejected: { bg: "#FEE2E2", fg: "#B91C1C", bd: "#FECACA" },
-  remaining: { bg: "#FEF3C7", fg: "#92400E", bd: "#FDE68A" },
-  received: { bg: "#DBEAFE", fg: "#1D4ED8", bd: "#BFDBFE" },
-  shipped: { bg: "#DBEAFE", fg: "#1D4ED8", bd: "#BFDBFE" },
-  delivered: { bg: "#D1FAE5", fg: "#065F46", bd: "#A7F3D0" },
-  arrived: { bg: "#D1FAE5", fg: "#065F46", bd: "#A7F3D0" },
-  archive: { bg: "#EDE9FE", fg: "#6D28D9", bd: "#DDD6FE" },
-  mixed: { bg: "#F3F4F6", fg: "#374151", bd: "#D1D5DB" },
-};
-
 const OPERATIONS_EXPORT_COLUMNS = [
   ["idCode", "ID Code"],
   ["component", "Component"],
@@ -469,17 +456,6 @@ function statusClass(group) {
   return "status-under-supervision";
 }
 
-function itemStatus(item) {
-  const stage = statusIndex(item?.status);
-  if (stage >= 5) return { label: "Archive", className: "status-archive" };
-  if (stage >= 4) return { label: "Delivered", className: "status-arrived" };
-  if (stage >= 3) return { label: "Shipping", className: "status-shipped" };
-  const decision = itemDecision(item);
-  if (decision === "rejected") return { label: "Rejected", className: "status-rejected" };
-  if (decision === "approved") return { label: "Approved", className: "status-approved" };
-  return { label: "Under Supervision", className: "status-under-supervision" };
-}
-
 async function readJson(response) {
   return response.json().catch(() => ({}));
 }
@@ -858,14 +834,6 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
     const received = receivedQuantity(item);
     const remaining = remainingQuantity(item);
     const stage = statusIndex(item?.status);
-    const state = tab === "remaining"
-      ? { label: "Remaining", className: "status-remaining" }
-      : tab === "received" && stage === 3
-        ? { label: "Shipping", className: "status-shipped" }
-        : tab === "all" && stage >= 3 && stage < 5 && !maintenance && Math.abs(remaining) > 1e-9
-          ? { label: "Remaining", className: "status-remaining" }
-          : itemStatus(item);
-    const vars = STATUS_COLORS[state.className.replace(/^status-/, "")] || STATUS_COLORS["under-supervision"];
     const safeUrl = text(item?.productUrl ?? item?.product_url);
     const itemId = text(item?.id);
     const itemName = text(item?.productName) || "Product";
@@ -886,9 +854,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
         ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(base)}</span><strong className="sv-qty-new">{formatQuantity(received)}</strong></span>
         : <strong>{formatQuantity(visibleQty)}</strong>;
     const displayTotal = displayedOperationsTotal(item, tab);
-    // Preserve meaningful per-component states and all existing actions.
-    // Only the redundant Approved badges disappear on fully approved orders.
-    const showItemStatus = !maintenance && (isEditing || state.label !== "Approved" || !allApproved);
+    // Component cards show quantities and cost only; action controls remain.
     const showReject = !isEditing && canRejectComponents && permitted("approve") && itemId;
     const openEditor = () => {
       if (!isEditing || !itemId) return;
@@ -925,9 +891,8 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
         {text(item?.repairAction) ? <div className="co-item-issue-desc"><b>Repair:</b> {text(item.repairAction)}</div> : null}
       </div>
       {!maintenance ? <div className={layout.quantity}><span>{tab === "remaining" ? "QTY REMAINING" : "QTY"}</span>{qtyMarkup}</div> : null}
-      {showItemStatus || showReject ? <div className="co-item-right">
-        {showItemStatus ? <span className="co-item-status" style={{ "--tag-bg": vars.bg, "--tag-fg": vars.fg, "--tag-border": vars.bd }}>{state.label}</span> : null}
-        {showReject ? <button className="btn btn-danger btn-xs req-ops-reject" type="button" title="Reject component" disabled={busy} onClick={(event) => { event.stopPropagation(); onAction("reject", { ...group, orderIds: [itemId], actionScope: "component", actionItemName: itemName }); }}><ClassicOrderIcon name="x" /> Reject</button> : null}
+      {showReject ? <div className="co-item-right">
+        <button className="btn btn-danger btn-xs req-ops-reject" type="button" title="Reject component" disabled={busy} onClick={(event) => { event.stopPropagation(); onAction("reject", { ...group, orderIds: [itemId], actionScope: "component", actionItemName: itemName }); }}><ClassicOrderIcon name="x" /> Reject</button>
       </div> : null}
     </div>;
   };

@@ -53,10 +53,9 @@ test("Operations header is order-specific, compact toolbar above summary, reason
   assert.match(css,/\.componentsFrame:not\(\.filtered\)/);
 });
 
-test("All Operations workflow controls, edit flow, maintenance cards and mixed statuses remain available", () => {
+test("All Operations workflow controls, edit flow and maintenance cards remain available", () => {
   for(const action of ["edit","archive","unarchive","delete","receive","technical-visit","maintenance-log","send-to-stock","withdrawal","delivery","reject"]) assert.match(modal,new RegExp('(?:onAction|menuAction)\\("'+action+'"'));
   assert.match(modal,/onAction\(maintenance \? "maintenance-deliver" : "deliver"/);
-  assert.match(modal,/const showItemStatus = !maintenance && \(isEditing \|\| state.label !== "Approved" \|\| !allApproved\)/);
   assert.match(modal,/MaintenanceComponentCards items=\{tabItems\}/);
   assert.match(modal,/onSaveEdit\(editChanges\)/);
   assert.match(modal,/onSelectEditCreator/);
@@ -97,4 +96,16 @@ test("Legacy or unavailable certificate never becomes signed and does not expose
   }
   assert.match(route,/"orders.operations.view"\), "orders.operations.details"\), "orders.operations.export"/);
   assert.doesNotMatch(route,/export async function (GET|PUT|PATCH|DELETE)/);
+});
+
+test("Component rows never render status badges, and the actions row only exists when Reject is permitted", () => {
+  const render = slice("  const renderItem = (item, index)", "  const workflowActions =");
+  assert.doesNotMatch(render, /co-item-status|showItemStatus|STATUS_COLORS|itemStatus\(/);
+  assert.match(render, /const showReject = !isEditing && canRejectComponents && permitted\("approve"\) && itemId/);
+  assert.match(render, /\{showReject \? <div className="co-item-right">/);
+  assert.match(render, /actionScope: "component", actionItemName: itemName/);
+  assert.match(render, /className=\{layout.quantity\}/);
+  assert.match(render, /role=\{isEditing \? "button" : undefined\}/);
+  assert.match(modal, /<Progress stage=\{group.stage\} \/>/);
+  assert.match(modal, /<OperationsApprovalSummary key=\{group.key\}/);
 });

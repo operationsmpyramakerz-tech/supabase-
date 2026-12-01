@@ -381,12 +381,6 @@
   gap: 6px !important;
   max-width: 100% !important;
 }
-:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right .co-item-status) {
-  flex: 1 1 auto;
-  text-align: center !important;
-  margin: 0 !important;
-  font-size: 11px !important;
-}
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right .req-ops-reject) {
   flex: 0 0 auto;
   min-height: 32px !important;
