@@ -314,7 +314,9 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
     const safeUrl = text(item?.productUrl ?? item?.product_url);
     const itemControls = canAct && !maintenance && (permissions.quantity || (legacy && permissions.approve));
     const editing = editingQty === text(item?.id);
-    const showItemStatus = !maintenance && (!redesigned || legacy || itemApproval !== "not-started");
+    // The order-level Approved & Signed card already conveys approval.
+    // Keep other row states and existing legacy/maintenance behavior.
+    const showItemStatus = !maintenance && (!redesigned || (itemApproval !== "approved" && (legacy || itemApproval !== "not-started")));
     const quantity = showEdited ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(qtyRequested)}</span><strong className="sv-qty-new">{formatQuantity(qtyEdited)}</strong></span> : <strong>{formatQuantity(qtyRequested)}</strong>;
     return <div className="co-item next-review-order-item" key={text(item?.id) || index}>
       <div className="co-item-left"><div className="co-item-title"><div className="co-item-name">{text(item?.productName) || "Unknown Product"}</div>{/^https?:\/\//i.test(safeUrl) ? <a className="co-item-link" href={safeUrl} target="_blank" rel="noopener noreferrer" title="Open component link" aria-label="Open component link" onClick={(event) => event.stopPropagation()}><ClassicOrderIcon name="external-link" /></a> : null}</div>{!maintenance ? <div className="co-item-sub">Unit: {formatMoney(item?.unitPrice ?? item?.unit_price)} · Total: {formatMoney(itemTotal(item))}</div> : null}</div>
@@ -346,7 +348,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
           {showUnarchive ? <button type="button" className="co-modal-more-item" onClick={() => menuAction("unarchive")}><ClassicOrderIcon name="rotate-ccw" /><span>UnArchive</span></button> : null}
         </div> : null}
       </div> : null}
-      <button type="button" className="co-modal-close" onClick={onClose} aria-label="Close order details" />
+      <button type="button" className={redesigned ? layout.reviewClose : "co-modal-close"} onClick={onClose} aria-label="Close order details">{redesigned ? <ClassicOrderIcon name="x" /> : null}</button>
       <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status">{headerTitle}</div></div></div>
 
       <div className="co-modal-scroll-region">

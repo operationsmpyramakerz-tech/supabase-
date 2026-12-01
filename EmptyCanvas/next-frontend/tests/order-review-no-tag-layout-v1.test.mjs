@@ -110,5 +110,22 @@ test("Mobile review actions stay inside the viewport, and Close moves to the upp
   assert.match(modal, /redesigned \? " " \+ layout.reviewOverlay : ""/);
   assert.match(css, /\.reviewOverlay[^{}]*\{[^}]*position: fixed !important;[^}]*inset: var\(--review-visible-top, 0px\) 0 auto !important/);
   assert.match(css, /\.reviewOverlay > \.redesign > :global\(section\[aria-label="Order approval actions"\]\)\s*\{[^}]*flex: 0 0 auto !important/);
-  assert.match(css, /\.reviewOverlay[^{}]*:global\(\.co-modal-close\)\s*\{[^}]*top: 8px !important;[^}]*right: 10px !important/);
+  assert.match(modal, /className=\{redesigned \? layout.reviewClose : "co-modal-close"\} onClick=\{onClose\} aria-label="Close order details">\{redesigned \? <ClassicOrderIcon name="x" \/> : null\}/);
+  assert.match(css, /\.redesign > \.reviewClose\s*\{[^}]*position: absolute !important;[^}]*min-width: 38px !important;[^}]*min-height: 38px !important/);
+  assert.match(css, /@media \(max-width: 768px\)[\s\S]*?\.redesign > \.reviewClose\s*\{[^}]*top: 5px !important;[^}]*right: 10px !important/);
+});
+
+test("redesigned review omits only the Approved row badge, retaining other statuses and row actions", () => {
+  const expression=modal.match(/const showItemStatus = ([^;]+);/)[1];
+  const showStatus=new Function("maintenance","redesigned","legacy","itemApproval","return "+expression);
+  assert.equal(showStatus(false,true,false,"approved"),false);
+  assert.equal(showStatus(false,true,true,"approved"),false);
+  assert.equal(showStatus(false,true,false,"rejected"),true);
+  assert.equal(showStatus(false,true,true,"not-started"),true);
+  assert.equal(showStatus(false,true,false,"not-started"),false);
+  assert.equal(showStatus(false,false,true,"approved"),true);
+  assert.equal(showStatus(true,false,false,"approved"),false);
+  assert.match(modal,/\{\(!redesigned \|\| showItemStatus \|\| itemControls \|\| editing\) \? <div className="co-item-right">/);
+  assert.match(modal,/\{showItemStatus \? <ApprovalPill approval=\{itemApproval\}/);
+  assert.match(source("components/approvals/OrderSignPanel.jsx"),/Approved &amp; Signed/);
 });

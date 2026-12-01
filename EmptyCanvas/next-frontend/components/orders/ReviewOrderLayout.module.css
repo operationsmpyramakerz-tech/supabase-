@@ -222,6 +222,45 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+/* Use an isolated close control: the legacy co-modal-close selectors and
+   generated pseudo-element no longer determine the redesigned header position. */
+.redesign > .reviewClose {
+  position: absolute !important;
+  top: 16px !important;
+  right: 18px !important;
+  z-index: 9 !important;
+  display: grid !important;
+  place-items: center !important;
+  box-sizing: border-box !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  min-height: 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: #9aa0aa !important;
+  box-shadow: none !important;
+  line-height: 1 !important;
+  cursor: pointer;
+}
+.redesign > .reviewClose svg {
+  display: block;
+  width: 18px !important;
+  height: 18px !important;
+  stroke-width: 3 !important;
+}
+.redesign > .reviewClose:hover,
+.redesign > .reviewClose:focus-visible {
+  background: rgba(148, 163, 184, .10) !important;
+  color: #7d8490 !important;
+}
+.redesign > .reviewClose:focus-visible {
+  outline: 2px solid #9aa0aa;
+  outline-offset: -2px;
+}
 @media (max-width: 768px) {
   /* Reserve the bottom clearance on the viewport-sized overlay itself.
      Using the smallest stable viewport as a ceiling also handles devices
@@ -282,14 +321,10 @@
     overflow-y: auto !important;
   }
 
-  /* Move the close target to the upper-right corner, keeping its full
-     tappable area and the existing icon styling. */
-  :global(body .next-classic-orders-parity) .reviewOverlay > :global(.co-modal-dialog.next-review-order-modal).redesign > :global(.co-modal-close),
-  :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity) .reviewOverlay > :global(.co-modal-dialog.next-review-order-modal).redesign > :global(.co-modal-close) {
-    position: absolute !important;
-    top: 8px !important;
+  /* Raise the dedicated close button without affecting other order sheets. */
+  .redesign > .reviewClose {
+    top: 5px !important;
     right: 10px !important;
-    z-index: 9 !important;
   }
   .componentsFrame { padding: 6px; }
 }
