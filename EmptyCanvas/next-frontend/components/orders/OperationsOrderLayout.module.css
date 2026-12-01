@@ -1,0 +1,443 @@
+/* Scoped to the redesigned Operations Orders detail dialog. */
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: visible !important;
+  min-height: 0 !important;
+}
+:global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-header) {
+  flex: 0 0 auto !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-scroll-region),
+:global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-scroll-region) {
+  display: block !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  padding: 0 0 10px !important;
+  scroll-padding-bottom: 10px !important;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 1px 7px;
+  min-width: 0;
+  flex: none;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search) {
+  --order-search-size: 40px;
+  height: 42px !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  border-radius: 999px !important;
+  margin-right: auto !important;
+  flex: 0 0 auto;
+  box-shadow: none !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search.is-expanded) {
+  width: auto !important;
+  flex: 1 1 0;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search__toggle) {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  border-radius: 50% !important;
+  background: #111318 !important;
+  color: #fff !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search__input) {
+  font-size: 13px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-sort-menu-wrap) {
+  flex: none !important;
+  position: relative;
+  width: auto !important;
+  min-width: 0 !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.ro-action-btn) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 42px !important;
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px !important;
+  min-height: 42px !important;
+  max-width: 42px !important;
+  padding: 0 !important;
+  border: 1px solid #b7bac0 !important;
+  border-radius: 50% !important;
+  background: #fff !important;
+  color: #16181d !important;
+  box-shadow: none !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.ro-action-btn) svg,
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search__toggle) svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+.toolbar :global(.order-sort-trigger) > span {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%);
+  white-space: nowrap !important;
+}
+/* Dedicated operations-only layout avoids the classic mobile reason-card overrides. */
+.redesign .reason {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #15171a;
+  border-radius: 12px;
+  background: #141619;
+  color: #fff;
+  text-align: left;
+}
+.redesign .reason > span {
+  display: block;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 3px 11px 3px 0;
+  border-right: 1px solid #67696d;
+}
+.redesign .reason > strong {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  color: #fff;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.componentsFrame {
+  min-width: 0;
+  border: 1px solid #666970;
+  border-radius: 15px;
+  padding: 7px;
+  background: #fff;
+}
+.componentsFrame:not(.filtered) :global(.order-components-panel__heading) { display: none !important; }
+.componentsFrame.filtered :global(.order-components-panel__heading) > strong { display: none !important; }
+.componentsFrame :global(.order-components-panel),
+.componentsFrame :global(.order-component-groups) {
+  min-width: 0;
+  margin: 0 !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(52px, auto) !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 12px 10px !important;
+}
+
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-title .co-item-name) {
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+}
+.quantity {
+  min-width: 52px;
+  max-width: 110px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 3px 4px 3px 10px;
+  border-left: 1px solid #e1e3e6;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.quantity > span:first-child {
+  font-size: 10px;
+  line-height: 1.25;
+  font-weight: 750;
+  letter-spacing: .05em;
+  color: #777e89;
+}
+.quantity > strong,
+.quantity :global(.sv-qty-new) { font-size: 19px; line-height: 1.2; font-weight: 850; }
+.quantity :global(.sv-qty-diff) { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-sub) {
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+  overflow-wrap: anywhere;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right) {
+  grid-column: 1 / -1 !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100% !important;
+  justify-content: start !important;
+  text-align: left !important;
+}
+.grandTotal {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+  padding: 13px 14px;
+  border-radius: 12px;
+  color: #fff;
+  background: #131416;
+  font-size: 14px;
+  font-weight: 800;
+}
+.grandTotal > strong {
+  color: #fff;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+/* Use an isolated close control: the legacy co-modal-close selectors and
+   generated pseudo-element no longer determine the redesigned header position. */
+.redesign > .operationsClose {
+  position: absolute !important;
+  top: 16px !important;
+  right: 18px !important;
+  z-index: 9 !important;
+  display: grid !important;
+  place-items: center !important;
+  box-sizing: border-box !important;
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  min-height: 38px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: #9aa0aa !important;
+  box-shadow: none !important;
+  line-height: 1 !important;
+  cursor: pointer;
+}
+.redesign > .operationsClose svg {
+  display: block;
+  width: 18px !important;
+  height: 18px !important;
+  stroke-width: 3 !important;
+}
+.redesign > .operationsClose:hover,
+.redesign > .operationsClose:focus-visible {
+  background: rgba(148, 163, 184, .10) !important;
+  color: #7d8490 !important;
+}
+.redesign > .operationsClose:focus-visible {
+  outline: 2px solid #9aa0aa;
+  outline-offset: -2px;
+}
+@media (max-width: 768px) {
+  /* Reserve the bottom clearance on the viewport-sized overlay itself.
+     Using the smallest stable viewport as a ceiling also handles devices
+     which briefly over-report their dynamic viewport height. The explicit
+     overlay class scopes the geometry to operations details only. */
+  :global(body .next-classic-orders-parity .co-modal-overlay.is-open).operationsOverlay,
+  :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .co-modal-overlay.is-open).operationsOverlay {
+    position: fixed !important;
+    inset: var(--operations-visible-top, 0px) 0 auto !important;
+    height: var(--operations-visible-height, 100vh) !important;
+    height: min(100svh, var(--operations-visible-height, 100svh)) !important;
+    max-height: none !important;
+    box-sizing: border-box !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: clamp(76px, 7.5vh, 108px) 0 calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow: hidden !important;
+  }
+
+  :global(body .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-operations-order-modal).redesign,
+  :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-operations-order-modal).redesign {
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+    padding-bottom: 20px !important;
+    overflow: visible !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  :global(body .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-operations-order-modal).redesign::after,
+  :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-operations-order-modal).redesign::after {
+    content: none !important;
+    display: none !important;
+  }
+  /* The header stays fixed and the scroll region holds the complete order,
+     including workflow controls, without losing the lower rounded corners. */
+  .operationsOverlay > .redesign > :global(.co-modal-header) {
+    flex: 0 0 auto !important;
+  }
+  :global(body .next-classic-orders-parity) .operationsOverlay > .redesign > :global(.co-modal-scroll-region),
+  :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity) .operationsOverlay > .redesign > :global(.co-modal-scroll-region) {
+    display: block !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    padding: 0 0 10px !important;
+  }
+
+  /* Raise the dedicated close button without affecting other order sheets. */
+  .redesign > .operationsClose {
+    top: 5px !important;
+    right: 10px !important;
+  }
+  .componentsFrame { padding: 6px; }
+}
+:global(html[data-theme="dark"]) .componentsFrame { background: #181a20; border-color: #777b84; }
+:global(html[data-theme="dark"]) .quantity { border-color: #454950; }
+:global(html[data-theme="dark"]) .quantity > span:first-child { color: #b4bac3; }
+:global(html[data-theme="dark"]) .grandTotal { border: 1px solid #50535a; }
+
+/* Match the reviewed header, while retaining Operations-only menu, edit and
+   row actions. Nothing applies to Receive / Edit / other nested dialogs. */
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.co-modal-header) {
+  padding-inline: 42px !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  text-align: center !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.co-modal-head-left) {
+  width: 100% !important;
+  min-width: 0 !important;
+  text-align: center !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.co-modal-status) {
+  padding: 0 !important;
+  text-align: center !important;
+  overflow-wrap: anywhere !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-more) {
+  top: 16px !important;
+  left: 18px !important;
+  z-index: 10 !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-more) :global(.co-modal-more-btn) {
+  width: 38px !important;
+  height: 38px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-modal-summary) {
+  margin-top: 8px !important;
+  gap: 6px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-modal-summary > div) {
+  min-height: 50px !important;
+  padding: 8px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-modal-summary > div > span:first-child) {
+  font-size: 9px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-modal-summary strong) {
+  font-size: 12px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-left) {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-title .co-item-name) {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-link) {
+  width: 28px !important;
+  height: 28px !important;
+  flex: 0 0 28px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-link svg) {
+  width: 15px !important;
+  height: 15px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right) {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  max-width: 100% !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right .co-item-status) {
+  flex: 1 1 auto;
+  text-align: center !important;
+  margin: 0 !important;
+  font-size: 11px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right .req-ops-reject) {
+  flex: 0 0 auto;
+  min-height: 32px !important;
+  font-size: 11px !important;
+}
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item).maintenanceItem {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.quantity > span:first-child { text-align: center; overflow-wrap: normal; }
+.approvedCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: #e5f6e9;
+  border: 1px solid #b8e1c3;
+  color: #185b31;
+  border-radius: 13px;
+  min-width: 0;
+}
+.approvedIcon {
+  width: 32px;
+  height: 32px;
+  background: #238644;
+  color: #fff;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.approvedIcon svg { width: 20px; height: 20px; stroke-width: 3; }
+.approvedCopy { display: grid; gap: 3px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.approvedCopy > strong { font-size: 14px; color: inherit; }
+.approvedCopy > small { font-size: 12px; color: #376d48; }
+.approvedLabel { background: #c4ebce; border-radius: 999px; padding: 5px 9px; font-size: 11px; font-weight: 800; flex: none; }
+@media (max-width: 768px) {
+  :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-more) {
+    top: 5px !important;
+    left: 10px !important;
+  }
+  :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-header) {
+    padding-inline: 40px !important;
+  }
+}
+:global(html[data-theme="dark"]) .approvedCard { background: #153224; border-color: #316044; color: #a4efbf; }
+:global(html[data-theme="dark"]) .approvedCopy > small { color: #98c7a9; }
+:global(html[data-theme="dark"]) .approvedLabel { background: #204d32; color: #a4efbf; }
+
+:global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-edit-mode-badge) {
+  position: static !important;
+  width: max-content;
+  max-width: 100%;
+  margin: 5px 0 6px !important;
+}

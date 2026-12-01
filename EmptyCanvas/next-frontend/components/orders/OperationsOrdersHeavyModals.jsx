@@ -2,7 +2,8 @@
 
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { operationsDeliveredTransferQuantity } from "../../lib/operations-delivered-transfer.mjs";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import layout from "./OperationsOrderLayout.module.css";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import ClassicOrderIcon from "./ClassicOrderIcon";
@@ -522,6 +523,54 @@ function Progress({ stage }) {
   );
 }
 
+function displayedOperationsQuantity(item, tab) {
+  const received = receivedQuantity(item);
+  const receivedWasEdited = Boolean(item?.quantityReceivedEdited ?? item?.quantity_received_edited) || Math.abs(received) > 1e-9;
+  if (tab === "remaining") return remainingQuantity(item);
+  if (tab === "delivered") return operationsDeliveredTransferQuantity(item);
+  if ((tab === "received" || tab === "archive") && receivedWasEdited) return received;
+  return baseQuantity(item);
+}
+
+function displayedOperationsTotal(item, tab) {
+  return Math.abs(displayedOperationsQuantity(item, tab)) * Math.abs(finite(item?.unitPrice ?? item?.unit_price ?? item?.price));
+}
+
+// A read-only summary, never a second approval surface. Signature details are
+// returned only when the existing certificate/permission checks verify them.
+function OperationsApprovalSummary({ group, canReadCertificate }) {
+  const ids = JSON.stringify(group.orderIds || []);
+  const [certificate, setCertificate] = useState(null);
+  useEffect(() => {
+    setCertificate(null);
+    if (!canReadCertificate) return undefined;
+    const controller = new AbortController();
+    fetch(`${DIRECT_API_BASE}/orders/requested/approval-summary`, {
+      method: "POST", credentials: "include", cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderIds: JSON.parse(ids) }),
+      signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) return null;
+      return response.json();
+    }).then(data => {
+      if (!controller.signal.aborted && data?.verified === true && data.orderId === group.orderIdLabel) {
+        setCertificate({ ids, orderId: data.orderId, signers: Array.isArray(data.signers) ? data.signers : [] });
+      }
+    }).catch(() => {}); // Legacy/missing certificates must not prevent opening an order.
+    return () => controller.abort();
+  }, [ids, group.orderIdLabel, canReadCertificate]);
+  const verified = canReadCertificate && certificate?.ids === ids && certificate?.orderId === group.orderIdLabel;
+  return <div className={layout.approvedCard} role="status">
+    <span className={layout.approvedIcon} aria-hidden="true"><ClassicOrderIcon name="check" /></span>
+    <div className={layout.approvedCopy}>
+      <strong>{verified ? "Approved & Signed" : "Approved"}</strong>
+      {verified && certificate.signers.length ? <small>By {certificate.signers.join(", ")}</small> : null}
+    </div>
+    <span className={layout.approvedLabel}>Approved</span>
+  </div>;
+}
+
 function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOptions = [], editMode, onPatchEditItem, onUpsertEditAddition, onDeleteEditItem, onSelectEditCreator, onSaveEdit, onCancelEdit, permissions = {} }) {
   const router = useRouter();
   const permitted = (key) => permissions[key] !== false;
@@ -529,14 +578,40 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const canDeleteMenu = permissions.delete === true;
   const [moreOpen, setMoreOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
-  const [sortMode, setSortMode] = useState("product-tag");
+  const [sortMode, setSortMode] = useState("no-tag");
   const [componentSearch, setComponentSearch] = useState("");
   const [editItemState, setEditItemState] = useState(null);
   const moreRef = useRef(null);
+  const overlayRef = useRef(null);
   // Keep Edit mode on exactly the same grouping/sort the user was viewing
   // before opening the admin edit flow. The edit UI hides the Sort control,
   // so its grouping must not drift while the order switches into Edit mode.
-  const editSortModeRef = useRef("product-tag");
+  const editSortModeRef = useRef("no-tag");
+
+  // Keep the sheet in the actual Android/PWA visible viewport (including the
+  // virtual keyboard), independently of the document viewport.
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    if (!overlay) return undefined;
+    const viewport = window.visualViewport;
+    const update = () => {
+      const height = Math.min(window.innerHeight, viewport?.height ?? window.innerHeight);
+      const offsetTop = Math.max(0, viewport?.offsetTop ?? 0);
+      if (Number.isFinite(height) && height > 0) {
+        overlay.style.setProperty("--operations-visible-height", `${Math.floor(height)}px`);
+        overlay.style.setProperty("--operations-visible-top", `${Math.floor(offsetTop)}px`);
+      }
+    };
+    update();
+    window.addEventListener("resize", update);
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+    };
+  }, [group?.key]);
 
   useEffect(() => {
     if (!group) return undefined;
@@ -570,7 +645,8 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   useEffect(() => {
     setMoreOpen(false);
     setDownloadOpen(false);
-    setSortMode("product-tag");
+    setSortMode("no-tag");
+    editSortModeRef.current = "no-tag";
     setComponentSearch("");
     setEditItemState(null);
   }, [group?.key, tab]);
@@ -578,6 +654,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const maintenance = isMaintenance(group.orderType);
   const type = orderTypeMeta(group.orderType);
   const archived = group.stage >= 5;
+  const allApproved = group.items.length > 0 && group.items.every((item) => itemDecision(item) === "approved");
   const delivered = group.stage === 4;
   const shipping = group.stage === 3;
 
@@ -714,6 +791,10 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
     return { tabItems, displayTabItems, groupedItems };
   }, [group.key, group.items, tab, editMode, isEditing, componentSearch, sortMode, maintenance]);
 
+  // Totals cover the complete tab, including unrendered and search-hidden
+  // components, and reflect the same quantity/cost as each displayed row.
+  const grandTotal = displayTabItems.reduce((sum, item) => sum + displayedOperationsTotal(item, tab), 0);
+
   const menuAction = (action) => {
     if (action === "edit") editSortModeRef.current = sortMode;
     setMoreOpen(false);
@@ -789,14 +870,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
     const itemId = text(item?.id);
     const itemName = text(item?.productName) || "Product";
     const receivedWasEdited = Boolean(item?.quantityReceivedEdited ?? item?.quantity_received_edited) || Math.abs(received) > 1e-9;
-    const showReceivedValue = tab === "received" || tab === "delivered" || tab === "archive";
-    const visibleQty = tab === "remaining"
-      ? remaining
-      : tab === "delivered"
-        ? operationsDeliveredTransferQuantity(item)
-        : showReceivedValue && receivedWasEdited
-          ? received
-          : base;
+    const visibleQty = displayedOperationsQuantity(item, tab);
     const partialRemainingInAll = tab === "all"
       && stage >= 3 && stage < 5
       && !maintenance
@@ -811,7 +885,11 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
       : showReceivedDiff
         ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(base)}</span><strong className="sv-qty-new">{formatQuantity(received)}</strong></span>
         : <strong>{formatQuantity(visibleQty)}</strong>;
-    const displayTotal = Math.abs(visibleQty) * Math.abs(finite(item?.unitPrice ?? item?.unit_price ?? item?.price));
+    const displayTotal = displayedOperationsTotal(item, tab);
+    // Preserve meaningful per-component states and all existing actions.
+    // Only the redundant Approved badges disappear on fully approved orders.
+    const showItemStatus = !maintenance && (isEditing || state.label !== "Approved" || !allApproved);
+    const showReject = !isEditing && canRejectComponents && permitted("approve") && itemId;
     const openEditor = () => {
       if (!isEditing || !itemId) return;
       if (item?._isNew) {
@@ -828,7 +906,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
       setEditItemState({ mode: "edit", item: applyEditDraft(item), version: Date.now() });
     };
     return <div
-      className={`co-item ${isEditing ? "next-operations-editable-item" : ""}`}
+      className={`co-item next-operations-order-item ${maintenance ? layout.maintenanceItem : ""} ${isEditing ? "next-operations-editable-item" : ""}`}
       key={text(item?._displayKey) || itemId || index}
       role={isEditing ? "button" : undefined}
       tabIndex={isEditing ? 0 : undefined}
@@ -846,17 +924,27 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
         {text(item?.actualIssueDescription) ? <div className="co-item-issue-desc"><b>Actual issue:</b> {text(item.actualIssueDescription)}</div> : null}
         {text(item?.repairAction) ? <div className="co-item-issue-desc"><b>Repair:</b> {text(item.repairAction)}</div> : null}
       </div>
-      <div className="co-item-right">
-        {!maintenance ? <div className="co-item-total">{tab === "remaining" ? "Qty remaining:" : "Qty:"} {qtyMarkup}</div> : null}
-        {!maintenance ? <span className="co-item-status" style={{ "--tag-bg": vars.bg, "--tag-fg": vars.fg, "--tag-border": vars.bd }}>{state.label}</span> : null}
-        {!isEditing && canRejectComponents && permitted("approve") && itemId ? <button className="btn btn-danger btn-xs req-ops-reject" type="button" title="Reject component" disabled={busy} onClick={(event) => { event.stopPropagation(); onAction("reject", { ...group, orderIds: [itemId], actionScope: "component", actionItemName: itemName }); }}><ClassicOrderIcon name="x" /> Reject</button> : null}
-      </div>
+      {!maintenance ? <div className={layout.quantity}><span>{tab === "remaining" ? "QTY REMAINING" : "QTY"}</span>{qtyMarkup}</div> : null}
+      {showItemStatus || showReject ? <div className="co-item-right">
+        {showItemStatus ? <span className="co-item-status" style={{ "--tag-bg": vars.bg, "--tag-fg": vars.fg, "--tag-border": vars.bd }}>{state.label}</span> : null}
+        {showReject ? <button className="btn btn-danger btn-xs req-ops-reject" type="button" title="Reject component" disabled={busy} onClick={(event) => { event.stopPropagation(); onAction("reject", { ...group, orderIds: [itemId], actionScope: "component", actionItemName: itemName }); }}><ClassicOrderIcon name="x" /> Reject</button> : null}
+      </div> : null}
     </div>;
   };
 
+  const workflowActions = !isEditing && ((canReceive && permitted("ship")) || (canDeliver && permitted("receive")) || (canSendToStock && permitted("send_to_stock")) || (canCreateWithdrawal && permitted("withdrawal")) || (canCreateDelivery && permitted("delivery")) || (maintenance && tab === "approved" && group.stage === 2 && !archived && permitted("maintenance_log"))) ? (
+          <div className="co-modal-actions ro-actions order-detail-workflow-actions">
+            {canReceive && permitted("ship") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("receive", receiveActionGroup)} disabled={busy}><ClassicOrderIcon name="truck" />Received by operations</button> : null}
+            {maintenance && tab === "approved" && group.stage === 2 && !archived ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("technical-visit", group)} disabled={busy}><ClassicOrderIcon name="tool" />Request Technical Visit</button> : null}
+            {maintenance && tab === "approved" && group.stage === 2 && !archived && permitted("maintenance_log") ? <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => onAction("maintenance-log", group)} disabled={busy}><ClassicOrderIcon name="clipboard" />Log Maintenance</button> : null}
+            {canDeliver && permitted("receive") && permitted("upload_receipt") && (!maintenance || permitted("maintenance_arrive")) ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction(maintenance ? "maintenance-deliver" : "deliver", maintenance ? group : shippingActionGroup)} disabled={busy}><ClassicOrderIcon name="check-circle" />Mark as Delivered</button> : null}
+            {canSendToStock && permitted("send_to_stock") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("send-to-stock", deliveredActionGroup)} disabled={busy}><ClassicOrderIcon name="package" />Send to Stock</button> : null}
+            {canCreateWithdrawal && permitted("withdrawal") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("withdrawal", deliveredActionGroup)} disabled={busy}><ClassicOrderIcon name="repeat" />Create Withdrawal</button> : null}
+            {canCreateDelivery && permitted("delivery") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("delivery", group)} disabled={busy}><ClassicOrderIcon name="package" />Create Delivery</button> : null}
+          </div>) : null;
   return (
-    <div className="co-modal-overlay is-open" aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget && !isEditing) onClose(); }}>
-      <div className="co-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="operations-order-title">
+    <div ref={overlayRef} className={`co-modal-overlay is-open ${layout.operationsOverlay}`} aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget && !isEditing) onClose(); }}>
+      <div className={`co-modal-dialog next-operations-order-modal ${layout.redesign}`} role="dialog" aria-modal="true" aria-labelledby="operations-order-title">
         <span className="co-modal-type-badge" style={{ "--co-order-type-accent": type.accent, "--co-order-type-accent-dark": type.accentDark }} aria-hidden="true"><ClassicOrderIcon name={type.icon} /></span>
         {!isEditing && (canEditMenu || canDeleteMenu) ? <div className="co-modal-more" ref={moreRef}>
           <button type="button" className="co-modal-more-btn" aria-label="Order actions" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}>
@@ -868,15 +956,21 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
             {archived && canEditMenu ? <button type="button" className="co-modal-more-item" role="menuitem" onClick={() => menuAction("unarchive")}><ClassicOrderIcon name="rotate-ccw" /><span>UnArchive</span></button> : null}
             {canDeleteMenu ? <button type="button" className="co-modal-more-item co-modal-more-item--danger" role="menuitem" onClick={() => menuAction("delete")}><ClassicOrderIcon name="trash-2" /><span>Delete</span></button> : null}
           </div> : null}
-        </div> : isEditing ? <div className="next-operations-edit-mode-badge"><ClassicOrderIcon name="edit-2" /><span>Edit mode</span></div> : null}
+        </div> : null}
 
-        <button type="button" className="co-modal-close" onClick={onClose} aria-label="Close order details" />
-        <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id="operations-order-title">{type.label}</div><div className="co-modal-status-sub" hidden /></div></div>
+        <button type="button" className={layout.operationsClose} onClick={onClose} aria-label="Close order details"><ClassicOrderIcon name="x" /></button>
+        <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id="operations-order-title">{group.orderIdLabel || type.label}</div></div></div>
         <div className="co-modal-scroll-region">
+          {isEditing ? <div className="next-operations-edit-mode-badge"><ClassicOrderIcon name="edit-2" /><span>Edit mode</span></div> : null}
+          {!isEditing ? <div className={layout.toolbar}>
+            <OrderComponentSearch key={`${group.key}:${tab}`} value={componentSearch} onChange={setComponentSearch} disabled={busy} collapseOnToggle />
+            {showDownload && permitted("export") ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" onClick={() => setDownloadOpen(true)} disabled={busy}><ClassicOrderIcon name="download" /></button> : null}
+            {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag /> : null}
+          </div> : null}
         <div className="next-operations-order-modal-summary" aria-label="Order summary">
           <div><span>Created Date</span><strong>{formatDate(orderCreatedDate(group))}</strong></div>
           <div><span>Delivery Date</span><strong>{formatDate(orderDeliveryDate(group))}</strong></div>
-          <div><span>Components</span><strong>{displayTabItems.length}</strong></div>
+          <div><span>Components</span><strong>{maintenance && !isEditing ? tabItems.length : displayTabItems.length}</strong></div>
           <div><span>Priority</span><OrderPriorityBadge value={orderPriority(group)} /></div>
         </div>
         <Progress stage={group.stage} />
@@ -911,21 +1005,6 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
             {group.rejectedReason ? <div className="co-meta-row co-meta-row--reason co-meta-row--reject-reason"><span>Rejected reason</span><strong>{group.rejectedReason}</strong></div> : null}
           </div> : null}
 
-          {!isEditing ? <div className="co-modal-actions ro-actions ro-actions--right order-modal-search-actions order-detail-toolkit">
-            <OrderComponentSearch key={`${group.key}:${tab}`} value={componentSearch} onChange={setComponentSearch} disabled={busy} collapseOnToggle />
-            {showDownload && permitted("export") ? <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => setDownloadOpen(true)} disabled={busy}><ClassicOrderIcon name="download" /><span>Download</span></button> : null}
-            {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} /> : null}
-          </div> : null}
-          {!isEditing && ((canReceive && permitted("ship")) || (canDeliver && permitted("receive")) || (canSendToStock && permitted("send_to_stock")) || (canCreateWithdrawal && permitted("withdrawal")) || (canCreateDelivery && permitted("delivery")) || (maintenance && tab === "approved" && group.stage === 2 && !archived && permitted("maintenance_log"))) ? (
-          <div className="co-modal-actions ro-actions order-detail-workflow-actions">
-            {canReceive && permitted("ship") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("receive", receiveActionGroup)} disabled={busy}><ClassicOrderIcon name="truck" />Received by operations</button> : null}
-            {maintenance && tab === "approved" && group.stage === 2 && !archived ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("technical-visit", group)} disabled={busy}><ClassicOrderIcon name="tool" />Request Technical Visit</button> : null}
-            {maintenance && tab === "approved" && group.stage === 2 && !archived && permitted("maintenance_log") ? <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => onAction("maintenance-log", group)} disabled={busy}><ClassicOrderIcon name="clipboard" />Log Maintenance</button> : null}
-            {canDeliver && permitted("receive") && permitted("upload_receipt") && (!maintenance || permitted("maintenance_arrive")) ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction(maintenance ? "maintenance-deliver" : "deliver", maintenance ? group : shippingActionGroup)} disabled={busy}><ClassicOrderIcon name="check-circle" />Mark as Delivered</button> : null}
-            {canSendToStock && permitted("send_to_stock") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("send-to-stock", deliveredActionGroup)} disabled={busy}><ClassicOrderIcon name="package" />Send to Stock</button> : null}
-            {canCreateWithdrawal && permitted("withdrawal") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("withdrawal", deliveredActionGroup)} disabled={busy}><ClassicOrderIcon name="repeat" />Create Withdrawal</button> : null}
-            {canCreateDelivery && permitted("delivery") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("delivery", group)} disabled={busy}><ClassicOrderIcon name="package" />Create Delivery</button> : null}
-          </div>) : null}
           {isEditing ? <>
             <div className="co-modal-actions ro-actions ro-actions--right order-modal-search-actions next-operations-edit-actions order-detail-toolkit">
               <OrderComponentSearch key={`${group.key}:${tab}:edit`} value={componentSearch} onChange={setComponentSearch} disabled={busy} collapseOnToggle />
@@ -943,14 +1022,12 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
             <div className="next-operations-edit-mode-note"><ClassicOrderIcon name="info" /><span>Tap any component to edit its product, status and quantities.</span></div>
           </> : null}
 
-          {!maintenance ? <div className="co-modal-meta co-modal-meta--after-actions">
-            <div className="co-meta-row co-meta-row--reason"><span>Reason</span><strong>{group.reason}</strong></div>
-            <div className="co-meta-row"><span>Estimate Total</span><strong>{formatMoney(group.total)}</strong></div>
-          </div> : null}
+          {!maintenance ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{group.reason}</strong></div> : null}
 
+          {maintenance ? workflowActions : null}
           {maintenance && !isEditing ? <div className="next-maintenance-parity next-maintenance-details-embed">
             <MaintenanceComponentCards items={tabItems} query={componentSearch} onClearSearch={() => setComponentSearch("")} />
-          </div> : <ProgressiveOrderGroups
+          </div> : <div className={`${layout.componentsFrame} ${componentSearch.trim() ? layout.filtered : ""}`} aria-label="Order components"><ProgressiveOrderGroups
             groups={groupedItems}
             mode={effectiveSortMode}
             query={componentSearch}
@@ -958,7 +1035,10 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
             onClearSearch={() => setComponentSearch("")}
             resetKey={JSON.stringify([group?.key, tab, effectiveSortMode, componentSearch])}
             renderItem={renderItem}
-          />}
+          /></div>}
+          {!maintenance ? <div className={layout.grandTotal} aria-label="Grand total for all components in this view"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div> : null}
+          {!isEditing && !archived && allApproved ? <OperationsApprovalSummary key={group.key} group={group} canReadCertificate={permissions.export === true} /> : null}
+          {!maintenance ? workflowActions : null}
           {isEditing ? (
             <div className="next-operations-edit-footer">
               <button

@@ -1382,7 +1382,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
           showGrandTotal: options?.showGrandTotal === true,
           signatureLabels: options?.signatureLabels || null,
           instruction: options?.instruction || null,
-          sortMode: options?.sortMode || "product-tag",
+          sortMode: options?.sortMode || "no-tag",
           repeatedComponentMode: combinedOrders ? "merge" : (options?.repeatedComponentMode || "merge"),
         }),
       });
