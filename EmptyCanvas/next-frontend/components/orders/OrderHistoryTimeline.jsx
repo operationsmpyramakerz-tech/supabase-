@@ -27,7 +27,9 @@ function EventCard({ event }) {
     <div className={styles.node} aria-hidden="true" data-tone={tone}><ClassicOrderIcon name={icon}/></div>
     <article className={styles.eventCard} data-tone={tone}>
       <span className={styles.eventLabel}>{label}</span>
-      <time dateTime={event.at}><span>{dateFormat.format(at)}</span><strong>{timeFormat.format(at)}</strong></time>
+      <span className={styles.actor}>{event.actor?.trim() || (event.action === "invalidated" ? "System" : "User not recorded")}</span>
+      {event.at ? <time dateTime={event.at}><span>{dateFormat.format(at)}</span><strong>{timeFormat.format(at)}</strong></time> :
+        <span className={styles.unknownDate}>Date &amp; time not recorded</span>}
     </article>
   </>;
 }

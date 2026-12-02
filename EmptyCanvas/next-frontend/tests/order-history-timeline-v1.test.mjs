@@ -60,9 +60,11 @@ test("icon-only history beside Download and audit after successful mutation",()=
   assert.ok(mutation.indexOf("if (result)") < mutation.indexOf("await recordOperationsHistory"));
 });
 
-test("history sheet displays only action/date/time and floats its centered icon without clipping",()=>{
+test("history sheet displays action/actor/date/time and floats its centered icon without clipping",()=>{
   const ui=read("../components/orders/OrderHistoryTimeline.jsx");
-  assert.doesNotMatch(ui,/event\.actor|Actor not recorded|styles\.actor|recorded \{events\.length|Earlier actions without saved records/);
+  assert.match(ui,/event\.actor/);
+  assert.match(ui,/styles\.actor/);
+  assert.doesNotMatch(ui,/recorded \{events\.length|Earlier actions without saved records/);
   assert.match(ui,/dateFormat\.format\(at\)/);
   assert.match(ui,/timeFormat\.format\(at\)/);
   assert.match(ui,/className=\{styles\.headerIcon\}[\s\S]*?className=\{styles\.body\}[\s\S]*?className=\{styles\.header\}/);

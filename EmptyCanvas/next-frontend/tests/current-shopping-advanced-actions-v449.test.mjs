@@ -56,7 +56,7 @@ test('Current Orders writes require action permission and exact owner or permitt
     let writes=0; let selected=[{...own,status:action==='unarchive'?'Archive':'Approved'}];
     const sandbox={orderActionAllowed, resolveOrderScope, canViewMyOrderRow,isCompleteOrderSelection,text:v=>String(v??'').trim(),cleanCurrentActionIds:v=>v,isSupabaseConfigured:()=>true,
       directCurrentMutationError:error,loadRawOrderRowsByIds:async()=>selected,select:async()=>selected,tableName:()=> 'orders',
-      statusIndex:s=>s==='Archive'?5:2,useAtomicOrderActions:()=>false,updateByIds:async(_t,ids)=>{writes++;return ids;},deleteByIds:async(_t,ids)=>{writes++;return ids;},invalidateLegacyOperationsCaches:async()=>{}};
+      statusIndex:s=>s==='Archive'?5:2,useAtomicOrderActions:()=>false,archiveWithHistory:async()=>{writes++;return {ok:true};},updateByIds:async(_t,ids)=>{writes++;return ids;},deleteByIds:async(_t,ids)=>{writes++;return ids;},invalidateLegacyOperationsCaches:async()=>{}};
     vm.runInNewContext(code,sandbox);
     const run=(actor)=>sandbox.performCurrentOrdersProtectedAction({account:actor,action,orderIds:selected.map(r=>r.id)});
     await assert.rejects(run(account('admin',{grants:{[`orders.my.${action}`]:grant(false)}})),{status:403});

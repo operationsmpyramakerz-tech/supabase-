@@ -22,6 +22,8 @@ export const ORDER_HISTORY_ACTIONS = Object.freeze({
   maintenance_completed: ["Maintenance completed", "check-circle", "success"],
   edited: ["Order edited", "edit-2", "neutral"],
   archived: ["Order archived", "archive", "neutral"],
+  components_archived: ["Components archived", "archive", "neutral"],
+  components_restored: ["Components restored", "rotate-ccw", "neutral"],
   restored: ["Order restored", "rotate-ccw", "neutral"],
   stock_sent: ["Sent to Stock", "package", "success"],
   withdrawal_created: ["Withdrawal created", "repeat", "neutral"],
@@ -31,6 +33,7 @@ export const OPERATIONS_HISTORY_ACTION = Object.freeze({
   "mark-shipped": "received", "receive-remaining": "received_remaining",
   "mark-arrived": "delivery_recorded", "edit-save": "edited",
   archive: "archived", unarchive: "restored", "send-to-stock": "stock_sent",
+  create: "created",
   "create-withdrawal": "withdrawal_created", "create-delivery": "delivery_created",
   "log-maintenance": "maintenance_logged",
 });
@@ -53,6 +56,8 @@ export function historyEvents(payload) {
   if (!Array.isArray(payload?.events)) return [];
   return payload.events.filter(event =>
     event && Object.hasOwn(ORDER_HISTORY_ACTIONS, event.action) &&
-    Number.isFinite(Date.parse(event.at)) && typeof event.id === "string"
-  ).sort((a,b) => Date.parse(a.at) - Date.parse(b.at));
+    typeof event.id === "string" &&
+    (Number.isFinite(Date.parse(event.at)) ||
+      (event.id === "archive-current" && event.action === "archived" && event.at === null))
+  ).sort((a,b) => (a.at ? Date.parse(a.at) : Infinity) - (b.at ? Date.parse(b.at) : Infinity));
 }

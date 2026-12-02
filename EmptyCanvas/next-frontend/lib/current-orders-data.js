@@ -1,4 +1,5 @@
 import "server-only";
+import { archiveWithHistory } from "./order-archive-history";
 import { performAtomicOrderAction, useAtomicOrderActions } from "./order-atomic-actions";
 import { performance } from "node:perf_hooks";
 
@@ -590,6 +591,13 @@ export async function performCurrentOrdersProtectedAction({
       throw directCurrentMutationError("Only fully archived orders can be restored. Refresh the list.", 409);
     }
     const status = cleanAction === "archive" ? "Archive" : "In progress";
+    if (tableName() === "orders") {
+      const atomic = useAtomicOrderActions();
+      await archiveWithHistory({ account, rows, action: cleanAction, nextStatus: status, whole: true, atomic });
+      await invalidateLegacyOperationsCaches(account).catch(() => {});
+      return { success: true, status, statusColor: cleanAction === "archive" ? "purple" : "yellow",
+        source: atomic ? "supabase-atomic" : "supabase-direct", historyRecorded: true };
+    }
     if (useAtomicOrderActions()) {
       let atomic;
       try {

@@ -51,7 +51,8 @@ export async function captureOperationsHistoryTargets(action, ids) {
   } catch { return []; }
 }
 export async function recordOperationsHistory(account, targets, action, result) {
-  const actorId = text(account?.teamMemberId || account?.userSupabaseId);
+  if (result?.historyRecorded === true) return;
+  const actorId = text(account?.teamMemberId || account?.userSupabaseId || account?.id);
   const actor = text(account?.name || account?.username);
   if (!targets.length || !actorId || !actor) return;
   const byEvent = new Map();

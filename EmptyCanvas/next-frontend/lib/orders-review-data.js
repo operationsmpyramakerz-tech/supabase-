@@ -1,4 +1,5 @@
 import "server-only";
+import { archiveWithHistory } from "./order-archive-history";
 import { isTrustedLegacyAdmin } from "./admin-identity-policy.mjs";
 import { performance } from "node:perf_hooks";
 import { isSupabaseConfigured, select, selectAll, selectById, updateById, updateByIds } from "./supabase-rest";
@@ -1169,6 +1170,12 @@ export async function performOrdersReviewProtectedAction({
     return { ok: true, action: cleanAction, source: "supabase-direct" };
   }
 
+  if (["archive", "unarchive"].includes(cleanAction) && tableName() === "orders") {
+    await archiveWithHistory({ account, rows, action: cleanAction,
+      nextStatus: row => cleanAction === "archive" ? "Archive" : restoreStatusForApproval(valueFor(row, ["sv_approval", "S.V Approval", "SV Approval"])) });
+    await invalidateLegacyReviewCaches(account).catch(() => {});
+    return { ok: true, action: cleanAction, ...(cleanAction === "archive" ? { status: "Archive" } : {}), source: "supabase-direct", historyRecorded: true };
+  }
   if (cleanAction === "archive") {
     await updateByIds(tableName(), cleanIds, { status: "Archive" });
     await invalidateLegacyReviewCaches(account).catch(() => {});

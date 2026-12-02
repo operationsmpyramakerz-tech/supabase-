@@ -1,4 +1,5 @@
 import "server-only";
+import { recordOperationsHistory } from "./order-history-server";
 
 import crypto from "node:crypto";
 import { sessionSigningSecret } from "./session-signing-secret.mjs";
@@ -503,6 +504,7 @@ async function createNewOrderDirect({ account = {}, products = [], orderType = "
 
   const createdRows = Array.isArray(created) ? created : [];
   if (!createdRows.length) throw directError("Failed to save order to Supabase.", 500, true);
+  if (orderTable() === "orders") await recordOperationsHistory(account, [{ number: String(orderNumber) }], "create", { success: true });
   await invalidateLegacyOperationsCaches(account).catch(() => {});
 
   const items = createdRows.map((row, index) => rowResponse(row, cleanProducts[index]?.customProduct ? "" : cleanProducts[index]?.id));
@@ -893,6 +895,7 @@ export async function createOrderFromProposalDirect({
     if (error?.code === "DIRECT_SHOPPING_CART_ORDER_FAILED") throw error;
     throw directError(error?.message || "Failed to create order from proposal.", Number(error?.status) || 500, true);
   }
+  if (orderTable() === "orders") await recordOperationsHistory(account, [{ number: String(orderNumber) }], "create", { success: true });
   await invalidateLegacyOperationsCaches(account).catch(() => {});
   return {
     success: true,

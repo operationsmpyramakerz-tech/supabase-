@@ -1,4 +1,5 @@
 import "server-only";
+import { archiveWithHistory } from "./order-archive-history";
 import { performance } from "node:perf_hooks";
 
 import { deleteByIds, isSupabaseConfigured, select, updateById, updateByIds } from "./supabase-rest";
@@ -1047,13 +1048,15 @@ export async function performMaintenanceOrdersProtectedAction({
   }
 
   if (cleanAction === "archive") {
-    await updateByIds(tableName(), ids, { status: "Archive" });
+    if (tableName() === "orders") await archiveWithHistory({ account, rows, action: cleanAction, nextStatus: "Archive" });
+    else await updateByIds(tableName(), ids, { status: "Archive" });
     await invalidateLegacyOperationsCaches(account).catch(() => {});
     return {
       success: true,
       status: "Archive",
       statusColor: "purple",
       source: "supabase-direct",
+      historyRecorded: tableName() === "orders",
     };
   }
 

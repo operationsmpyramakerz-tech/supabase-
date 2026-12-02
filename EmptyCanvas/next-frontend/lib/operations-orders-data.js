@@ -1,5 +1,7 @@
 import { operationsDeliveredTransferQuantity } from "./operations-delivered-transfer.mjs";
 import "server-only";
+import { recordOperationsHistory } from "./order-history-server";
+import { archiveWithHistory } from "./order-archive-history";
 import { attachHandoffStates } from "./order-handoff-server";
 import { normalizeOperationsStatuses, operationsMatchesStatuses } from "./operations-status-filter.mjs";
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsActiveOrderRows, operationsEffectiveApprovalStage, operationsApprovalRowMatches } from "./operations-remaining-status.mjs";
@@ -1180,6 +1182,7 @@ export async function createOperationsRepeatOrder({
   }
 
   const insertedRows = await insertOperationsRepeatRows(createdRows);
+  if (tableName() === "orders") await recordOperationsHistory(account, [{ number: String(orderNumber) }], "create", { success: true });
   await invalidateLegacyOperationsCaches(account).catch(() => {});
 
   return {
@@ -1863,6 +1866,17 @@ export async function performOperationsProtectedAction({
     const verdict = validateWholeOperationsOrder(loaded.clean, loaded.rows, allRows);
     if (!verdict.ok) {
       throw directOperationsMutationError("Order components have changed or could not be fully verified. Refresh the order before continuing.", 409);
+    }
+
+    if (cleanAction !== "delete" && tableName() === "orders") {
+      const nextStatus = cleanAction === "archive" ? "Archive" : "In progress";
+      const atomic = useAtomicOrderActions();
+      await archiveWithHistory({ account, rows: loaded.rows, action: cleanAction, nextStatus, whole: true, atomic });
+      await invalidateLegacyOperationsCaches(account).catch(() => {});
+      return {
+        success: true, status: nextStatus, statusColor: cleanAction === "archive" ? "purple" : "yellow",
+        source: atomic ? "supabase-atomic" : "supabase-direct", historyRecorded: true,
+      };
     }
 
     // Opt-in SQL transaction: repeat the complete-order/snapshot checks under a

@@ -96,6 +96,8 @@
 .event[data-side="top"] .eventCard { grid-row: 1; align-self: end; margin-bottom: 11px; }
 .event[data-side="bottom"] .eventCard { grid-row: 3; align-self: start; margin-top: 11px; }
 .eventLabel { font-size: 12px; line-height: 1.3; font-weight: 850; overflow-wrap: anywhere; }
+.actor { font-size: 11px; line-height: 1.3; font-weight: 650; color: #56606b; overflow-wrap: anywhere; }
+.unknownDate { border-top: 1px solid #e3e5e9; padding-top: 6px; color: #707783; font-size: 10px; }
 .eventCard time { display: flex; justify-content: space-between; align-items: baseline; gap: 3px; color: #707783; border-top: 1px solid #e3e5e9; padding-top: 6px; font-size: 10px; font-variant-numeric: tabular-nums; }
 .eventCard time strong { color: #20242c; font-weight: 750; }
 .message { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 150px; gap: 14px; text-align: center; color: #646b75; font-size: 14px; }
