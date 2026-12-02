@@ -79,3 +79,17 @@ test("history sheet displays action/actor/date/time and floats its centered icon
   assert.match(css,/\.scroll\s*\{[^}]*overflow-x:\s*auto;/);
   assert.doesNotMatch(css,/\.footer\s*\{|\.nav\b/);
 });
+
+test("modern timeline keeps every action, marks only the newest, and uses responsive swipe cards",()=>{
+  const ui=read("../components/orders/OrderHistoryTimeline.jsx");
+  const css=read("../components/orders/OrderHistoryTimeline.module.css");
+  assert.match(ui,/events\.map\(\(event, i\)/);
+  assert.match(ui,/data-latest=\{i === events\.length - 1\}/);
+  assert.match(ui,/className=\{styles\.actor\}[\s\S]*?<ClassicOrderIcon name="user"\/>[\s\S]*?event\.actor/);
+  assert.match(css,/\.event\[data-latest="true"\] \.node\s*\{[^}]*background:\s*#e86213/);
+  assert.match(css,/\.node\s*\{[^}]*background:\s*#141619; color:\s*#fff/);
+  assert.match(css,/\.track::before\s*\{[^}]*height:\s*4px;[^}]*linear-gradient/);
+  assert.match(css,/\.eventCard time strong\s*\{[^}]*color:\s*#c84e08/);
+  assert.match(css,/\.scroll\s*\{[^}]*overflow-x:\s*auto;[^}]*scrollbar-width:\s*none/);
+  assert.match(css,/100cqi - var\(--event-gap\)/);
+});

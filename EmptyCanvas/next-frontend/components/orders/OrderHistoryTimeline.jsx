@@ -27,7 +27,10 @@ function EventCard({ event }) {
     <div className={styles.node} aria-hidden="true" data-tone={tone}><ClassicOrderIcon name={icon}/></div>
     <article className={styles.eventCard} data-tone={tone}>
       <span className={styles.eventLabel}>{label}</span>
-      <span className={styles.actor}>{event.actor?.trim() || (event.action === "invalidated" ? "System" : "User not recorded")}</span>
+      <span className={styles.actor}>
+        <ClassicOrderIcon name="user"/>
+        <span>{event.actor?.trim() || (event.action === "invalidated" ? "System" : "User not recorded")}</span>
+      </span>
       {event.at ? <time dateTime={event.at}><span>{dateFormat.format(at)}</span><strong>{timeFormat.format(at)}</strong></time> :
         <span className={styles.unknownDate}>Date &amp; time not recorded</span>}
     </article>
@@ -91,7 +94,7 @@ export default function OrderHistoryTimeline({ number, label, onClose }) {
           {events.length ? <>
             <div className={styles.scroll} tabIndex={0} aria-label="Timeline from oldest to newest">
               <ol className={styles.track}>
-                {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"}><EventCard event={event}/></li>)}
+                {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"} data-latest={i === events.length - 1}><EventCard event={event}/></li>)}
               </ol>
             </div>
           </> : null}
