@@ -27,7 +27,6 @@ function EventCard({ event }) {
     <div className={styles.node} aria-hidden="true" data-tone={tone}><ClassicOrderIcon name={icon}/></div>
     <article className={styles.eventCard} data-tone={tone}>
       <span className={styles.eventLabel}>{label}</span>
-      <span className={styles.actor}>{event.actor || "Actor not recorded"}</span>
       <time dateTime={event.at}><span>{dateFormat.format(at)}</span><strong>{timeFormat.format(at)}</strong></time>
     </article>
   </>;
@@ -79,29 +78,29 @@ export default function OrderHistoryTimeline({ number, label, onClose }) {
   return createPortal(
     <div className={styles.overlay} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialog} className={styles.dialog} role="dialog" aria-modal="true" aria-label={`Order history ${label}`} onKeyDown={trapFocus}>
-        <div className={styles.header}>
-          <span className={styles.headerIcon}><HistoryIcon/></span>
-          <div className={styles.headerText}><h2>Order History</h2><p>{label}</p></div>
-          <button type="button" ref={close} className={styles.close} onClick={onClose} aria-label="Close history"><ClassicOrderIcon name="x"/></button>
-        </div>
-        {!payload && !error ? <div className={styles.message} role="status"><span className={styles.spinner}/>Loading history…</div> : null}
-        {error ? <div className={styles.message} role="alert"><span>{error}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : null}
-        {payload && !events.length ? <div className={styles.message}>No recorded actions for this order.</div> : null}
-        {events.length ? <>
-          <div className={styles.scroll} ref={scroll} tabIndex={0} aria-label="Timeline from oldest to newest">
-            <ol className={styles.track}>
-              {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"}><EventCard event={event}/></li>)}
-            </ol>
+        <span className={styles.headerIcon} aria-hidden="true"><HistoryIcon/></span>
+        <div className={styles.body}>
+          <div className={styles.header}>
+            <div className={styles.headerText}><h2>Order History</h2><p>{label}</p></div>
+            <button type="button" ref={close} className={styles.close} onClick={onClose} aria-label="Close history"><ClassicOrderIcon name="x"/></button>
           </div>
-          <div className={styles.footer}>
-            <span>{events.length} recorded {events.length === 1 ? "action" : "actions"} · Cairo time</span>
-            {events.length > 1 ? <div className={styles.nav}>
-              <button type="button" aria-label="Earlier actions" onClick={() => scroll.current?.scrollBy({left:-340,behavior:"smooth"})}>‹</button>
-              <button type="button" aria-label="Later actions" onClick={() => scroll.current?.scrollBy({left:340,behavior:"smooth"})}>›</button>
+          {!payload && !error ? <div className={styles.message} role="status"><span className={styles.spinner}/>Loading history…</div> : null}
+          {error ? <div className={styles.message} role="alert"><span>{error}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : null}
+          {payload && !events.length ? <div className={styles.message}>No recorded actions for this order.</div> : null}
+          {events.length ? <>
+            <div className={styles.scroll} ref={scroll} tabIndex={0} aria-label="Timeline from oldest to newest">
+              <ol className={styles.track}>
+                {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"}><EventCard event={event}/></li>)}
+              </ol>
+            </div>
+            {events.length > 1 ? <div className={styles.footer}>
+              <div className={styles.nav}>
+                <button type="button" aria-label="Earlier actions" onClick={() => scroll.current?.scrollBy({left:-340,behavior:"smooth"})}>‹</button>
+                <button type="button" aria-label="Later actions" onClick={() => scroll.current?.scrollBy({left:340,behavior:"smooth"})}>›</button>
+              </div>
             </div> : null}
-          </div>
-        </> : null}
-        {payload ? <p className={styles.note}>{payload.truncated ? "Showing the latest 500 recorded actions. " : ""}Earlier actions without saved records are not shown.</p> : null}
+          </> : null}
+        </div>
       </section>
     </div>,
     document.body,
