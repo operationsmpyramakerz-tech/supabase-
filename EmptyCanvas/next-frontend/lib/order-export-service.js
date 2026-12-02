@@ -1311,6 +1311,24 @@ export async function renderOrderExport({
   return await renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, showGrandTotal, approvalCertificate, approvalCertificateLayout });
 }
 
+// Accounts exports use the same receipt/XLSX renderer, but only the approved
+// item snapshot already checked against the Accounts queue. Never reread
+// arbitrary browser-provided IDs or substitute operations received quantities.
+export async function renderAccountsOrderExport({ account, order, kind, columns, sortMode, signatureLabels, instruction, showGrandTotal = true, publicOrigin = "" }) {
+  const preparedItems = order.items.map(item => ({
+    id: String(item.id), orderIdNumber: Number(order.orderNumber), orderType: order.type,
+    createdTime: order.created, createdByName: order.owner, reason: order.reason,
+    productName: item.name, productId: item.productId, customizeId: item.idCode,
+    productUrl: item.url, productTag: item.productTag, kitTag: item.kitTag, kitFolderName: item.kitFolderName,
+    quantity: Math.abs(Number(item.qty) || 0), unitPrice: Math.abs(Number(item.unitPrice) || 0),
+  }));
+  const payload = await buildOrderExportPayload(preparedItems.map(item => item.id), account, {
+    preparedItems, publicOrigin,
+  });
+  const options = { payload, columns, instruction, sortMode, signatureLabels, showGrandTotal, publicOrigin };
+  return kind === "excel" ? await renderExcel(options) : await renderDeliveryPdf(options);
+}
+
 export const __orderExportServiceTest = {
   normalizeOrderExportColumns,
   normalizeInstruction,

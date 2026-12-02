@@ -5,6 +5,7 @@ import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
 import OrderTypeBadge from "./OrderTypeBadge";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderPriorityBadge from "./OrderPriorityBadge";
+import AccountsOrderDetail from "./AccountsOrderDetail";
 import OrdersEmptyState from "./OrdersEmptyState";
 import OrdersListLoading from "./OrdersListLoading";
 import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
@@ -127,6 +128,10 @@ export default function OrderHandoffClient({ mode, initial }) {
   const [query,setQuery]=useState("");
   const [next,setNext]=useState(initial.nextCursor||null);
   const [canAct,setCanAct]=useState(initial.canAct===true);
+  const [permissions,setPermissions]=useState(initial.permissions||{});
+  const [opening,setOpening]=useState(null);
+  const detailVersion=useRef(0);
+  const canOpen = mode !== "accounts" || permissions.view_details === true;
   const [error,setError]=useState(initial.error||"");
   const [modalError,setModalError]=useState("");
   const [notice,setNotice]=useState("");
@@ -156,7 +161,11 @@ export default function OrderHandoffClient({ mode, initial }) {
       if(version!==listVersion.current)return;
       setOrders(old=>append?[...old,...data.orders.filter(x=>!old.some(y=>y.orderNumber===x.orderNumber))]:data.orders);
       setNext(data.nextCursor||null);setCanAct(data.canAct===true);
-    } catch(e) { if(version===listVersion.current){setError(e.message);setOrders([]);setNext(null);setCanAct(false);} }
+      if(mode==="accounts") {
+        setPermissions(data.permissions||{});
+        if(data.permissions?.view_details !== true) { ++detailVersion.current; setSelected(null); setOpening(null); }
+      }
+    } catch(e) { if(version===listVersion.current){setError(e.message);setOrders([]);setNext(null);setCanAct(false);if(mode==="accounts"){++detailVersion.current;setPermissions({});setSelected(null);setOpening(null);}} }
     finally {if(version===listVersion.current)setLoading(false);}
   }
   async function approve(order) {
@@ -169,15 +178,29 @@ export default function OrderHandoffClient({ mode, initial }) {
     } catch(e){setModalError(e.message);}
     finally {setBusy(false);}
   }
-  const openOrder = order => {setCreator(null);setModalError("");setSelected(order);};
-  const changeTab = key => {setCreator(null);setTab(key);refresh({nextTab:key,nextQuery:query.trim()});};
+  const openOrder = async order => {
+    if(!canOpen) return;
+    setCreator(null);setModalError("");
+    if(mode!=="accounts") {setSelected(order);return;}
+    const version = ++detailVersion.current;
+    setOpening(order.orderNumber);setError("");
+    try {
+      const data = await readResponse(await fetch(`/next/api/orders/accounts/details?number=${encodeURIComponent(order.orderNumber)}`, {credentials:"same-origin",cache:"no-store"}));
+      if(version!==detailVersion.current) return;
+      setPermissions(data.permissions||{});
+      setCanAct(data.canAct===true && data.permissions?.approve===true);
+      if(data.permissions?.view_details===true) setSelected(data.order);
+    } catch(e) { if(version===detailVersion.current) setError(e.message); }
+    finally { if(version===detailVersion.current) setOpening(null); }
+  };
+  const changeTab = key => {++detailVersion.current;setOpening(null);setCreator(null);setTab(key);refresh({nextTab:key,nextQuery:query.trim()});};
   return <section className="next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace">
     {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle"/>{notice}</div>:null}
     <ConnectedOrderStatusTabs tabs={tabsFor(mode)} active={tab} onChange={changeTab} label={mode==="accounts"?"Accounts Orders status":"Warehouse Orders status"}/>
     {error ? <div role="alert" className="oh-error"><p>{error}</p><button type="button" className="oh-retry" onClick={()=>refresh()} disabled={loading}>Retry</button></div>:null}
     <section className="operations-orders-list-surface">
       <div className="co-cards">
-        {orders.map(order=><article key={order.orderNumber} className="co-card next-operations-order-card" role="button" tabIndex={0} aria-label={`Open ORD-${order.orderNumber}`} onClick={()=>openOrder(order)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openOrder(order);}}}>
+        {orders.map(order=><article key={order.orderNumber} className="co-card next-operations-order-card" role={canOpen?"button":undefined} tabIndex={canOpen?0:undefined} aria-disabled={!canOpen||undefined} aria-busy={opening===order.orderNumber||undefined} aria-label={canOpen?`Open ORD-${order.orderNumber}`:`ORD-${order.orderNumber}`} onClick={()=>openOrder(order)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openOrder(order);}}}>
           <div className="co-top">
             <div className="co-main">
               <OrderTypeBadge type={order.type}/>
@@ -199,6 +222,8 @@ export default function OrderHandoffClient({ mode, initial }) {
       <div className="oh-refresh-row"><button type="button" className="oh-refresh" aria-label="Refresh orders" disabled={loading} onClick={()=>refresh()}><ClassicOrderIcon name="rotate-ccw"/></button></div>
     </section>
     <UnifiedOrderCreatorPopover state={creator} onClose={()=>setCreator(null)}/>
-    {selected?<OrderDetail key={selected.orderNumber} order={selected} mode={mode} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)setSelected(null);}} onConfirm={approve}/>:null}
+    {opening!==null ? <div className="oh-opening" role="status">Loading order…</div> : null}
+    {selected && mode==="accounts" && canOpen ? <AccountsOrderDetail key={selected.orderNumber} order={selected} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)setSelected(null);}} onConfirm={approve}/> :
+      selected && mode!=="accounts" ? <OrderDetail key={selected.orderNumber} order={selected} mode={mode} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)setSelected(null);}} onConfirm={approve}/>:null}
   </section>;
 }

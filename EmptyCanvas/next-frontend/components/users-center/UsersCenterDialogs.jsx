@@ -796,6 +796,7 @@ function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [
     // legacy Page Access while the profile is enforced.
     { key: "preparing", label: "Projects Preparing", optIn: false },
     { key: "orders.review", label: "Orders Review", optIn: true },
+    { key: "orders.accounts", label: "Accounts Orders", optIn: true },
     { key: "stocktaking", label: "Stocktaking", optIn: true },
     { key: "expenses", label: "Expenses", optIn: true },
     { key: "expenses.users", label: "Expenses by Users", optIn: true },
@@ -865,6 +866,7 @@ function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [
           // This new module is always guarded by preparing.view in Advanced mode.
           preparing: true,
           "orders.review": stored.some(item => item.key === "orders.review.view"),
+          "orders.accounts": stored.some(item => item.key === "orders.accounts.view"),
           stocktaking: stored.some(item => item.key === "stocktaking.view"),
           expenses: stored.some(item => item.key === "expenses.view"),
           "expenses.users": stored.some(item => item.key === "expenses.users.view"),

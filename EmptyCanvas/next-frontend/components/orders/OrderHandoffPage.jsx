@@ -1,15 +1,15 @@
 import { redirect } from "next/navigation";
 import AppShell from "../AppShell";
-import { HANDOFF_PAGES, handoffGate, loadHandoffOrders } from "../../lib/order-handoff-server";
+import { HANDOFF_PAGES, handoffGate, loadHandoffWorkspace } from "../../lib/order-handoff-server";
 import OrderHandoffClient from "./OrderHandoffClient";
 export default async function OrderHandoffPage({ mode }) {
   const title = HANDOFF_PAGES[mode];
   try {
     const { account, actor } = await handoffGate(mode);
     let initial;
-    try { initial = await loadHandoffOrders(actor, mode); }
+    try { initial = await loadHandoffWorkspace(account, actor, mode); }
     catch { initial = { orders: [], canAct: false, error: "Order workflow is unavailable. Verify the database update is installed and your Page Access is enabled." }; }
-    return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={`/next/${mode}-orders`} bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page" pageStyles={["/next/css/order-handoff-v1.css?v=handoff-ui-v3"]}>
+    return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={`/next/${mode}-orders`} bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page" pageStyles={["/next/css/order-handoff-v1.css?v=handoff-ui-v4"]}>
       <OrderHandoffClient mode={mode} initial={initial} />
     </AppShell>;
   } catch (error) {

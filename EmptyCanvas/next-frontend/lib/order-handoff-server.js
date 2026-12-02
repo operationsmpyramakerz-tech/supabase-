@@ -1,6 +1,7 @@
 import "server-only";
 import { rpc } from "./supabase-rest";
 import { getDirectAccountGate } from "./products-auth";
+import { featureAllowed } from "./feature-permissions-registry";
 
 export const HANDOFF_PAGES = Object.freeze({ accounts: "Accounts Orders", warehouse: "Warehouse Orders" });
 
@@ -15,10 +16,14 @@ function memberId(gate) {
   return id;
 }
 
-export async function handoffGate(mode) {
+export async function handoffGate(mode, action = "view") {
   if (!Object.hasOwn(HANDOFF_PAGES, mode)) error("Invalid workspace.", 400);
   const gate = await getDirectAccountGate([HANDOFF_PAGES[mode]]);
   if (!gate.ok) error(gate.error || "Authentication required.", gate.status || 503);
+  if (mode === "accounts") {
+    const permissions = accountsOrderPermissions(gate.account);
+    if (!permissions.view || permissions[action] !== true) error("Accounts Orders permission required.", 403);
+  }
   return { account: gate.account, actor: memberId(gate) };
 }
 
@@ -59,4 +64,28 @@ export async function attachHandoffStates(items) {
     // maintenance continue to use their former controls.
   }
   return items.map(item => relevant(item) ? { ...item, handoffState: states[String(item.orderIdNumber)] || "unavailable" } : item);
+}
+
+// Only the Accounts workspace acquires new permissions. Warehouse keeps its
+// previous SQL Page Access and edit gate, unchanged.
+export function accountsOrderPermissions(account) {
+  return Object.fromEntries(["view", "view_details", "export", "history", "approve"]
+    .map(action => [action, featureAllowed(account, `orders.accounts.${action}`)]));
+}
+
+export async function loadHandoffWorkspace(account, actor, mode, options = {}) {
+  if (mode !== "accounts") return loadHandoffOrders(actor, mode, options);
+  const permissions = accountsOrderPermissions(account);
+  if (!permissions.view) error("Accounts Orders permission required.", 403);
+  // A user who may see list cards but not details cannot search hidden reason
+  // or component text. Filter only the visible card fields on paginated rows.
+  const query = String(options.query || "").trim();
+  if (query.length > 120) error("Invalid order filter.", 400);
+  const payload = await loadHandoffOrders(actor, mode, {
+    ...options, query: permissions.view_details ? query : "",
+  });
+  const orders = permissions.view_details ? payload.orders : payload.orders
+    .filter(order => !query || `ORD-${order.orderNumber} ${order.owner || ""}`.toLowerCase().includes(query.toLowerCase()))
+    .map(({ orderNumber, owner, type, state }) => ({ orderNumber, owner, type, state }));
+  return { ...payload, orders, permissions, canAct: payload.canAct === true && permissions.approve && permissions.view_details };
 }

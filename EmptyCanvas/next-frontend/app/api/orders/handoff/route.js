@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { handoffGate, loadHandoffOrders, decideHandoffOrder } from "../../../../lib/order-handoff-server";
+import { handoffGate, loadHandoffWorkspace, decideHandoffOrder } from "../../../../lib/order-handoff-server";
 import { readReviewSignRequest } from "../../../../lib/orders-review-sign-policy.mjs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -16,8 +16,8 @@ export async function GET(request) {
   try {
     const p = new URL(request.url).searchParams;
     const mode = p.get("mode");
-    const { actor } = await handoffGate(mode);
-    const payload = await loadHandoffOrders(actor, mode, { tab: p.get("tab") || "all", query: p.get("q") || "", cursor: p.get("cursor") || null });
+    const { account, actor } = await handoffGate(mode);
+    const payload = await loadHandoffWorkspace(account, actor, mode, { tab: p.get("tab") || "all", query: p.get("q") || "", cursor: p.get("cursor") || null });
     return respond(payload);
   } catch (error) { return failure(error); }
 }
@@ -25,7 +25,7 @@ export async function POST(request) {
   try {
     const body = await readReviewSignRequest(request);
     const mode = body.mode;
-    const { actor } = await handoffGate(mode);
+    const { actor } = await handoffGate(mode, "approve");
     return respond(await decideHandoffOrder(actor, mode, body.orderNumber, body.revision));
   } catch (error) { return failure(error); }
 }

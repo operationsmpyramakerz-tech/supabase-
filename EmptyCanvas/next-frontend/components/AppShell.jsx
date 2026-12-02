@@ -163,6 +163,7 @@ export default function AppShell({
     if (link.href === "/next/proposals") return featureAllowed(account, "proposals.view");
     if (link.href === "/next/projects-preparing") return featureAllowed(account, "preparing.view");
     if (link.href === "/next/operations-orders") return featureAllowed(account, "orders.operations.view");
+    if (link.href === "/next/accounts-orders") return featureAllowed(account, "orders.accounts.view");
     if (link.href === "/next/orders-review") return featureAllowed(account, "orders.review.view");
     if (link.href === "/next/task-management") return featureAllowed(account, "tasks.view");
     if (link.href === "/next/events") return ["events.calendar.view", "events.requests.view", "events.components.view", "events.team.view"].some(key => featureAllowed(account, key));
