@@ -14,12 +14,10 @@ body .orders-workspace.handoff-orders-workspace .co-cards .next-operations-card-
   white-space:normal!important;text-align:center;line-height:1.2!important;
 }
 .handoff-orders-workspace .orders-workspace-load-more {display:flex;justify-content:center;padding:16px 0 4px}
-.handoff-orders-workspace .oh-refresh-row {display:flex;justify-content:center;padding:10px 0 16px}
-.handoff-orders-workspace .oh-refresh,.handoff-orders-workspace .oh-retry {
+.handoff-orders-workspace .oh-retry {
   border:1px solid #e2e5e9;background:#fff;color:#14161a;border-radius:50%;width:40px;height:40px;min-width:40px;padding:0;
   display:grid;place-items:center;cursor:pointer;
 }
-.handoff-orders-workspace .oh-refresh svg {width:18px;height:18px}
 .handoff-orders-workspace .oh-retry {border-radius:12px;width:auto;padding:0 16px;font-weight:700}
 .handoff-orders-workspace .oh-error,.handoff-detail-dialog .oh-error {border-radius:12px;padding:12px;background:#fde7e8;color:#982929}
 .oh-audit {display:grid;gap:5px;border:1px solid #cde8d5;background:#e5f5e9;color:#185b36;border-radius:13px;padding:10px;font-size:13px}
@@ -42,6 +40,23 @@ body .orders-workspace.handoff-orders-workspace .co-cards .next-operations-card-
 body.order-handoff-page .handoff-detail-portal .handoff-detail-overlay {
   z-index: 12000 !important;
 }
+/* Keep the authorized workflow action outside the components scroller.
+   A long order scrolls above this footer, not underneath its buttons. */
+body.order-handoff-page .handoff-detail-dialog > .oh-action-footer {
+  flex: 0 0 auto !important;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+}
+body.order-handoff-page .handoff-detail-dialog > .oh-action-footer .oh-error {
+  margin: 0;
+  max-height: 92px;
+  overflow-y: auto;
+}
+body.order-handoff-page .handoff-detail-dialog > .oh-action-footer button {
+  min-height: 44px;
+}
 body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primary {
   width: 100%;
   background: #15803d;
@@ -55,9 +70,11 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-confir
   body.order-modal-fit-screen.operations-orders-page.order-handoff-page .next-classic-orders-parity.handoff-detail-portal .co-modal-overlay.is-open.handoff-detail-overlay {
     padding-bottom: 0 !important;
   }
-  body.order-modal-fit-screen.operations-orders-page.order-handoff-page .next-classic-orders-parity.handoff-detail-portal .co-modal-dialog.handoff-detail-dialog {
+  body.order-modal-fit-screen.operations-orders-page.order-handoff-page .next-classic-orders-parity.handoff-detail-portal .co-modal-overlay.handoff-detail-overlay > .co-modal-dialog.handoff-detail-dialog {
     border-radius: 28px 28px 0 0 !important;
-    padding-bottom: max(20px, env(safe-area-inset-bottom, 0px)) !important;
+    /* White sheet continues to the physical edge; keep buttons an extra
+       16px above the former clearance and account for gesture navigation. */
+    padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 

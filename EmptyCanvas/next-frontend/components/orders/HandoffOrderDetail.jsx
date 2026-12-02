@@ -165,15 +165,17 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           {order.accountsAt ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
           {order.warehouseAt ? <div className="oh-audit"><strong>✓ Ready for Pickup</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
           {order.collectedAt ? <div className="oh-audit"><strong>✓ Collected by Operations</strong><span>{date(order.collectedAt,true)}</span></div> : null}
+          </div>
+          </>}
+        </div>
+        {!loading && (canDecide || error) ? <footer className="oh-action-footer">
           {error ? <p className="oh-error" role="alert">{error}</p> : null}
           {canDecide ? confirming ?
             <div className="oh-confirm"><strong>{accounts ? "Confirm financial approval?" : "Confirm every approved component is ready?"}</strong><div>
               <button type="button" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
               <button type="button" className="oh-primary" disabled={busy} onClick={() => onConfirm(order)}>{busy ? "Saving…" : "Confirm"}</button>
             </div></div> : <button type="button" className="oh-primary" disabled={busy} onClick={() => setConfirming(true)}>{accounts ? "Approve" : "Mark as Ready for Pickup"}</button> : null}
-          </div>
-          </>}
-        </div>
+        </footer> : null}
       </section>
     </div></div>, document.body)}
     {historyOpen && canHistory ? <OrderHistoryTimeline number={String(order.orderNumber)} label={`ORD-${order.orderNumber}`} audience={accounts ? "accounts" : "warehouse"} onClose={() => setHistoryOpen(false)}/> : null}
