@@ -38,7 +38,6 @@ export default function OrderHistoryTimeline({ number, label, onClose }) {
   const [retry, setRetry] = useState(0);
   const dialog = useRef(null);
   const close = useRef(null);
-  const scroll = useRef(null);
 
   useEffect(() => {
     const el = document.activeElement;
@@ -88,17 +87,11 @@ export default function OrderHistoryTimeline({ number, label, onClose }) {
           {error ? <div className={styles.message} role="alert"><span>{error}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : null}
           {payload && !events.length ? <div className={styles.message}>No recorded actions for this order.</div> : null}
           {events.length ? <>
-            <div className={styles.scroll} ref={scroll} tabIndex={0} aria-label="Timeline from oldest to newest">
+            <div className={styles.scroll} tabIndex={0} aria-label="Timeline from oldest to newest">
               <ol className={styles.track}>
                 {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"}><EventCard event={event}/></li>)}
               </ol>
             </div>
-            {events.length > 1 ? <div className={styles.footer}>
-              <div className={styles.nav}>
-                <button type="button" aria-label="Earlier actions" onClick={() => scroll.current?.scrollBy({left:-340,behavior:"smooth"})}>‹</button>
-                <button type="button" aria-label="Later actions" onClick={() => scroll.current?.scrollBy({left:340,behavior:"smooth"})}>›</button>
-              </div>
-            </div> : null}
           </> : null}
         </div>
       </section>

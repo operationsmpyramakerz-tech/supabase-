@@ -67,11 +67,13 @@ test("history sheet displays only action/date/time and floats its centered icon 
   assert.match(ui,/timeFormat\.format\(at\)/);
   assert.match(ui,/className=\{styles\.headerIcon\}[\s\S]*?className=\{styles\.body\}[\s\S]*?className=\{styles\.header\}/);
   assert.match(ui,/aria-label="Close history"/);
-  assert.match(ui,/aria-label="Earlier actions"/);
-  assert.match(ui,/aria-label="Later actions"/);
+  assert.doesNotMatch(ui,/aria-label="(?:Earlier|Later) actions"|styles\.footer|styles\.nav|scroll\.current\?\.scrollBy/);
+  assert.match(ui,/className=\{styles\.scroll\} tabIndex=\{0\} aria-label="Timeline from oldest to newest"/);
   const css=read("../components/orders/OrderHistoryTimeline.module.css");
   assert.match(css,/\.dialog\s*\{[^}]*position:\s*relative;[^}]*overflow:\s*visible;/);
   assert.match(css,/\.body\s*\{[^}]*overflow-y:\s*auto;/);
   assert.match(css,/\.headerIcon\s*\{[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*left:\s*50%;[^}]*transform:\s*translate\(-50%, -50%\)/);
   assert.match(css,/\.header\s*\{[^}]*text-align:\s*center;/);
+  assert.match(css,/\.scroll\s*\{[^}]*overflow-x:\s*auto;/);
+  assert.doesNotMatch(css,/\.footer\s*\{|\.nav\b/);
 });
