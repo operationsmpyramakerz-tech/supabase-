@@ -5,7 +5,7 @@ import { operationsArrivedItemVisible, operationsHasOutstandingQuantity, operati
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
 import { isPartiallyDeliveredOrder } from "../../lib/order-partial-delivery.mjs";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 
@@ -695,6 +695,21 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
   const [tab, setTab] = useState("all");
   const type = orderType;
   const statusTabs = isMaintenance(type) ? STATUS_TABS.map(item => item.key === "pickup" ? { key: "approved", label: "Approved", icon: "check-circle" } : item) : STATUS_TABS;
+  const tabPanelRef = useRef(null);
+  const previousTabRef = useRef(tab);
+  useLayoutEffect(() => {
+    const previousTab = previousTabRef.current;
+    previousTabRef.current = tab;
+    const panel = tabPanelRef.current;
+    if (!panel || previousTab === tab) return;
+    const previousIndex = statusTabs.findIndex(item => item.key === previousTab);
+    const nextIndex = statusTabs.findIndex(item => item.key === tab);
+    if (previousIndex < 0 || nextIndex < 0) return;
+    // The keyed list is the only surface that moves. No waiting for animation
+    // before loading data, no second copy of a list, and no modal remount.
+    panel.dataset.operationsTabMotion = nextIndex > previousIndex ? "forward" : "backward";
+  }, [tab, statusTabs]);
+
   function changeTab(value) {
     if (!statusTabs.some(item => item.key === value) || value === tab) return;
     listAbortRef.current?.abort();
@@ -1458,7 +1473,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
 
       <section className="operations-orders-list-surface" id="operations-orders-list">
         
-        <div className="co-cards" id="requested-list">
+        <div key={tab} ref={tabPanelRef} className="co-cards" id="requested-list">
           {visibleGroups.length ? sortedVisibleGroups.map((group) => <OperationsOrderCard group={group} canOpen={permissions?.details !== false && orderCardAllows(scopePolicy, "details", group)} tab={tab} onOpen={openOrderDetails} onPrefetch={prefetchOrderDetails} onCreator={openCreatorProfile} key={group.key} />) : listLoading ? <OrdersListLoading orderType={orderType} /> : <OrdersEmptyState filtered={tab !== "all" || !!query.trim()} context={"orders"} onReset={() => { changeTab("all"); setQuery(""); }} />}
         </div>
         {pageInfo?.hasMore ? <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}><button type="button" className="ro-action-btn ro-action-btn--light" disabled={listLoading} onClick={() => fetchOrdersPage({ reset: false }).catch((error) => { setNotice(error?.message || "Failed to load more orders."); window.setTimeout(() => setNotice(""), 4000); })}>{listLoading ? "Loading…" : "Load more orders"}</button></div> : null}

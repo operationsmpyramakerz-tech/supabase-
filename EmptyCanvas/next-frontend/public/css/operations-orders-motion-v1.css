@@ -85,3 +85,35 @@ body.operations-orders-page .orders-workspace #operations-orders-list > :last-ch
     animation: none !important;
   }
 }
+
+/* Direction-aware tab navigation. The existing loader and empty state remain
+   inside the same list; network work is independent from these animations. */
+@keyframes erpOperationsTabSlideIn {
+  from { opacity: .50; transform: translate3d(var(--erp-operations-tab-x, 0px), 0, 0); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes erpOperationsTabResultIn {
+  from { opacity: .65; }
+  to   { opacity: 1; }
+}
+body.operations-orders-page .next-classic-operations-parity.orders-workspace #requested-list[data-operations-tab-motion="forward"] {
+  --erp-operations-tab-x: 18px;
+}
+body.operations-orders-page .next-classic-operations-parity.orders-workspace #requested-list[data-operations-tab-motion="backward"] {
+  --erp-operations-tab-x: -18px;
+}
+body.operations-orders-page .next-classic-operations-parity.orders-workspace #requested-list[data-operations-tab-motion] {
+  animation: erpOperationsTabSlideIn 300ms cubic-bezier(.22, 1, .36, 1) backwards;
+}
+/* Override the initial page's long stagger on tab switches. Cards, loader
+   and empty state reveal immediately, including a slow loader's replacement. */
+body.operations-orders-page .next-classic-operations-parity.orders-workspace #requested-list[data-operations-tab-motion] > * {
+  animation: erpOperationsTabResultIn 200ms ease-out backwards;
+  animation-delay: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.operations-orders-page .next-classic-operations-parity.orders-workspace #requested-list[data-operations-tab-motion],
+  body.operations-orders-page .next-classic-operations-parity.orders-workspace #requested-list[data-operations-tab-motion] > * {
+    animation: none !important;
+  }
+}
