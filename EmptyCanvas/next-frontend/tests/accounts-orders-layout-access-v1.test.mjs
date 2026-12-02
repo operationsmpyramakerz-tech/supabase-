@@ -21,7 +21,7 @@ const rows = [{id:"1",order_number:"185",team_member_id:"owner-a",order_type:ord
 test("Accounts Access exposes exactly five independent actions without inheriting History or Download",()=>{
   assert.equal(featureModuleForPage({pageName:"Accounts Orders"}),"orders.accounts");
   assert.equal(featureModuleForPage({routePath:"/next/accounts-orders"}),"orders.accounts");
-  assert.equal(featureModuleForPage({pageName:"Warehouse Orders"}),null);
+  assert.equal(featureModuleForPage({pageName:"Warehouse Orders"}),"orders.warehouse");
   assert.deepEqual(FEATURE_DEFINITIONS.filter(x=>x.module==="orders.accounts").map(x=>x.key),actions.map(key));
   for(const a of actions) assert.ok(ACTIVE_PILOT_FEATURE_KEYS.includes(key(a)));
   for(const a of ["history","export"]) {
@@ -50,10 +50,10 @@ function handoffFixture(a=account(), allowed=true, edit=true) {
   });
   return {f,calls};
 }
-test("handoff gate protects approval and detail permission, retains SQL edit semantics and leaves Warehouse unchanged",async()=>{
+test("handoff gate protects approval and detail permission, retains SQL edit semantics and separates Warehouse permission",async()=>{
   const denied=handoffFixture(account({[key("approve")]:grant(false)}));
   await assert.rejects(denied.f.handoffGate("accounts","approve"),{status:403});
-  assert.equal((await denied.f.handoffGate("warehouse","approve")).actor,"verified-member");
+  assert.equal((await denied.f.handoffGate("warehouse","mark_ready")).actor,"verified-member");
   const hidden=handoffFixture(account({[key("view")]:grant(false)}));
   await assert.rejects(hidden.f.handoffGate("accounts"),{status:403});
   const noPage=handoffFixture(account(),false);
@@ -145,7 +145,7 @@ test("accounts export uses approved quantities, not operations received or suppl
   const result=await fn({account:account(),order,kind:"pdf"});
   assert.equal(result.payload.items.reduce((sum,item)=>sum+item.quantity*item.unitPrice,0),546);
 });
-test("mobile Accounts uses current style toolbar and solid bottom with no component status pill; warehouse old details retained",()=>{
+test("mobile Accounts uses current style toolbar and solid bottom with no component status pill; warehouse modern details are separate",()=>{
   const ui=read("components/orders/AccountsOrderDetail.jsx"), styles=read("public/css/order-handoff-v1.css");
   assert.ok(ui.indexOf('aria-label="Download"')<ui.indexOf('aria-label="Order history"'));
   assert.ok(ui.indexOf('aria-label="Order history"')<ui.indexOf("<OrderSortButton"));
@@ -155,5 +155,5 @@ test("mobile Accounts uses current style toolbar and solid bottom with no compon
   assert.match(ui,/order\.items\.reduce/);
   assert.match(styles,/\.oh-dialog--accounts \{ border-radius:28px 28px 0 0; padding-bottom:env\(safe-area-inset-bottom,0px\);/);
   assert.match(styles,/\.oh-overlay--accounts \{ padding:56px 0 0;/);
-  assert.match(read("components/orders/OrderHandoffClient.jsx"),/selected && mode!=="accounts" \? <OrderDetail/);
+  assert.match(read("components/orders/OrderHandoffClient.jsx"),/selected && mode==="warehouse" && canOpen \? <WarehouseOrderDetail/);
 });

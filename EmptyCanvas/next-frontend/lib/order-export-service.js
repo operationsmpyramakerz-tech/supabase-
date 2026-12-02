@@ -839,7 +839,7 @@ async function renderMaintenancePdf({ payload, template = false, sparePartColumn
   };
 }
 
-async function renderProposalStyleExcel(payload, { selectedColumns = [], exportInstruction, exportSortMode = "product-tag", showGrandTotal = false } = {}) {
+async function renderProposalStyleExcel(payload, { selectedColumns = [], exportInstruction, exportSortMode = "product-tag", showGrandTotal = false, hideFinancialSummary = false } = {}) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Operations Hub";
   workbook.created = new Date();
@@ -889,7 +889,7 @@ async function renderProposalStyleExcel(payload, { selectedColumns = [], exportI
   summaryHead.border = borderThin;
   sheet.getCell("B3").border = borderThin;
 
-  [["Total requested items", Number(payload.rows?.length || 0)], ["Total quantity", Number(payload.grandQty || 0)], ["Total cost", Number(payload.grandTotal || 0)]].forEach(([label, value], index) => {
+  [["Total requested items", Number(payload.rows?.length || 0)], ["Total quantity", Number(payload.grandQty || 0)], ...(!hideFinancialSummary ? [["Total cost", Number(payload.grandTotal || 0)]] : [])].forEach(([label, value], index) => {
     const rowIndex = 4 + index;
     const labelCell = sheet.getCell(rowIndex, 1);
     const valueCell = sheet.getCell(rowIndex, 2);
@@ -1223,7 +1223,7 @@ async function renderMaintenanceExcel(payload, { selectedColumns = [], exportIns
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
-async function renderExcel({ payload, tab, columns, instruction, sortMode, showGrandTotal = false, publicOrigin = "" }) {
+async function renderExcel({ payload, tab, columns, instruction, sortMode, showGrandTotal = false, hideFinancialSummary = false, publicOrigin = "" }) {
   const isCombined = Array.isArray(payload?.combinedOrders) && payload.combinedOrders.length > 1;
   const selectedColumns = isCombined
     ? selectedCombinedColumnDefs(columns, payload, { tab })
@@ -1236,7 +1236,7 @@ async function renderExcel({ payload, tab, columns, instruction, sortMode, showG
   const isMaintenance = orderTypeKey(exportPayload?.first?.orderType) === orderTypeKey("Request Maintenance");
   const buffer = isMaintenance
     ? await renderMaintenanceExcel(exportPayload, { selectedColumns, exportInstruction, publicOrigin })
-    : await renderProposalStyleExcel(exportPayload, { selectedColumns, exportInstruction, exportSortMode, showGrandTotal });
+    : await renderProposalStyleExcel(exportPayload, { selectedColumns, exportInstruction, exportSortMode, showGrandTotal, hideFinancialSummary });
   return {
     buffer,
     fileName: `${isCombined ? "combined_orders" : (isMaintenance ? "maintenance_order" : "order")}_${safeExportName(exportPayload.orderIdRange)}.xlsx`,
@@ -1314,7 +1314,7 @@ export async function renderOrderExport({
 // Accounts exports use the same receipt/XLSX renderer, but only the approved
 // item snapshot already checked against the Accounts queue. Never reread
 // arbitrary browser-provided IDs or substitute operations received quantities.
-export async function renderAccountsOrderExport({ account, order, kind, columns, sortMode, signatureLabels, instruction, showGrandTotal = true, publicOrigin = "" }) {
+export async function renderAccountsOrderExport({ account, order, kind, columns, sortMode, signatureLabels, instruction, showGrandTotal = true, hideFinancialSummary = false, publicOrigin = "" }) {
   const preparedItems = order.items.map(item => ({
     id: String(item.id), orderIdNumber: Number(order.orderNumber), orderType: order.type,
     createdTime: order.created, createdByName: order.owner, reason: order.reason,
@@ -1325,7 +1325,7 @@ export async function renderAccountsOrderExport({ account, order, kind, columns,
   const payload = await buildOrderExportPayload(preparedItems.map(item => item.id), account, {
     preparedItems, publicOrigin,
   });
-  const options = { payload, columns, instruction, sortMode, signatureLabels, showGrandTotal, publicOrigin };
+  const options = { payload, columns, instruction, sortMode, signatureLabels, showGrandTotal, hideFinancialSummary, publicOrigin };
   return kind === "excel" ? await renderExcel(options) : await renderDeliveryPdf(options);
 }
 

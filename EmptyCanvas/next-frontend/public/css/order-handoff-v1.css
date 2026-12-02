@@ -94,8 +94,8 @@ body .orders-workspace.handoff-orders-workspace .co-cards .next-operations-card-
   body.order-handoff-page .classic-app-shell .main-header .erp-title-chevron-icon svg {width:15px!important;height:15px!important;max-width:15px!important;max-height:15px!important}
 }
 
-/* Accounts only — a full, opaque mobile sheet with the same icon toolbar
-   and component frame as the other order workspaces. Warehouse is unchanged. */
+/* Shared Accounts and Warehouse modern sheet: opaque mobile bottom,
+   icon toolbar, and component frame. */
 .oh-overlay--accounts { box-sizing:border-box; top:var(--accounts-visible-top,0px); bottom:auto; height:var(--accounts-visible-height,100dvh); }
 .oh-dialog--accounts { box-sizing:border-box; background:#fff; }
 .oh-dialog--accounts .oh-dialog-header { padding:17px 54px 4px; }

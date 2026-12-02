@@ -20,10 +20,8 @@ export async function handoffGate(mode, action = "view") {
   if (!Object.hasOwn(HANDOFF_PAGES, mode)) error("Invalid workspace.", 400);
   const gate = await getDirectAccountGate([HANDOFF_PAGES[mode]]);
   if (!gate.ok) error(gate.error || "Authentication required.", gate.status || 503);
-  if (mode === "accounts") {
-    const permissions = accountsOrderPermissions(gate.account);
-    if (!permissions.view || permissions[action] !== true) error("Accounts Orders permission required.", 403);
-  }
+  const permissions = mode === "accounts" ? accountsOrderPermissions(gate.account) : warehouseOrderPermissions(gate.account);
+  if (!permissions.view || permissions[action] !== true) error(`${HANDOFF_PAGES[mode]} permission required.`, 403);
   return { account: gate.account, actor: memberId(gate) };
 }
 
@@ -66,17 +64,32 @@ export async function attachHandoffStates(items) {
   return items.map(item => relevant(item) ? { ...item, handoffState: states[String(item.orderIdNumber)] || "unavailable" } : item);
 }
 
-// Only the Accounts workspace acquires new permissions. Warehouse keeps its
-// previous SQL Page Access and edit gate, unchanged.
+// Both handoff workspaces keep independent feature grants and the SQL Page
+// Access/edit checks. New read capabilities are explicit opt-in.
 export function accountsOrderPermissions(account) {
   return Object.fromEntries(["view", "view_details", "export", "history", "approve"]
     .map(action => [action, featureAllowed(account, `orders.accounts.${action}`)]));
 }
 
+export function warehouseOrderPermissions(account) {
+  return Object.fromEntries(["view", "view_details", "export", "history", "mark_ready"]
+    .map(action => [action, featureAllowed(account, `orders.warehouse.${action}`)]));
+}
+
+// Allowlist the fulfillment fields. SQL already strips unitPrice for Warehouse;
+// keep that guarantee even if the upstream payload gains additional fields.
+export function warehouseOrderProjection(order) {
+  const { orderNumber, owner, type, state, created, delivery, reason, priority, revision,
+    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery } = order;
+  return { orderNumber, owner, type, state, created, delivery, reason, priority, revision,
+    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery,
+    items: Array.isArray(order.items) ? order.items.map(({ id, name, qty, url }) => ({ id, name, qty, url })) : [] };
+}
+
 export async function loadHandoffWorkspace(account, actor, mode, options = {}) {
-  if (mode !== "accounts") return loadHandoffOrders(actor, mode, options);
-  const permissions = accountsOrderPermissions(account);
-  if (!permissions.view) error("Accounts Orders permission required.", 403);
+  if (!Object.hasOwn(HANDOFF_PAGES, mode)) error("Invalid workspace.", 400);
+  const permissions = mode === "accounts" ? accountsOrderPermissions(account) : warehouseOrderPermissions(account);
+  if (!permissions.view) error(`${HANDOFF_PAGES[mode]} permission required.`, 403);
   // A user who may see list cards but not details cannot search hidden reason
   // or component text. Filter only the visible card fields on paginated rows.
   const query = String(options.query || "").trim();
@@ -84,8 +97,10 @@ export async function loadHandoffWorkspace(account, actor, mode, options = {}) {
   const payload = await loadHandoffOrders(actor, mode, {
     ...options, query: permissions.view_details ? query : "",
   });
-  const orders = permissions.view_details ? payload.orders : payload.orders
+  const visibleOrders = mode === "warehouse" ? payload.orders.map(warehouseOrderProjection) : payload.orders;
+  const orders = permissions.view_details ? visibleOrders : visibleOrders
     .filter(order => !query || `ORD-${order.orderNumber} ${order.owner || ""}`.toLowerCase().includes(query.toLowerCase()))
     .map(({ orderNumber, owner, type, state }) => ({ orderNumber, owner, type, state }));
-  return { ...payload, orders, permissions, canAct: payload.canAct === true && permissions.approve && permissions.view_details };
+  const permittedAction = mode === "accounts" ? permissions.approve : permissions.mark_ready;
+  return { ...payload, orders, permissions, canAct: payload.canAct === true && permittedAction && permissions.view_details };
 }

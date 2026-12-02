@@ -136,6 +136,31 @@ export const FEATURE_DEFINITIONS = Object.freeze(
     "label": "Approve orders"
   },
   {
+    "module": "orders.warehouse",
+    "key": "orders.warehouse.view",
+    "label": "View orders"
+  },
+  {
+    "module": "orders.warehouse",
+    "key": "orders.warehouse.view_details",
+    "label": "View order details"
+  },
+  {
+    "module": "orders.warehouse",
+    "key": "orders.warehouse.export",
+    "label": "Download orders (PDF / Excel)"
+  },
+  {
+    "module": "orders.warehouse",
+    "key": "orders.warehouse.history",
+    "label": "View order history"
+  },
+  {
+    "module": "orders.warehouse",
+    "key": "orders.warehouse.mark_ready",
+    "label": "Mark ready for pickup"
+  },
+  {
     "module": "orders.review",
     "key": "orders.review.view",
     "label": "View review orders"
@@ -1130,6 +1155,24 @@ export function featureAllowed(account, key, { legacyAllowed = true, scopes = ["
     }
     return true;
   }
+  // Warehouse is an independently migrated module. Existing Page Access and the
+  // SQL edit gate still apply. The two new read capabilities never inherit access.
+  if (key.startsWith("orders.warehouse.")) {
+    const existing = state?.mode === "enforced" && Object.hasOwn(state.grants || {}, "orders.warehouse.view");
+    const newCapability = key === "orders.warehouse.history" || key === "orders.warehouse.export";
+    const grant = state?.mode === "enforced" ? state.grants?.[key] : undefined;
+    if (!existing) {
+      if (newCapability || grant?.allowed === false) return false;
+      return !!legacyAllowed && (key !== "orders.warehouse.mark_ready"
+        || featureAllowed(account, "orders.warehouse.view_details", { legacyAllowed }));
+    }
+    if (state.grants?.["orders.warehouse.view"]?.allowed !== true || !scopes.includes(state.grants["orders.warehouse.view"].scope || "all") || grant?.allowed !== true
+        || !scopes.includes(grant.scope || "all")) return false;
+    if (newCapability || key === "orders.warehouse.mark_ready") {
+      return featureAllowed(account, "orders.warehouse.view_details", { legacyAllowed: false });
+    }
+    return true;
+  }
   // Order history contains actor identities and audit records. Explicit opt-in
   // only: never inherit it from legacy Page Access or an unconfigured module.
   if (key === "orders.review.history" || key === "orders.operations.history" || key === "orders.my.history") {
@@ -1254,7 +1297,7 @@ export function shoppingSourceAllowed(account, source) {
   return featureAllowed(account, `orders.shopping.source.${source}`);
 }
 
-export const PILOT_FEATURE_MODULES = Object.freeze(["products", "orders.operations", "orders.my", "orders.maintenance", "orders.shopping", "tasks", "events.requests", "events.calendar", "events.components", "events.team", "kits", "proposals", "preparing", "orders.review", "orders.accounts", "stocktaking", "expenses", "expenses.users", "users", "b2c.database", "b2c.forms", "backup", "history", "kpis", "sla", "home", "notifications", "account", "guide"]);
+export const PILOT_FEATURE_MODULES = Object.freeze(["products", "orders.operations", "orders.my", "orders.maintenance", "orders.shopping", "tasks", "events.requests", "events.calendar", "events.components", "events.team", "kits", "proposals", "preparing", "orders.review", "orders.accounts", "orders.warehouse", "stocktaking", "expenses", "expenses.users", "users", "b2c.database", "b2c.forms", "backup", "history", "kpis", "sla", "home", "notifications", "account", "guide"]);
 
 // Permissions with audited server-side gates and corresponding administrator controls.
 // Do not expose unprotected actions; that would imply false security.
@@ -1280,6 +1323,7 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "expenses.users.view", "expenses.users.edit", "expenses.users.delete", "expenses.users.export",
   "kits.view", "kits.create", "kits.edit", "kits.delete", "kits.copy", "kits.item_add", "kits.item_edit", "kits.item_delete", "kits.folder_create", "kits.folder_manage", "kits.send_stock", "proposals.view", "proposals.create", "proposals.edit", "proposals.delete", "proposals.copy", "proposals.item_add", "proposals.item_edit", "proposals.item_delete", "proposals.combine", "proposals.make_order", "proposals.send_stock", "proposals.receipt_upload", "orders.review.view", "orders.review.view_details", "orders.review.history", "orders.review.approve", "orders.review.bulk_approve", "orders.review.quantity", "orders.review.archive", "orders.review.unarchive", "orders.review.update_approval",
   "orders.accounts.view", "orders.accounts.view_details", "orders.accounts.export", "orders.accounts.history", "orders.accounts.approve",
+  "orders.warehouse.view", "orders.warehouse.view_details", "orders.warehouse.export", "orders.warehouse.history", "orders.warehouse.mark_ready",
   "orders.my.view", "orders.my.view_details", "orders.my.history", "orders.tracking.view", "orders.my.edit", "orders.my.archive",
   "orders.my.unarchive", "orders.my.delete", "orders.my.export", "orders.my.update_received",
   "products.view", "products.create", "products.edit", "products.delete", "products.export",

@@ -55,7 +55,8 @@ export default function OrderHistoryTimeline({ number, label, onClose, audience 
     setError("");
     async function load() {
       try {
-        const path = audience === "accounts" ? "/next/api/orders/accounts/history"
+        const path = audience === "warehouse" ? "/next/api/orders/warehouse/history"
+          : audience === "accounts" ? "/next/api/orders/accounts/history"
           : audience === "current" ? "/next/api/orders/current/history"
           : audience === "review" ? "/next/api/orders/review/history" : "/next/api/orders/operations/history";
         const response = await fetch(`${path}?number=${encodeURIComponent(number)}`, {

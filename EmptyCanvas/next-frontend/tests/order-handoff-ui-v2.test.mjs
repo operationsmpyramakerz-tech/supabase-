@@ -32,8 +32,11 @@ test("handoff search and existing mutation contract, no warehouse prices",()=>{
   assert.match(client,/\.classic-app-shell \.main-header \.searchbar input/);
   assert.match(client,/new URLSearchParams\(\{mode,tab:nextTab,q:nextQuery\}\)/);
   assert.match(client,/JSON\.stringify\(\{mode,orderNumber:order\.orderNumber,revision:order\.revision\}\)/);
-  assert.match(client,/mode==="accounts"\s*\?\s*<div className="oh-total"/);
-  assert.match(client,/mode==="accounts"\s*\?\s*<small>Unit:/);
-  assert.match(client,/isAction && canAct \? confirming/);
+  const accounts=read("components/orders/AccountsOrderDetail.jsx");
+  const warehouse=read("components/orders/WarehouseOrderDetail.jsx");
+  assert.match(accounts, /className="oh-total"/);
+  assert.match(accounts, /money\(item.unitPrice\)/);
+  assert.doesNotMatch(warehouse, /oh-total|unitPrice|Grand Total/);
+  assert.match(warehouse, /order.state === "preparing" && canAct && permissions\?\.mark_ready === true/);
   assert.match(styles,/\.oh-dialog-scroll\s*\{[^}]*overflow:auto/);
 });
