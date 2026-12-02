@@ -27,6 +27,11 @@ function currentHarness(rows, { changedRows = null, savedRows = null, atomic = f
       if (atomicError) throw atomicError;
       return { ok: true, action, affected: ids.length };
     },
+    deleteAuthorizedOrder: async ({rows, atomic: useAtomic}) => {
+      if (useAtomic) { calls.atomics++; if (atomicError) throw atomicError; }
+      else calls.deletes++;
+      return {ok:true,affected:rows.length,historyRecorded:true};
+    },
     archiveWithHistory: async ({rows,action,atomic: useAtomic}) => {
       if (useAtomic) { calls.atomics++; if (atomicError) throw atomicError; }
       else { calls.updates++; if (changedRows && changedRows.length !== rows.length) throw error("Incomplete",409); }

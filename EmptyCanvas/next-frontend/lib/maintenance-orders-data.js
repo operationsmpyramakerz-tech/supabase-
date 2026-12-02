@@ -1,4 +1,5 @@
 import "server-only";
+import { deleteAuthorizedOrder } from "./order-authorized-delete";
 import { archiveWithHistory } from "./order-archive-history";
 import { performance } from "node:perf_hooks";
 
@@ -1060,6 +1061,14 @@ export async function performMaintenanceOrdersProtectedAction({
     };
   }
 
+  if (tableName() === "orders") {
+    const deleteScope = await resolveOrderScope(account, "orders.maintenance.delete");
+    if (rows.some(row => !visibleOrderRow(row, deleteScope)))
+      throw directMaintenanceMutationError("Order is outside your permitted data scope.", 403);
+    const result = await deleteAuthorizedOrder({ account, rows, permission: "orders.maintenance.delete" });
+    await invalidateLegacyOperationsCaches(account).catch(() => {});
+    return { success: true, deleted: result.affected, source: "supabase-direct", historyRecorded: true };
+  }
   const deleted = await deleteByIds(tableName(), ids);
   await invalidateLegacyOperationsCaches(account).catch(() => {});
   return {

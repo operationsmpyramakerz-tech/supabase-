@@ -1,4 +1,5 @@
 import "server-only";
+import { deleteAuthorizedOrder } from "./order-authorized-delete";
 import { archiveWithHistory } from "./order-archive-history";
 import { performAtomicOrderAction, useAtomicOrderActions } from "./order-atomic-actions";
 import { performance } from "node:perf_hooks";
@@ -624,6 +625,13 @@ export async function performCurrentOrdersProtectedAction({
       statusColor: cleanAction === "archive" ? "purple" : "yellow",
       source: "supabase-direct",
     };
+  }
+
+  if (tableName() === "orders") {
+    const atomic = useAtomicOrderActions();
+    const result = await deleteAuthorizedOrder({ account, rows, permission: "orders.my.delete", atomic });
+    await invalidateLegacyOperationsCaches(account).catch(() => {});
+    return { success: true, deleted: result.affected, source: atomic ? "supabase-atomic" : "supabase-direct", historyRecorded: true };
   }
 
   if (useAtomicOrderActions()) {

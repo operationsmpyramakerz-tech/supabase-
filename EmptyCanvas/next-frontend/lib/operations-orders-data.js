@@ -1,5 +1,6 @@
 import { operationsDeliveredTransferQuantity } from "./operations-delivered-transfer.mjs";
 import "server-only";
+import { deleteAuthorizedOrder } from "./order-authorized-delete";
 import { recordOperationsHistory } from "./order-history-server";
 import { archiveWithHistory } from "./order-archive-history";
 import { attachHandoffStates } from "./order-handoff-server";
@@ -1866,6 +1867,15 @@ export async function performOperationsProtectedAction({
     const verdict = validateWholeOperationsOrder(loaded.clean, loaded.rows, allRows);
     if (!verdict.ok) {
       throw directOperationsMutationError("Order components have changed or could not be fully verified. Refresh the order before continuing.", 409);
+    }
+
+    if (cleanAction === "delete" && tableName() === "orders") {
+      const atomic = useAtomicOrderActions();
+      const result = await deleteAuthorizedOrder({
+        account, rows: loaded.rows, permission: requiredPermission, atomic,
+      });
+      await invalidateLegacyOperationsCaches(account).catch(() => {});
+      return { success: true, deleted: result.affected, source: atomic ? "supabase-atomic" : "supabase-direct", historyRecorded: true };
     }
 
     if (cleanAction !== "delete" && tableName() === "orders") {

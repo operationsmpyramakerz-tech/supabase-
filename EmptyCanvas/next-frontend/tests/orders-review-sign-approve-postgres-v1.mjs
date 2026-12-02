@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {buildAtomicOrderActionRequest} from "../lib/order-atomic-policy.mjs";
 import {readFileSync} from "node:fs";
 import {encodeSignaturePng,SIGNATURE_WIDTH,SIGNATURE_PIXELS} from "../lib/signature-image-policy.mjs";
 const {PGlite}=await import(process.env.PGLITE_TEST_MODULE||"@electric-sql/pglite");
@@ -111,5 +112,61 @@ test("Orders Review pilot: automatic enrollment, atomic approval, history, gates
   assert.equal((await act(13,still,"second","approve",null,true,actions[2])).status,"approved");
   await db.exec("SET ROLE anon");await assert.rejects(reserve(),/permission denied/);await assert.rejects(read(4),/permission denied/);await db.exec("RESET ROLE; SET ROLE authenticated");await assert.rejects(read(4),/permission denied/);await db.exec("RESET ROLE; SET ROLE service_role");assert.equal((await read(4)).ok,true);
   await assert.rejects(db.query("SELECT * FROM erp_approvals_private.requests"),/permission denied/);
+  // The authorized deletion migration must keep all prior approval protections.
+  await db.exec("RESET ROLE");
+  await db.exec(sql("ERP_Phase2Q3F_Atomic_Order_Actions.sql"));
+  // Install the same downstream history/handoff triggers used by the ERP.
+  await db.exec("CREATE TABLE public.app_pages(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,page_key text UNIQUE,page_name text,route_path text,module_name text,sort_order integer,is_active boolean,is_assignable boolean,visible_in_sidebar boolean); CREATE TABLE public.team_member_page_access(team_member_id text,page_id bigint,is_enabled boolean,access_level text)");
+  for(const name of ["2026-12-01-order-accounts-warehouse-handoff-v1.sql","2026-12-01-order-handoff-delivered-history-v2.sql","2026-12-02-order-history-timeline-v1.sql","2026-12-02-order-history-actors-archive-v4.sql"]) await db.exec(sql(name));
+  await db.exec("UPDATE orders SET status='Archive' WHERE order_number=4; INSERT INTO erp_order_history_private.operations_events(order_number,action,actor_id,actor_name) VALUES ('4','archived','first','First')");
+  const deleteMigration=sql("2026-12-02-authorized-signed-order-delete-v1.sql");
+  await db.exec(deleteMigration);await db.exec(deleteMigration);
+  await grant("first",[...review,"orders.operations.view","orders.operations.delete","orders.maintenance.view","orders.maintenance.delete"]);
+  await grant("other",[...review,"orders.operations.view","orders.operations.edit"]);
+  const snapshot=async n=>{
+    const rows=(await db.query("SELECT jsonb_agg(to_jsonb(o)) AS rows FROM orders o WHERE order_number=$1",[n])).rows[0].rows;
+    return buildAtomicOrderActionRequest({action:"delete",rows,ids:rows.map(r=>r.id),orderNumber:n});
+  };
+  const deletion=(r,actor="first",permission="orders.operations.delete",atomic=false)=>calls("erp_order_authorized_delete_v1",[r.p_order_number,r.p_ids,JSON.stringify(r.p_expected),actor,actor,permission,atomic]);
+  const count=async n=>Number((await db.query("SELECT count(*) AS n FROM orders WHERE order_number=$1",[n])).rows[0].n);
+  const decisions=async n=>Number((await db.query("SELECT count(*) AS n FROM erp_approvals_private.decisions d JOIN erp_approvals_private.requests r ON r.id=d.request_id WHERE r.subject_key=('order:'||$1)",[String(n)])).rows[0].n);
+  const full=await snapshot(4);
+  await assert.rejects(db.exec("DELETE FROM orders WHERE order_number=4"),/authorized Delete/);
+  await assert.rejects(deletion(full,"other"),/Explicit Delete permission/);
+  await assert.rejects(deletion(full,"first","orders.maintenance.delete"),/Maintenance scope/);
+  const incomplete={...full,p_ids:full.p_ids.slice(0,1),p_expected:{[full.p_ids[0]]:full.p_expected[full.p_ids[0]]}};
+  await assert.rejects(deletion(incomplete),/snapshot changed/);
+  await assert.rejects(deletion({...full,p_expected:{...full.p_expected,[full.p_ids[0]]:{...full.p_expected[full.p_ids[0]],status:"In progress"}}}),/snapshot changed/);
+  await db.exec("SET ROLE authenticated");
+  await assert.rejects(deletion(full),/permission denied/);
+  await db.exec("RESET ROLE; SET ROLE service_role");
+  await assert.rejects(db.query("SELECT * FROM erp_approvals_private.order_delete_context_v1"),/permission denied/);
+  await assert.rejects(calls("erp_atomic_order_action",[full.p_order_number,full.p_ids,"delete",JSON.stringify(full.p_expected)]),/authorized Delete/);
+  await db.exec("RESET ROLE");
+  assert.equal(await count(4),2);
+  await db.exec("INSERT INTO public.erp_member_feature_grants(team_member_id,permission_key,is_allowed,data_scope) VALUES ('first','orders.operations.__scoped',true,'all'); UPDATE public.erp_member_feature_grants SET data_scope='own' WHERE team_member_id='first' AND permission_key='orders.operations.delete'");
+  await assert.rejects(deletion(full),/scope is not allowed/);
+  await db.exec("UPDATE public.erp_member_feature_grants SET data_scope='team' WHERE team_member_id='first' AND permission_key='orders.operations.delete'; CREATE TABLE public.erp_member_scope_team_links(manager_member_id text,visible_member_id text)");
+  await assert.rejects(deletion(full),/scope is not allowed/);
+  await db.exec("INSERT INTO public.erp_member_scope_team_links VALUES ('first','owner')");
+  const before=await decisions(4);assert.ok(before>0);
+  await db.exec("SET ROLE service_role");
+  assert.deepEqual(await deletion(full),{ok:true,affected:2,historyRecorded:true});
+  await db.exec("RESET ROLE");
+  assert.equal(await count(4),0);
+  assert.equal(await decisions(4),before);
+  assert.equal(Number((await db.query("SELECT count(*) AS n FROM erp_order_history_private.operations_events WHERE order_number='4' AND action='archived'")).rows[0].n),1);
+  assert.deepEqual(await deletion(await snapshot(9),"first","orders.operations.delete",true),{ok:true,affected:2,historyRecorded:true});
+  assert.equal(await count(9),0);
+  await insert(14,types[2]);
+  assert.equal((await act(14,await read(14,"first",actions[2]),"first","approve",null,true,actions[2])).status,"pending");
+  await assert.rejects(db.exec("DELETE FROM orders WHERE order_number=14"),/authorized Delete/);
+  assert.deepEqual(await deletion(await snapshot(14),"first","orders.maintenance.delete"),{ok:true,affected:2,historyRecorded:true});
+  assert.equal(await count(14),0);
+  assert.equal(await count(13),2);
+  assert.equal(Number((await db.query("SELECT count(*) AS n FROM erp_approvals_private.order_delete_context_v1")).rows[0].n),0);
+  const audits=(await db.query("SELECT order_number,actor_member_id,approval_protected FROM erp_approvals_private.order_delete_audit_v1 ORDER BY id")).rows;
+  assert.deepEqual(audits,[{order_number:"4",actor_member_id:"first",approval_protected:true},{order_number:"9",actor_member_id:"first",approval_protected:true},{order_number:"14",actor_member_id:"first",approval_protected:true}]);
+
  }finally{await db.close();}
 });
