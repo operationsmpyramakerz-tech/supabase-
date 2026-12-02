@@ -218,6 +218,7 @@ async function buildOrderExportPayload(orderIds = [], account = {}, {
   preparedProductMaps = null,
   publicOrigin = "",
   approvalSourceSink = null,
+  pickupQuantities = false,
 } = {}) {
   const items = Array.isArray(preparedItems) ? preparedItems : await loadOperationsOrderDetails(orderIds, { approvalSourceSink });
   if (!Array.isArray(items) || !items.length) {
@@ -248,7 +249,7 @@ async function buildOrderExportPayload(orderIds = [], account = {}, {
     const qtyCandidate = item?.quantityReceived !== null && typeof item?.quantityReceived !== "undefined"
       ? item.quantityReceived
       : (item?.quantityProgress !== null && typeof item?.quantityProgress !== "undefined" ? item.quantityProgress : item?.quantity);
-    const qty = Number.isFinite(Number(qtyCandidate)) ? Number(qtyCandidate) : 0;
+    let qty = Number.isFinite(Number(qtyCandidate)) ? Number(qtyCandidate) : 0;
     const baseCandidate = item?.quantity !== null && typeof item?.quantity !== "undefined"
       ? item.quantity
       : (item?.quantityRequested !== null && typeof item?.quantityRequested !== "undefined" ? item.quantityRequested : qty);
@@ -259,6 +260,7 @@ async function buildOrderExportPayload(orderIds = [], account = {}, {
     const remainingQty = item?.quantityRemaining !== null && typeof item?.quantityRemaining !== "undefined" && Number.isFinite(Number(item.quantityRemaining))
       ? Number(item.quantityRemaining)
       : roundQty(baseQty - receivedQty);
+    if (pickupQuantities) qty = remainingQty;
     const finalDeliveryStage = /(arrived|delivered|received|archive)/i.test(text(item?.status));
     const deliveredQty = finalDeliveryStage ? (Math.abs(receivedQty) > 1e-9 ? receivedQty : baseQty) : 0;
     const unitCandidate = item?.unitPrice !== null && typeof item?.unitPrice !== "undefined" ? item.unitPrice : product?.unitPrice;
@@ -343,7 +345,7 @@ function normalizeCombinedOrders(value = []) {
   return groups;
 }
 
-async function buildCombinedOrderExportPayload(combinedOrders = [], account = {}, publicOrigin = "") {
+async function buildCombinedOrderExportPayload(combinedOrders = [], account = {}, publicOrigin = "", pickupQuantities = false) {
   const groups = normalizeCombinedOrders(combinedOrders);
   if (groups.length < 2) return null;
 
@@ -373,6 +375,7 @@ async function buildCombinedOrderExportPayload(combinedOrders = [], account = {}
     preparedItems: items,
     preparedProductMaps: productMaps,
     publicOrigin,
+    pickupQuantities,
   }));
   const resolvedOrderPayloads = await Promise.all(orderPayloads);
 
@@ -1294,9 +1297,10 @@ export async function renderOrderExport({
   const captureApproval = Boolean(approvalExportScope) && !template && ["pdf", "maintenance-pdf"].includes(cleanKind)
     && ids.length <= 500 && normalizedCombinedOrders.length <= 1;
   let approvalInput = null;
+  const pickupQuantities = approvalExportScope === "operations" && ["pickup", "remaining"].includes(text(tab).toLowerCase());
   const payload = normalizedCombinedOrders.length > 1
-    ? await buildCombinedOrderExportPayload(normalizedCombinedOrders, account, publicOrigin)
-    : await buildOrderExportPayload(ids, account, { repeatedComponentMode, publicOrigin,
+    ? await buildCombinedOrderExportPayload(normalizedCombinedOrders, account, publicOrigin, pickupQuantities)
+    : await buildOrderExportPayload(ids, account, { repeatedComponentMode, publicOrigin, pickupQuantities,
       approvalSourceSink: captureApproval ? rows => {
         approvalInput = structuredClone(orderApprovalPdfInput(rows, ids, cleanKind));
       } : null,

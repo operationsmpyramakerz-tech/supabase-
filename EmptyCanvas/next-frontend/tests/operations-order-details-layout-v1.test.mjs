@@ -17,7 +17,7 @@ const { displayedOperationsQuantity, displayedOperationsTotal } = new Function("
 const item = { quantityRequested: 20, quantityEditedBySupervisor: 14, quantityReceived: 6, quantityRemaining: 8, quantityReceivedEdited: true, unitPrice: 39, status: "Arrived" };
 
 test("All/approved keep requested or supervisor-edited cost, while received/delivered/remaining use the quantity shown", () => {
-  for (const [tab, qty] of [["all",14],["pickup",14],["remaining",8],["received",6],["delivered",6],["archive",6]]) {
+  for (const [tab, qty] of [["all",14],["pickup",8],["remaining",8],["received",6],["delivered",6],["archive",6]]) {
     assert.equal(displayedOperationsQuantity(item,tab),qty);
     assert.equal(displayedOperationsTotal(item,tab),qty*39);
   }
@@ -107,4 +107,24 @@ test("Component rows never render status badges or Operations rejection controls
   assert.match(render, /role=\{isEditing \? "button" : undefined\}/);
   assert.match(modal, /<Progress stage=\{group.stage\} \/>/);
   assert.match(modal, /<OperationsApprovalSummary key=\{group.key\}/);
+});
+
+test("Pickup export uses the exact outstanding quantity and cost without changing other exports", async () => {
+  const service = read("lib/order-export-service.js");
+  const code = service.slice(service.indexOf("async function buildOrderExportPayload("), service.indexOf("const COMBINED_ORDER_METRIC_KEY_SET"));
+  const fixture = [
+    {id:"1",quantity:10,quantityRequested:10,quantityReceived:4,quantityRemaining:6,unitPrice:25,status:"Shipped",productName:"Component A"},
+    {id:"2",quantity:5,quantityRequested:5,quantityReceived:null,quantityRemaining:5,unitPrice:10,status:"Shipped",productName:"Component B"},
+  ];
+  const build = new Function("text","normKey","roundQty","computeOrderIdRange","receiptPresentation","exportProductResourceUrl","normalizeRepeatedComponentMode","placeCombinedRows","splitRowsBySources",code+"\nreturn buildOrderExportPayload;")(
+    value=>String(value??"").trim(),value=>String(value??"").toLowerCase(),value=>value,()=> "ORD-185",()=>({}),()=>"",()=> "merge",rows=>rows,rows=>rows);
+  const args = {preparedItems:fixture,preparedProductMaps:{byId:new Map(),byName:new Map()}};
+  const pickup = await build(["1","2"],{}, {...args,pickupQuantities:true});
+  assert.deepEqual(pickup.rows.map(row=>[row.qty,row.total]), [[6,150],[5,50]]);
+  assert.equal(pickup.grandTotal,200);
+  const original = await build(["1","2"],{},args);
+  assert.deepEqual(original.rows.map(row=>[row.qty,row.total]),[[4,100],[5,50]]);
+  assert.match(service,/approvalExportScope === "operations" && \["pickup", "remaining"\]/);
+  const tabs = client.slice(client.indexOf("const STATUS_TABS"),client.indexOf("const STATUS_COLORS"));
+  assert.doesNotMatch(tabs,/key: "remaining"/);
 });

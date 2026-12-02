@@ -5,7 +5,7 @@ import { recordOperationsHistory } from "./order-history-server";
 import { archiveWithHistory } from "./order-archive-history";
 import { attachHandoffStates } from "./order-handoff-server";
 import { normalizeOperationsStatuses, operationsMatchesStatuses } from "./operations-status-filter.mjs";
-import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsActiveOrderRows, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType } from "./operations-remaining-status.mjs";
+import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsActiveOrderRows, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType, operationsPickupRowMatches } from "./operations-remaining-status.mjs";
 import { operationsWorkspaceType } from "./operations-order-pages.mjs";
 import { validateWholeOperationsOrder } from "./operations-whole-order-policy.mjs";
 import { performAtomicOrderAction, useAtomicOrderActions } from "./order-atomic-actions";
@@ -419,7 +419,10 @@ function groupMatchesTab(items = [], tab = "all") {
   const summary = items.find((item) => item?._summaryCard);
   const meta = groupMeta(items);
   // A summary marker is not evidence of warehouse readiness.
-  if (cleanTab === "pickup") return operationsMatchesTab(meta, cleanTab);
+  if (cleanTab === "pickup") {
+    const hasPickupRows = items.some(item => operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: decision(item), remaining: item?.quantityRemaining }));
+    return operationsMatchesTab({ ...meta, hasRemaining: hasPickupRows, hasPickupRows }, cleanTab);
+  }
   if (cleanTab === "rejected") return false;
   if (summary && summary._summaryTab === cleanTab) return cleanTab !== "approved" || meta.maintenance;
   if (cleanTab === "approved") return meta.maintenance && items.some((item) => operationsApprovalRowMatches(statusIndex(item?.status), decision(item), cleanTab));
@@ -432,7 +435,7 @@ function groupMatchesTab(items = [], tab = "all") {
 function rowsForTab(items = [], tab = "all") {
   const cleanTab = String(tab || "all").trim().toLowerCase();
   if (items.some((item) => item?._summaryCard)) return items;
-  if (cleanTab === "approved" || cleanTab === "pickup") {
+  if (cleanTab === "approved") {
     return items.filter((item) => operationsApprovalRowMatches(statusIndex(item?.status), decision(item), cleanTab));
   }
   return items;
@@ -800,7 +803,8 @@ export async function loadOperationsOrdersPage({
           if (needle && !groupSearchText(items).includes(needle)) continue;
           if (tab === "pickup") {
             const meta = groupMeta(items);
-            if (meta.stage > 2 || !meta.hasApproved || meta.maintenance || !workspace) continue;
+            if (meta.stage >= 5 || meta.maintenance || !workspace || (meta.stage <= 2 && !meta.hasApproved)) continue;
+            if (!items.some(item => operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: decision(item), remaining: item?.quantityRemaining }))) continue;
           } else if (selectedStatuses.length ? !operationsMatchesStatuses(groupMeta(items, true), selectedStatuses) : !groupMatchesTab(items, tab)) continue;
           verified.set(orderNumber, items);
         }

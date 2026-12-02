@@ -1,7 +1,7 @@
 "use client";
 import { orderHandoffState, canStartOperationsReceipt, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
-import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches } from "../../lib/operations-remaining-status.mjs";
+import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsPickupRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { operationsDeliveredTransferQuantity } from "../../lib/operations-delivered-transfer.mjs";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import layout from "./OperationsOrderLayout.module.css";
@@ -339,12 +339,17 @@ function buildGroups(rows) {
 }
 
 function groupMatchesTab(group, tab) {
-  return operationsMatchesTab({ ...group, maintenance: isMaintenance(group.orderType) }, tab);
+  const maintenance = isMaintenance(group.orderType);
+  if (tab === "pickup") {
+    const hasPickupRows = itemsForOperationsTab(group.items, tab).length > 0;
+    return operationsMatchesTab({ ...group, maintenance, hasRemaining: hasPickupRows, hasPickupRows }, tab);
+  }
+  return operationsMatchesTab({ ...group, maintenance }, tab);
 }
 
 
 function groupsForTab(groups, orders, tab) {
-  if (tab === "pickup" || tab === "approved") {
+  if (tab === "approved") {
     const scopedRows = groups.filter(group => groupMatchesTab(group, tab)).flatMap(group => group.items.filter(item => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), tab)));
     return buildGroups(scopedRows);
   }
@@ -353,8 +358,10 @@ function groupsForTab(groups, orders, tab) {
 
 function itemsForOperationsTab(items, tab) {
   const source = Array.isArray(items) ? items : [];
-  if (tab === "pickup") return source.filter(item => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), tab));
-  if (tab === "remaining") return source.filter((item) => Math.abs(remainingQuantity(item)) > 1e-9);
+  if (tab === "pickup" || tab === "remaining") return source.filter(item => operationsPickupRowMatches({
+    stage: statusIndex(item?.status), decision: itemDecision(item),
+    remaining: item?.quantityRemaining ?? remainingQuantity(item),
+  }));
   if (tab === "received") return source.filter((item) => statusIndex(item?.status) === 3 && (isMaintenance(item?.orderType) || Math.abs(receivedQuantity(item)) > 1e-9));
   if (tab === "delivered") return source.filter((item) => statusIndex(item?.status) === 4 && operationsDeliveredTransferQuantity(item) > 1e-9);
   return source;
@@ -505,7 +512,7 @@ function Progress({ stage }) {
 function displayedOperationsQuantity(item, tab) {
   const received = receivedQuantity(item);
   const receivedWasEdited = Boolean(item?.quantityReceivedEdited ?? item?.quantity_received_edited) || Math.abs(received) > 1e-9;
-  if (tab === "remaining") return remainingQuantity(item);
+  if (tab === "pickup" || tab === "remaining") return item?.quantityRemaining ?? remainingQuantity(item);
   if (tab === "delivered") return operationsDeliveredTransferQuantity(item);
   if ((tab === "received" || tab === "archive") && receivedWasEdited) return received;
   return baseQuantity(item);
@@ -648,9 +655,9 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const exemptReceipt = tab === "all" && group.stage === 2 && group.hasApproved &&
     ["legacy", "not_applicable"].includes(group.items?.find(item => item?.handoffState)?.handoffState);
   const canReceive = !maintenance && canStartOperationsReceipt(group) && (
-    (tab === "pickup" && groupMatchesTab(group, "pickup")) || exemptReceipt
-    || (tab === "remaining" && group.stage === 3 && group.hasRemaining)
-    || (tab === "remaining" && group.stage === 4 && group.hasRemaining && orderTypeKey(group.orderType) === "requestproducts")
+    (tab === "pickup" && groupMatchesTab(group, "pickup") && group.items.some(item =>
+      operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: itemDecision(item), remaining: item?.quantityRemaining ?? remainingQuantity(item) })
+      && (statusIndex(item?.status) < 4 || orderTypeKey(group.orderType) === "requestproducts"))) || exemptReceipt
   );
   const canDeliver = tab === "received" && (maintenance || orderTypeKey(group.orderType) !== "requestproducts"
     ? shipping
@@ -824,16 +831,21 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const canTransferDelivered = tab === "delivered" && delivered && deliveredActionGroup.orderIds.length > 0;
   const canSendToStock = canTransferDelivered && orderTypeKey(group.orderType) === "requestproducts";
   const canCreateWithdrawal = canTransferDelivered && orderTypeKey(group.orderType) === "requestproducts";
-  const pickupActionItems = tab === "pickup" || exemptReceipt
-    ? group.items.filter(item => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), "pickup")) : [];
-  const receiveActionGroup = tab === "remaining"
-    ? {
-        ...group,
-        actionScope: orderTypeKey(group.orderType) === "requestproducts" ? "remaining-batch" : "remaining-legacy",
-        items: tabItems,
-        orderIds: [...new Set(tabItems.map((item) => text(item?.id)).filter(Boolean))],
-      }
-    : (tab === "pickup" || exemptReceipt) ? { ...group, items: pickupActionItems, orderIds: [...new Set(pickupActionItems.map(item => text(item?.id)).filter(Boolean))] } : group;
+  const outstandingItems = tab === "pickup" || exemptReceipt ? itemsForOperationsTab(group.items, "pickup") : [];
+  // An initial receipt marks approved rows Shipped (even with zero received).
+  // Later Request Products receipts use the atomic linked-batch RPC, preserving
+  // any earlier deliveries and Stocktaking links. For legacy mixed-stage
+  // groups, advance still-approved rows first; never send them to that RPC.
+  const initialPickupItems = outstandingItems.filter(item => statusIndex(item?.status) < 3);
+  const pickupActionItems = initialPickupItems.length ? initialPickupItems
+    : outstandingItems.filter(item => statusIndex(item?.status) === 3 || orderTypeKey(group.orderType) === "requestproducts");
+  const receiveActionGroup = (tab === "pickup" || exemptReceipt) ? {
+    ...group,
+    actionScope: group.stage >= 3 && initialPickupItems.length === 0 && orderTypeKey(group.orderType) === "requestproducts"
+      ? "remaining-batch" : undefined,
+    items: pickupActionItems,
+    orderIds: [...new Set(pickupActionItems.map(item => text(item?.id)).filter(Boolean))],
+  } : group;
   const shippingActionItems = tab === "received"
     ? tabItems.filter((item) => statusIndex(item?.status) === 3 && (maintenance || Math.abs(receivedQuantity(item)) > 1e-9))
     : [];
@@ -903,7 +915,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
         {text(item?.actualIssueDescription) ? <div className="co-item-issue-desc"><b>Actual issue:</b> {text(item.actualIssueDescription)}</div> : null}
         {text(item?.repairAction) ? <div className="co-item-issue-desc"><b>Repair:</b> {text(item.repairAction)}</div> : null}
       </div>
-      {!maintenance ? <div className={layout.quantity}><span>{tab === "remaining" ? "QTY REMAINING" : "QTY"}</span>{qtyMarkup}</div> : null}
+      {!maintenance ? <div className={layout.quantity}><span>{tab === "pickup" || tab === "remaining" ? "QTY REMAINING" : "QTY"}</span>{qtyMarkup}</div> : null}
     </div>;
   };
 

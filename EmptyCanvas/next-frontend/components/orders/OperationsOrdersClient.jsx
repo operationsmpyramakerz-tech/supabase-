@@ -1,7 +1,7 @@
 "use client";
 import { orderHandoffState, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
-import { operationsArrivedItemVisible, operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType } from "../../lib/operations-remaining-status.mjs";
+import { operationsArrivedItemVisible, operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType, operationsPickupRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
 import { isPartiallyDeliveredOrder } from "../../lib/order-partial-delivery.mjs";
 
@@ -44,7 +44,6 @@ const OPERATIONS_EXPORT_COLUMNS = [
 const STATUS_TABS = [
   { key: "all", label: "All", icon: "layers" },
   { key: "pickup", label: "Pickup", icon: "package" },
-  { key: "remaining", label: "Remaining", icon: "pause-circle" },
   { key: "received", label: "Shipping", icon: "truck" },
   { key: "delivered", label: "Delivered", icon: "check-circle" },
   { key: "archive", label: "Archive", icon: "archive" },
@@ -359,12 +358,17 @@ function buildGroups(rows) {
 }
 
 function groupMatchesTab(group, tab) {
-  return operationsMatchesTab({ ...group, maintenance: isMaintenance(group.orderType) }, tab);
+  const maintenance = isMaintenance(group.orderType);
+  if (tab === "pickup") {
+    const hasPickupRows = itemsForOperationsTab(group.items, tab).length > 0;
+    return operationsMatchesTab({ ...group, maintenance, hasRemaining: hasPickupRows, hasPickupRows }, tab);
+  }
+  return operationsMatchesTab({ ...group, maintenance }, tab);
 }
 
 
 function groupsForTab(groups, orders, tab) {
-  if (tab === "pickup" || tab === "approved") {
+  if (tab === "approved") {
     const scopedRows = groups.filter(group => groupMatchesTab(group, tab)).flatMap(group => group.items.filter(item => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), tab)));
     return buildGroups(scopedRows);
   }
@@ -373,7 +377,10 @@ function groupsForTab(groups, orders, tab) {
 
 function itemsForOperationsTab(items, tab) {
   const source = Array.isArray(items) ? items : [];
-  if (tab === "remaining") return source.filter((item) => Math.abs(remainingQuantity(item)) > 1e-9);
+  if (tab === "pickup" || tab === "remaining") return source.filter(item => operationsPickupRowMatches({
+    stage: statusIndex(item?.status), decision: itemDecision(item),
+    remaining: item?.quantityRemaining ?? remainingQuantity(item),
+  }));
   if (tab === "received") return source.filter((item) => statusIndex(item?.status) === 3 && (isMaintenance(item?.orderType) || Math.abs(receivedQuantity(item)) > 1e-9));
   if (tab === "delivered") return source.filter((item) => operationsArrivedItemVisible({
     stage: statusIndex(item?.status),
@@ -553,12 +560,16 @@ function statusVars(group) {
 }
 
 function StatusPill({ group, tab = "", className = "co-status-btn" }) {
+  if (tab === "pickup") {
+    const colors = STATUS_COLORS.approved;
+    return <span className={className} style={{ "--tag-bg": colors.bg, "--tag-fg": colors.fg, "--tag-border": colors.bd }}>Ready for Pickup</span>;
+  }
   const handoff = group.hasApproved ? orderHandoffState(group) : "";
   if (handoff) {
     const colors = handoff === "ready" || handoff === "collected" ? STATUS_COLORS.approved : handoff === "preparing" ? STATUS_COLORS.received : STATUS_COLORS["under-supervision"];
     return <span className={className} style={{ "--tag-bg": colors.bg, "--tag-fg": colors.fg, "--tag-border": colors.bd }}>{HANDOFF_LABELS[handoff] || "Handoff pending"}</span>;
   }
-  const forceShipping = tab === "received" && group.stage === 3;
+  const forceShipping = tab === "received" && (group.stage === 3 || group.hasShipping);
   const partialDelivered = (tab === "all" || tab === "delivered") && isPartiallyDeliveredOrder({
     stage: group.stage,
     hasRemaining: group.hasRemaining,

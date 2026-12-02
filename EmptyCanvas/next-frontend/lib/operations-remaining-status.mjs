@@ -6,6 +6,7 @@ export function operationsTabForType(tab, type) {
   const key = String(tab || "all").trim().toLowerCase();
   const maintenance = String(type || "").toLowerCase().replace(/[^a-z]/g, "") === "requestmaintenance";
   if (key === "approved") return maintenance ? "approved" : "pickup";
+  if (key === "remaining") return maintenance ? "approved" : "pickup";
   return key;
 }
 
@@ -27,12 +28,13 @@ export function operationsMatchesTab(group = {}, tab = "all") {
     case "all": return step < 5;
     case "archive": return step >= 5;
     // A partially received order must be visible in BOTH buckets: its
-    // outstanding components in Remaining and its arrived components in
+    // outstanding components in Pickup and its arrived components in
     // Delivered. The group status must not suppress the arrived portion.
     case "delivered": return step === 4;
     case "remaining": return outstanding;
     case "received": return step < 5 && (step === 3 || Boolean(group.hasShipping)) && (Boolean(group.maintenance) || Boolean(group.hasShipping) || Boolean(group.hasReceived));
-    case "pickup": return step <= 2 && Boolean(group.hasApproved) && !group.maintenance && orderHandoffState(group) === "ready";
+    case "pickup": return !group.maintenance && group.hasPickupRows !== false &&
+      (outstanding || (step <= 2 && Boolean(group.hasApproved) && orderHandoffState(group) === "ready"));
     case "approved": return step <= 2 && Boolean(group.hasApproved) && Boolean(group.maintenance);
     case "rejected": return false; // historical decisions remain visible in All/Archive only
     default: return false;
@@ -70,4 +72,13 @@ export function operationsEffectiveApprovalStage(stage, hasApproved, hasRejected
 
 export function operationsApprovalRowMatches(stage, decision, tab) {
   return Number(stage) < 3 && (tab === "approved" || tab === "pickup") && decision === "approved";
+}
+
+// A row may contribute to both Pickup and Shipping without changing its
+// persisted status or duplicating its received quantity. Initial receipts
+// still require approval and group-level warehouse readiness.
+export function operationsPickupRowMatches({ stage = 1, decision = "", remaining = 0 } = {}) {
+  const step = Number(stage) || 1;
+  if (step >= 5 || decision === "rejected" || Math.abs(Number(remaining) || 0) <= 1e-9) return false;
+  return step >= 3 || decision === "approved";
 }

@@ -13,7 +13,7 @@ const logic = read('lib/order-search-hotpath.js').replace(/^import .*;\s*$/gm,''
 const paging = read('lib/order-pagination.js').replace(/^import .*;\s*$/gm,'').replace(/\bexport /g,'');
 const server = data.slice(data.indexOf('const PAGE_LIMIT'),data.indexOf('export async function loadOperationsOrdersInitialPage')).replace(/\bexport /g,'');
 const client = read('components/orders/OperationsOrdersClient.jsx');
-const ui = vm.runInNewContext(`${client.slice(client.indexOf('function text('),client.indexOf('function splitOrderDisplayQuantity'))}\n({buildGroups, groupsForTab})`, {...status});
+const ui = vm.runInNewContext(`${client.slice(client.indexOf('function text('),client.indexOf('function splitOrderDisplayQuantity'))}\n({buildGroups, groupsForTab, itemsForOperationsTab})`, {...status});
 const row=(n,id,type='Request Products',state='Under Supervision',approval=null,extra={})=>({id:String(id),order_number:n,order_type:type,status:state,sv_approval:approval,quantity_requested:1,quantity_progress:1,quantity_received_by_operations:0,quantity_remaining:1,team_member_id:'owner',team_member_name:'School',notion_created_time:'2026-11-17T10:00:00Z',...extra});
 const sample = [
   row(151,1510,'Request Maintenance'),
@@ -70,7 +70,7 @@ for(const rpc of [true,false]) {
     const {load}=harness(sample,{rpc});
     const all=await load({});
     assert.equal(ui.buildGroups(all.items).find(g=>g.orderIdLabel==='ORD-106').state,'approved');
-    for(const options of [{tab:'pickup'},{tab:'approved'},{statuses:['approved']},{tab:'pickup',query:'ORD-106'}]) {
+    for(const options of [{tab:'pickup',query:'ORD-106'},{tab:'approved',query:'ORD-106'},{statuses:['approved'],query:'ORD-106'},{tab:'remaining',query:'ORD-106'}]) {
       const result=await load(options);
       assert.deepEqual(plain(result.items.map(r=>r.orderIdNumber)),[106]);
       assert.equal(result.items[0].quantity,-3);
@@ -97,14 +97,14 @@ for(const rpc of [true,false]) {
     assert.equal(withdrawal.items.length,0);
   });
 }
-test('removed Rejected tab, shipping and delivered orders do not leak into Pickup',async()=>{
+test('removed Rejected and Remaining tabs; only outstanding shipping rows stay in Pickup',async()=>{
   const {load}=harness();
   const result=await load({tab:'rejected'});
   assert.equal(result.items.length,0);
   assert.equal(result.pageInfo.hasMore,false);
   const all = await load({tab:'all'});
   assert.equal(ui.buildGroups(all.items).find(g=>g.orderIdLabel==='ORD-104').hasRejected,true);
-  assert.deepEqual(plain((await load({tab:'pickup'})).items.map(r=>r.orderIdNumber)),[106]);
+  assert.deepEqual(plain((await load({tab:'pickup'})).items.map(r=>r.orderIdNumber)),[106,105]);
   assert.equal(status.operationsApprovalRowMatches(3,'approved','approved'),false);
   assert.equal(status.operationsApprovalRowMatches(4,'approved','approved'),false);
   assert.equal(status.operationsApprovalRowMatches(5,'approved','approved'),false);
@@ -132,13 +132,14 @@ test('Pickup filters handoff before pagination, including all excluded states, e
   const states = ['pending_accounts','preparing','review_pending','invalid','unavailable','legacy','not_applicable','collected','ready'];
   const rows = states.map((state,i)=>row(220-i,2200-i,'Request Products','In progress','Approved'));
   rows.push(row(212,3000,'Request Products','Pending','Rejected'));
-  rows.push(row(211,3001,'Request Products','Shipped','Approved',{quantity_received_by_operations:1}));
+  rows.push(row(211,3001,'Request Products','Shipped','Approved',{quantity_received_by_operations:1,quantity_remaining:0}));
   rows.push(row(210,3002,'Request Products','Archive','Approved'));
   const handoffs=Object.fromEntries(states.map((state,i)=>[220-i,state]));
   handoffs[211]='ready';handoffs[210]='ready';
   const {load}=harness(rows,{handoffs});
   const result=await load({type:'requestproducts',tab:'pickup',limit:1});
-  assert.deepEqual(plain(result.items.map(r=>r.id)),['2192']); // approved part only
+  assert.deepEqual(plain(result.items.map(r=>r.id)),['2192','3000']); // full group context for detail eligibility
+  assert.deepEqual(plain(ui.itemsForOperationsTab(result.items,'pickup').map(r=>r.id)),['2192']); // approved part only
   assert.equal(result.items[0].handoffState,'ready');
   assert.deepEqual(plain((await load({type:'requestproducts',tab:'pickup',query:'ORD-219'})).items),[]);
   assert.equal(ui.groupsForTab(ui.buildGroups((await load({type:'requestproducts'})).items),(await load({type:'requestproducts'})).items,'pickup').length,1);
@@ -155,3 +156,38 @@ test('Pickup scope is checked on all rows before handoff enrichment',async()=>{
   assert.deepEqual(plain((await load({type:'requestproducts',tab:'pickup'})).items.map(r=>r.orderIdNumber)),[200]);
   assert.ok(handoffCalls.every(ids=>!ids.includes(201)));
 });
+
+// The same real order can occupy both tabs at once. Each tab projects only
+// its own quantity; stock/receipt mutations continue using persisted row IDs.
+for (const rpc of [true,false]) {
+  test(`Partial pickup, another receipt, partial delivery, full pickup (${rpc?'RPC':'REST'})`, async()=>{
+    const number=185;
+    const item=(id,requested,received,remaining,state='Shipped')=>row(number,id,'Request Products',state,'Approved',{
+      quantity_requested:requested,quantity_progress:requested,quantity_received_by_operations:received,quantity_remaining:remaining
+    });
+    const rows=[item(1851,10,4,6),item(1852,8,0,8),item(1853,3,3,0)];
+    async function assertSlices(pickupExpected, shippingExpected, deliveredExpected=[]) {
+      const {load}=harness(rows,{rpc,handoffs:{185:'collected'}});
+      for(const [tab,expected,field] of [['pickup',pickupExpected,'quantityRemaining'],['received',shippingExpected,'quantityReceived'],['delivered',deliveredExpected,'quantityReceived']]){
+        const response=await load({type:'requestproducts',tab});
+        const groups=ui.groupsForTab(ui.buildGroups(response.items),response.items,tab);
+        assert.equal(groups.length, expected.length ? 1 : 0, tab);
+        const visible=groups.flatMap(g=>ui.itemsForOperationsTab(g.items,tab));
+        assert.deepEqual(plain(visible.map(i=>[i.id,i[field]])),expected,tab);
+      }
+      const legacy=await load({type:'requestproducts',tab:'remaining'});
+      assert.deepEqual(plain(ui.itemsForOperationsTab(legacy.items,'pickup').map(i=>[i.id,i.quantityRemaining])),pickupExpected);
+    }
+    await assertSlices([['1851',6],['1852',8]],[['1851',4],['1853',3]]);
+    rows[0]=item(1851,10,7,3);
+    await assertSlices([['1851',3],['1852',8]],[['1851',7],['1853',3]]);
+    rows[0]=item(1851,10,7,3,'Arrived');
+    rows[2]=item(1853,3,3,0,'Arrived');
+    await assertSlices([['1851',3],['1852',8]],[],[['1851',7],['1853',3]]);
+    // Existing receive-remaining SQL separates the delivered and new batches.
+    rows[0]=item(1851,7,7,0,'Arrived');
+    rows.push(item(1854,3,3,0));
+    rows[1]=item(1852,8,8,0);
+    await assertSlices([],[['1852',8],['1854',3]],[['1851',7],['1853',3]]);
+  });
+}
