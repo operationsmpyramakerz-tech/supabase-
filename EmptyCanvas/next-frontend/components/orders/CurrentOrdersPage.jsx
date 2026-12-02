@@ -77,7 +77,7 @@ export default async function CurrentOrdersPage({ workspace = null, searchParams
   }
 
   const scopePolicy = await orderUiScopePolicy(gate.account, {
-    details: "orders.my.view_details", edit: "orders.my.edit", archive: "orders.my.archive", unarchive: "orders.my.unarchive",
+    details: "orders.my.view_details", history: "orders.my.history", edit: "orders.my.edit", archive: "orders.my.archive", unarchive: "orders.my.unarchive",
     delete: "orders.my.delete", export: "orders.my.export",
   });
   const orders = Array.isArray(ordersPayload)
@@ -103,7 +103,7 @@ export default async function CurrentOrdersPage({ workspace = null, searchParams
         scopePolicy={scopePolicy}
         bootstrapWarnings={[]}
         permissions={Object.fromEntries([
-          ["view_details", "orders.my.view_details"], ["edit", "orders.my.edit"], ["archive", "orders.my.archive"],
+          ["view_details", "orders.my.view_details"], ["history", "orders.my.history"], ["edit", "orders.my.edit"], ["archive", "orders.my.archive"],
           ["unarchive", "orders.my.unarchive"], ["delete", "orders.my.delete"],
           ["export", "orders.my.export"],
         ].map(([action, key]) => [action, ["edit", "archive", "unarchive", "delete"].includes(action)

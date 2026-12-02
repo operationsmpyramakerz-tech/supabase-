@@ -869,7 +869,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
         columns: options?.columns || [],
         instruction: options?.instruction || null,
         signatureLabels: options?.signatureLabels || null,
-        sortMode: options?.sortMode || "product-tag",
+        sortMode: options?.sortMode || "no-tag",
         repeatedComponentMode: options?.repeatedComponentMode || "merge",
       }),
     });

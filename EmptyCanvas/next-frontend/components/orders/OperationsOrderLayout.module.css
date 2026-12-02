@@ -1,14 +1,18 @@
-/* Scoped to the redesigned Operations Orders detail dialog. */
+/* Shared by the redesigned Operations Orders and Current Orders detail dialogs. */
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign,
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign {
   display: flex !important;
   flex-direction: column !important;
   overflow: visible !important;
   min-height: 0 !important;
 }
+:global(body.order-modal-fit-screen.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign > :global(.co-modal-header),
 :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-header) {
   flex: 0 0 auto !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign > :global(.co-modal-scroll-region),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-scroll-region),
+:global(body.order-modal-fit-screen.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign > :global(.co-modal-scroll-region),
 :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-scroll-region) {
   display: block !important;
   flex: 1 1 auto !important;
@@ -28,6 +32,7 @@
   min-width: 0;
   flex: none;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign .toolbar :global(.order-component-search),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search) {
   --order-search-size: 40px;
   height: 42px !important;
@@ -38,10 +43,12 @@
   flex: 0 0 auto;
   box-shadow: none !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign .toolbar :global(.order-component-search.is-expanded),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search.is-expanded) {
   width: auto !important;
   flex: 1 1 0;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign .toolbar :global(.order-component-search__toggle),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search__toggle) {
   width: 40px !important;
   height: 40px !important;
@@ -51,15 +58,18 @@
   background: #111318 !important;
   color: #fff !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign .toolbar :global(.order-component-search__input),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search__input) {
   font-size: 13px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign .toolbar :global(.order-sort-menu-wrap),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-sort-menu-wrap) {
   flex: none !important;
   position: relative;
   width: auto !important;
   min-width: 0 !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign .toolbar :global(.ro-action-btn),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.ro-action-btn) {
   display: inline-flex !important;
   align-items: center !important;
@@ -77,7 +87,9 @@
   color: #16181d !important;
   box-shadow: none !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign .toolbar :global(.ro-action-btn) svg,
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.ro-action-btn) svg,
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign .toolbar :global(.order-component-search__toggle) svg,
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign .toolbar :global(.order-component-search__toggle) svg {
   width: 18px !important;
   height: 18px !important;
@@ -145,6 +157,7 @@
   min-width: 0;
   margin: 0 !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item) {
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) minmax(52px, auto) !important;
@@ -153,6 +166,7 @@
   padding: 12px 10px !important;
 }
 
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-title .co-item-name),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-title .co-item-name) {
   font-size: 13px !important;
   line-height: 1.4 !important;
@@ -181,11 +195,13 @@
 .quantity > strong,
 .quantity :global(.sv-qty-new) { font-size: 19px; line-height: 1.2; font-weight: 850; }
 .quantity :global(.sv-qty-diff) { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-sub),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-sub) {
   font-size: 12px !important;
   line-height: 1.5 !important;
   overflow-wrap: anywhere;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-right),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right) {
   grid-column: 1 / -1 !important;
   grid-template-columns: minmax(0, 1fr) !important;
@@ -258,6 +274,7 @@
      which briefly over-report their dynamic viewport height. The explicit
      overlay class scopes the geometry to operations details only. */
   :global(body .next-classic-orders-parity .co-modal-overlay.is-open).operationsOverlay,
+  :global(body.order-modal-fit-screen.current-orders-page .next-classic-orders-parity .co-modal-overlay.is-open).operationsOverlay,
   :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .co-modal-overlay.is-open).operationsOverlay {
     position: fixed !important;
     inset: var(--operations-visible-top, 0px) 0 auto !important;
@@ -271,7 +288,9 @@
     overflow: hidden !important;
   }
 
+  :global(body .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-current-order-modal).redesign,
   :global(body .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-operations-order-modal).redesign,
+  :global(body.order-modal-fit-screen.current-orders-page .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-current-order-modal).redesign,
   :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-operations-order-modal).redesign {
     box-sizing: border-box !important;
     margin: 0 !important;
@@ -284,7 +303,9 @@
     display: flex !important;
     flex-direction: column !important;
   }
+  :global(body .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-current-order-modal).redesign::after,
   :global(body .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-operations-order-modal).redesign::after,
+  :global(body.order-modal-fit-screen.current-orders-page .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-current-order-modal).redesign::after,
   :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity) .operationsOverlay > :global(.co-modal-dialog.next-operations-order-modal).redesign::after {
     content: none !important;
     display: none !important;
@@ -295,6 +316,7 @@
     flex: 0 0 auto !important;
   }
   :global(body .next-classic-orders-parity) .operationsOverlay > .redesign > :global(.co-modal-scroll-region),
+  :global(body.order-modal-fit-screen.current-orders-page .next-classic-orders-parity) .operationsOverlay > .redesign > :global(.co-modal-scroll-region),
   :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity) .operationsOverlay > .redesign > :global(.co-modal-scroll-region) {
     display: block !important;
     flex: 1 1 auto !important;
@@ -318,62 +340,76 @@
 
 /* Match the reviewed header, while retaining Operations-only menu, edit and
    row actions. Nothing applies to Receive / Edit / other nested dialogs. */
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.co-modal-header),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.co-modal-header) {
   padding-inline: 42px !important;
   min-width: 0 !important;
   box-sizing: border-box !important;
   text-align: center !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.co-modal-head-left),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.co-modal-head-left) {
   width: 100% !important;
   min-width: 0 !important;
   text-align: center !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.co-modal-status),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.co-modal-status) {
   padding: 0 !important;
   text-align: center !important;
   overflow-wrap: anywhere !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign > :global(.co-modal-more),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-more) {
   top: 16px !important;
   left: 18px !important;
   z-index: 10 !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign > :global(.co-modal-more) :global(.co-modal-more-btn),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-more) :global(.co-modal-more-btn) {
   width: 38px !important;
   height: 38px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-modal-summary),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-modal-summary) {
   margin-top: 8px !important;
   gap: 6px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-modal-summary > div),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-modal-summary > div) {
   min-height: 50px !important;
   padding: 8px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-modal-summary > div > span:first-child),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-modal-summary > div > span:first-child) {
   font-size: 9px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-modal-summary strong),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-modal-summary strong) {
   font-size: 12px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-left),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-left) {
   width: 100% !important;
   min-width: 0 !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-title .co-item-name),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-title .co-item-name) {
   white-space: normal !important;
   overflow-wrap: anywhere !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-link),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-link) {
   width: 28px !important;
   height: 28px !important;
   flex: 0 0 28px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-link svg),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-link svg) {
   width: 15px !important;
   height: 15px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-right),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right) {
   display: flex !important;
   flex-wrap: wrap !important;
@@ -381,11 +417,13 @@
   gap: 6px !important;
   max-width: 100% !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item .co-item-right .req-ops-reject),
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item .co-item-right .req-ops-reject) {
   flex: 0 0 auto;
   min-height: 32px !important;
   font-size: 11px !important;
 }
+:global(body.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign :global(.next-current-order-item).maintenanceItem,
 :global(body.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign :global(.next-operations-order-item).maintenanceItem {
   grid-template-columns: minmax(0, 1fr) !important;
 }
@@ -417,10 +455,12 @@
 .approvedCopy > small { font-size: 12px; color: #376d48; }
 .approvedLabel { background: #c4ebce; border-radius: 999px; padding: 5px 9px; font-size: 11px; font-weight: 800; flex: none; }
 @media (max-width: 768px) {
+  :global(body.order-modal-fit-screen.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign > :global(.co-modal-more),
   :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-more) {
     top: 5px !important;
     left: 10px !important;
   }
+  :global(body.order-modal-fit-screen.current-orders-page .next-classic-orders-parity .next-current-order-modal).redesign > :global(.co-modal-header),
   :global(body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity .next-operations-order-modal).redesign > :global(.co-modal-header) {
     padding-inline: 40px !important;
   }
@@ -435,3 +475,19 @@
   max-width: 100%;
   margin: 5px 0 6px !important;
 }
+
+/* A saved rejection remains inspectable without showing a status pill. */
+.rejectionReason {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  color: #a12d23;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 0;
+  cursor: pointer;
+}
+.rejectionReason svg { width: 14px; height: 14px; }
+:global(html[data-theme="dark"]) .rejectionReason { color: #fca5a5; }

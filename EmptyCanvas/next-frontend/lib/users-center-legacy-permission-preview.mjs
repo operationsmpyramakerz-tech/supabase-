@@ -6,7 +6,7 @@ import { featureModuleForPage } from './users-center-page-feature-map.mjs';
 const READ_ACTION = /(?:^|\.)(?:view|view_details|details|read|export|download|pdf|report|analysis|financial_analysis|sla_view|checklist_view|preferences|tracking)(?:$|\.)/;
 const NEVER_INHERIT = new Set([
   'orders.operations.delete', // New destructive capability must be explicitly granted.
-  'orders.operations.history', 'orders.review.history', // Audit history is explicit opt-in.
+  'orders.operations.history', 'orders.review.history', 'orders.my.history', // Audit history is explicit opt-in.
   'expenses.users.edit', // Password-free expense edits require an explicit grant.
   'account.signature_settings_manage', // Global approval settings must never inherit Page Access.
   'preparing.stages.__granular', 'preparing.tabs.__granular',

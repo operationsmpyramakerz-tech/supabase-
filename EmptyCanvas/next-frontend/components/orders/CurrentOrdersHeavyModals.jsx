@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderPriorityBadge from "./OrderPriorityBadge";
@@ -11,6 +11,8 @@ import OrderComponentSearch, { matchesOrderComponentSearch } from "./OrderCompon
 import { MaintenanceComponentCards } from "./MaintenanceComponentCards";
 import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
 import { hasOutstandingOrderItem } from "../../lib/order-partial-delivery.mjs";
+import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
+import layout from "./OperationsOrderLayout.module.css";
 
 const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: false });
 
@@ -100,6 +102,20 @@ function effectiveQuantity(item) {
 
 function itemTotal(item) {
   return effectiveQuantity(item) * finite(item?.unitPrice ?? item?.unit_price ?? item?.price);
+}
+
+// Keep the existing tab quantity semantics and one cost source for rows and
+// Grand Total, independent of search and progressive rendering.
+function displayedCurrentQuantity(item, tab) {
+  if (tab === "remaining") return remainingQuantity(item);
+  if (tab === "shipped" && Math.abs(receivedQuantity(item)) > 1e-9) return receivedQuantity(item);
+  return baseQuantity(item);
+}
+
+function displayedCurrentTotal(item, tab) {
+  if (tab !== "remaining" && tab !== "shipped") return itemTotal(item);
+  const unit = finite(item?.unitPrice ?? item?.unit_price ?? item?.price);
+  return Math.abs(displayedCurrentQuantity(item, tab)) * Math.abs(unit);
 }
 
 function hasPartialRemaining(item) {
@@ -261,15 +277,44 @@ function ProgressTrack({ value }) {
 
 function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onExport, permissions, actionError }) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const [sortMode, setSortMode] = useState("product-tag");
+  const [sortMode, setSortMode] = useState("no-tag");
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const canHistory = permissions?.history === true;
+  const historyNumber = /^ORD-([1-9]\d{0,9})$/i.exec(text(group?.orderIdLabel))?.[1];
   const [componentSearch, setComponentSearch] = useState("");
   const moreRef = useRef(null);
+  const overlayRef = useRef(null);
+
+  // Same bottom-sheet viewport and safe-area clearance as Operations Orders.
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    if (!overlay) return undefined;
+    const viewport = window.visualViewport;
+    const update = () => {
+      const height = Math.min(window.innerHeight, viewport?.height ?? window.innerHeight);
+      const offsetTop = Math.max(0, viewport?.offsetTop ?? 0);
+      if (Number.isFinite(height) && height > 0) {
+        overlay.style.setProperty("--operations-visible-height", `${Math.floor(height)}px`);
+        overlay.style.setProperty("--operations-visible-top", `${Math.floor(offsetTop)}px`);
+      }
+    };
+    update();
+    window.addEventListener("resize", update);
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+    };
+  }, [group?.key]);
 
   useEffect(() => {
     if (!group) return undefined;
     const onKey = (event) => {
       if (event.key !== "Escape") return;
+      if (historyOpen && canHistory) { setHistoryOpen(false); return; }
       if (downloadOpen) {
         event.preventDefault();
         setDownloadOpen(false);
@@ -293,22 +338,22 @@ function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onEx
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.body.classList.remove("co-modal-open");
     };
-  }, [group, moreOpen, downloadOpen, onClose]);
+  }, [group, moreOpen, downloadOpen, historyOpen, canHistory, onClose]);
 
-  useEffect(() => { setMoreOpen(false); setDownloadOpen(false); setSortMode("product-tag"); setComponentSearch(""); }, [group?.key, tab]);
+  useEffect(() => { setMoreOpen(false); setDownloadOpen(false); setHistoryOpen(false); setSortMode("no-tag"); setComponentSearch(""); }, [group?.key, tab]);
 
   const archived = group.status === "archive";
   const may = (action) => permissions?.[action] !== false;
   const canUseMenu = (action) => permissions?.[action] === true;
   const hasMenuAction = archived ? (canUseMenu("unarchive") || canUseMenu("delete")) : (canUseMenu("edit") || canUseMenu("archive") || canUseMenu("delete"));
   const maintenance = isMaintenanceOrder(group.orderType);
-  const headerTitle = orderTypeHeaderTitle(group.orderType, group.orderTypeColor, statusLabel(group.status));
   const typeMeta = orderTypeMeta(group.orderType, group.orderTypeColor);
   // Grouping can be expensive on long orders. Opening menus or receipt panels
   // must not re-sort every item unless the selected order/filter actually changes.
   // Maintenance has no stock receiving quantity. In Shipping it must display
   // the whole maintenance report, not the stock-oriented received-qty subset.
   const tabItems = useMemo(() => maintenance ? group.items : itemsForCurrentTab(group.items, tab), [group.items, tab, maintenance]);
+  const grandTotal = useMemo(() => tabItems.reduce((sum, item) => sum + displayedCurrentTotal(item, tab), 0), [tabItems, tab]);
   const groupedItems = useMemo(() => {
     const matches = componentSearch.trim()
       ? tabItems.filter((item) => matchesOrderComponentSearch(item, componentSearch))
@@ -326,7 +371,6 @@ function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onEx
     const qtyEditedRaw = supervisorEditedQuantity(item);
     const hasEdited = qtyEditedRaw !== null && qtyEditedRaw !== undefined && qtyEditedRaw !== "" && finite(qtyEditedRaw) !== qtyRequested;
     const base = baseQuantity(item);
-    const received = receivedQuantity(item);
     const remaining = remainingQuantity(item);
     const stage = statusIndex(item?.status);
     const itemStatus = tab === "remaining"
@@ -339,33 +383,32 @@ function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onEx
     const itemReason = rejectedReason(item);
     const safeUrl = text(item?.productUrl);
     const partialRemaining = tab === "all" && !maintenance && hasPartialRemaining(item);
-    const visibleQty = tab === "remaining" ? remaining : tab === "shipped" && Math.abs(received) > 1e-9 ? received : base;
+    const visibleQty = displayedCurrentQuantity(item, tab);
     const qtyMarkup = partialRemaining
       ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(base)}</span><strong className="sv-qty-new">{formatQuantity(remaining)}</strong></span>
       : hasEdited && tab !== "remaining" && tab !== "shipped"
         ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(qtyRequested)}</span><strong className="sv-qty-new">{formatQuantity(base)}</strong></span>
         : <strong>{formatQuantity(visibleQty)}</strong>;
-    const displayTotal = (tab === "remaining" || tab === "shipped") ? Math.abs(visibleQty) * Math.abs(finite(item?.unitPrice ?? item?.unit_price ?? item?.price)) : itemTotal(item);
+    const displayTotal = displayedCurrentTotal(item, tab);
     return (
-      <div className="co-item" key={text(item?.id) || index}>
+      <div className="co-item next-current-order-item" key={text(item?.id) || index}>
         <div className="co-item-left">
           <div className="co-item-title">
             <div className="co-item-name">{text(item?.productName) || "Unknown Product"}</div>
             {/^[hH][tT][tT][pP][sS]?:\/\//.test(safeUrl) ? <a className="co-item-link" href={safeUrl} target="_blank" rel="noopener noreferrer" title="Open link" aria-label="Open component link"><ClassicOrderIcon name="external-link" /></a> : null}
           </div>
-          {!maintenance ? <div className="co-item-sub">Unit: {formatMoney(item?.unitPrice)} · Total: {formatMoney(displayTotal)}</div> : null}
+          {!maintenance ? <div className="co-item-sub">Unit: {formatMoney(item?.unitPrice ?? item?.unit_price ?? item?.price)} · Total: {formatMoney(displayTotal)}</div> : null}
         </div>
-        <div className="co-item-right">
-          {!maintenance ? <div className="co-item-total">{tab === "remaining" ? "Qty remaining:" : "Qty:"} {qtyMarkup}</div> : null}
-          {!maintenance ? <StatusPill status={itemStatus} className="co-item-status" reason={itemReason} onReason={onReason} /> : null}
-        </div>
+        {!maintenance ? <div className={layout.quantity}><span>{tab === "remaining" ? "QTY REMAINING" : "QTY"}</span>{qtyMarkup}</div> : null}
+        {/* Keep access to a saved rejection reason, without a component status badge. */}
+        {!maintenance && itemStatus === "rejected" && itemReason && onReason ? <div className="co-item-right"><button type="button" className={layout.rejectionReason} onClick={() => onReason(itemReason)}><ClassicOrderIcon name="info" /><span>View rejection reason</span></button></div> : null}
       </div>
     );
   };
 
   return (
-    <div className="co-modal-overlay is-open" aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="co-modal-dialog" role="dialog" aria-modal="true" aria-label={`${group.orderIdLabel} details`}>
+    <div ref={overlayRef} className={`co-modal-overlay is-open ${layout.operationsOverlay}`} aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className={`co-modal-dialog next-current-order-modal ${layout.redesign}`} role="dialog" aria-modal={historyOpen && canHistory ? undefined : true} aria-hidden={historyOpen && canHistory ? true : undefined} aria-label={`${group.orderIdLabel} details`}>
         <span className="co-modal-type-badge" style={{ "--co-order-type-accent": typeMeta.accent, "--co-order-type-accent-dark": typeMeta.accentDark }} aria-hidden="true"><ClassicOrderIcon name={typeMeta.icon} /></span>
         {hasMenuAction ? <div className="co-modal-more" ref={moreRef}>
           <button type="button" className="co-modal-more-btn" aria-label="Order actions" aria-haspopup="menu" aria-expanded={moreOpen} disabled={busy} onClick={() => setMoreOpen((state) => !state)}><span className="co-modal-more-dots" aria-hidden="true">⋮</span></button>
@@ -378,12 +421,18 @@ function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onEx
             </div>
           ) : null}
         </div> : null}
-        <button type="button" className="co-modal-close" disabled={busy} onClick={onClose} aria-label="Close order details" />
+        <button type="button" className={layout.operationsClose} disabled={busy} onClick={onClose} aria-label="Close order details"><ClassicOrderIcon name="x" /></button>
 
-        <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status">{headerTitle}</div><div className="co-modal-status-sub" hidden /></div></div>
+        <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status">{group.orderIdLabel || typeMeta.label}</div></div></div>
         <div className="co-modal-scroll-region">
         {busy ? <p role="status" className="co-submodal-error" style={{color:"inherit"}}>Working…</p> : null}
         {actionError ? <p className="co-submodal-error" role="alert">{actionError}</p> : null}
+        <div className={layout.toolbar}>
+          <OrderComponentSearch key={`${group.key}:${tab}`} value={componentSearch} onChange={setComponentSearch} disabled={busy} collapseOnToggle />
+          {may("export") ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" onClick={() => setDownloadOpen(true)} disabled={busy}><ClassicOrderIcon name="download" /></button> : null}
+          {canHistory && historyNumber ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Order history" title="History" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)} disabled={busy}><HistoryIcon /></button> : null}
+          {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag /> : null}
+        </div>
         <div className="next-current-order-modal-summary" aria-label="Order summary">
           <div><span>Created Date</span><strong>{formatDate(orderCreatedDate(group))}</strong></div>
           <div><span>Delivery Date</span><strong>{formatDate(orderDeliveryDate(group))}</strong></div>
@@ -422,17 +471,10 @@ function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onEx
               </div>
             </div>
           ) : null}
-          <div className="co-modal-actions ro-actions ro-actions--right order-group-sort-actions order-modal-search-actions order-detail-toolkit">
-            <OrderComponentSearch key={`${group.key}:${tab}`} value={componentSearch} onChange={setComponentSearch} disabled={busy} />
-            {may("export") ? <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => setDownloadOpen(true)} disabled={busy}><ClassicOrderIcon name="download" /><span>Download</span></button> : null}
-            {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} /> : null}
-          </div>
-          {!maintenance ? <div className="co-modal-meta co-modal-meta--after-actions">
-            <div className="co-meta-row co-meta-row--reason"><span>Reason</span><strong>{group.reason}</strong></div>
-          </div> : null}
+          {!maintenance ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{group.reason}</strong></div> : null}
           {maintenance ? <div className="next-maintenance-parity next-maintenance-details-embed">
             <MaintenanceComponentCards items={tabItems} query={componentSearch} onClearSearch={() => setComponentSearch("")} />
-          </div> : <ProgressiveOrderGroups
+          </div> : <div className={`${layout.componentsFrame} ${componentSearch.trim() ? layout.filtered : ""}`} aria-label="Order components"><ProgressiveOrderGroups
             groups={groupedItems}
             mode={sortMode}
             query={componentSearch}
@@ -440,9 +482,11 @@ function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onEx
             onClearSearch={() => setComponentSearch("")}
             resetKey={JSON.stringify([group?.key, tab, sortMode, componentSearch])}
             renderItem={renderItem}
-          />}
+          /></div>}
+          {!maintenance ? <div className={layout.grandTotal} aria-label="Grand total for all components in this view"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div> : null}
         </div>
         </div>
+        {historyOpen && canHistory && historyNumber ? <OrderHistoryTimeline key={historyNumber} number={historyNumber} label={group.orderIdLabel} audience="current" onClose={() => setHistoryOpen(false)} /> : null}
         {may("export") ? <OrderDownloadModal
           open={downloadOpen}
           title={`Download ${group.orderIdLabel}`}

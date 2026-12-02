@@ -9,7 +9,7 @@ const text = value => String(value ?? "").trim();
 function failure(message, status) { const e = new Error(message); e.status = status; throw e; }
 
 export async function loadOrderHistory(account, number, { audience = "operations" } = {}) {
-  if (audience !== "operations" && audience !== "review") failure("Invalid history audience.", 400);
+  if (audience !== "operations" && audience !== "review" && audience !== "current") failure("Invalid history audience.", 400);
   if (!validHistoryNumber(number)) failure("Invalid order number.", 400);
   if (text(process.env.SUPABASE_ORDERS_TABLE || "orders") !== "orders") failure("Order history is unavailable for this data source.", 503);
   // Authorize EVERY row of the order, not only a client-supplied component id.
@@ -25,6 +25,22 @@ export async function loadOrderHistory(account, number, { audience = "operations
     // cannot bind the RPC identity to the authorized reviewer school.
     if (rows.some(row => !ids.has(text(row.team_member_id))
       || /^created from proposal:/i.test(text(row.issue_description)))) failure("Order history is outside your assigned reviewer schools.", 403);
+  } else if (audience === "current") {
+    const [viewScope, detailScope, historyScope] = await Promise.all([
+      resolveOrderScope(account, "orders.my.view"),
+      resolveOrderScope(account, "orders.my.view_details"),
+      resolveOrderScope(account, "orders.my.history"),
+    ]);
+    const self = text(account?.teamMemberId || account?.userSupabaseId);
+    // My Orders without the row-scope switch means OWN, not global access.
+    // Audit history also requires a stored owner ID: a legacy name match is
+    // not sufficient to bind ownership to the identity-guarded RPC.
+    const allows = (row, scope) => Boolean(text(row.team_member_id))
+      && (scope.scope === null
+        ? Boolean(self) && text(row.team_member_id) === self
+        : visibleOrderRow(row, scope));
+    if (rows.some(row => !allows(row, viewScope) || !allows(row, detailScope)
+      || !allows(row, historyScope))) failure("Order history is outside your permitted My Orders scope.", 403);
   } else {
     const [viewScope, detailScope, historyScope] = await Promise.all([
       resolveOrderScope(account, "orders.operations.view"),

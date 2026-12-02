@@ -163,3 +163,109 @@ test("both detail dialogs show only an authorized icon beside Download and open 
   assert.match(client, /\["view_details", "history"/);
   assert.match(read("components/orders/OrderHistoryTimeline.jsx"), /audience === "review" \? "\/next\/api\/orders\/review\/history" : "\/next\/api\/orders\/operations\/history"/);
 });
+
+const current = "orders.my";
+const currentProfile = (overrides = {}) => ({
+  ...profile(current, "view_details"),
+  [current + ".__enforced"]: grant(),
+  ...overrides,
+});
+test("Current Orders has a distinct opt-in history permission and requires its enforced View/Details grants", () => {
+  const key = current + ".history";
+  assert.ok(isKnownFeature(key));
+  assert.ok(ACTIVE_PILOT_FEATURE_KEYS.includes(key));
+  assert.equal(FEATURE_DEFINITIONS.find(x => x.key === key)?.label, "View order history");
+  for (const accessLevel of ["view", "edit", "admin"]) {
+    assert.equal(legacyFeaturePreview({ isEnabled: true, accessLevel }, key), false);
+  }
+  assert.equal(featureAllowed({}, key), false);
+  assert.equal(featureAllowed(account(profile(current, "view_details")), key), false);
+  assert.equal(featureAllowed(account(currentProfile()), key), true);
+  for (const suffix of [".view", ".view_details", ".history", ".__enforced"]) {
+    assert.equal(featureAllowed(account(currentProfile({ [current + suffix]: grant(false) })), key), false);
+  }
+  assert.equal(featureAllowed(account(profile(ops, "details")), key), false);
+  assert.equal(featureAllowed(account(profile(review, "view_details")), key), false);
+  const scoped = account(currentProfile({ [current + ".__scoped"]: grant(), [key]: grant(true, "own") }));
+  assert.equal(featureAllowed(scoped, key), true);
+  assert.equal(orderScopeFor(scoped, key), "own");
+});
+
+test("Current history validates every saved owner, defaults to own, and intersects scoped access", async () => {
+  const a = account(currentProfile());
+  const keys = [".view", ".view_details", ".history"].map(suffix => current + suffix);
+  const unscoped = Object.fromEntries(keys.map(key => [key, { scope: null }]));
+  const own = loadFixture({ rows: [row("1"), row("2")], scopes: unscoped });
+  assert.deepEqual((await own.load(a, "190", { audience: "current" })).events, []);
+  assert.deepEqual(own.stats().scopeCalls, keys);
+  assert.equal(own.stats().reviewerCalls, 0);
+  assert.equal(JSON.stringify(own.stats().identity), JSON.stringify([{ id: "1", owner: "owner-a" }, { id: "2", owner: "owner-a" }]));
+  for (const rows of [[row("1", "owner-b")], [row("1"), row("2", "owner-b")], [row("1", "")]]) {
+    const f = loadFixture({ rows, scopes: unscoped });
+    await assert.rejects(f.load(a, "190", { audience: "current" }), { status: 403 });
+    assert.equal(f.stats().reads, 0);
+  }
+  const missing = loadFixture({ rows: [row("1")], scopes: unscoped });
+  await assert.rejects(missing.load({}, "190", { audience: "current" }), { status: 403 });
+  for (const key of keys) {
+    const f = loadFixture({ rows: [row("1"), row("2", "owner-b")], scopes: { [key]: { scope: "own", visibleIds: ["owner-a"] } } });
+    await assert.rejects(f.load(a, "190", { audience: "current" }), { status: 403 });
+    assert.equal(f.stats().reads, 0);
+  }
+  const team = loadFixture({ rows: [row("1"), row("2", "owner-b")], scopes: { [current + ".history"]: { scope: "team", visibleIds: ["owner-a", "owner-b"] } } });
+  assert.deepEqual((await team.load(a, "190", { audience: "current" })).events, []);
+  const unknownOwner = loadFixture({ rows: [row("1", "")] });
+  await assert.rejects(unknownOwner.load(a, "190", { audience: "current" }), { status: 403 });
+  assert.equal(unknownOwner.stats().reads, 0);
+});
+
+test("Current history handler checks page and every permission; query string cannot select a broader audience", async () => {
+  const source = read("app/api/orders/current/history/route.js")
+    .replace(/^import .*;$/gm, "").replace(/^export const /gm, "const ").replace("export async function GET", "async function GET");
+  let requestAccount, calls = 0, pageAllowed = true;
+  const handler = vm.runInNewContext(source + "\nGET", {
+    URL, NextResponse: { json: (data, init) => ({ data, ...init }) },
+    getLegacyAccountGate: async required => {
+      assert.equal(JSON.stringify(required), JSON.stringify(["Current Orders"]));
+      return pageAllowed ? { ok: true, account: requestAccount } : { ok: false, status: 403 };
+    },
+    featureGate: (gate, key) => !gate.ok || featureAllowed(gate.account, key) ? gate : { ok: false, status: 403 },
+    loadOrderHistory: async (_account, number, options) => { calls++; assert.equal(number, "190"); assert.equal(options.audience, "current"); return { events: [] }; },
+  });
+  const request = { url: "https://example.test/history?number=190&audience=operations" };
+  for (const key of [".view", ".view_details", ".history"]) {
+    requestAccount = account(currentProfile({ [current + key]: grant(false) }));
+    assert.equal((await handler(request)).status, 403);
+  }
+  requestAccount = account(currentProfile());
+  pageAllowed = false;
+  assert.equal((await handler(request)).status, 403);
+  assert.equal(calls, 0);
+  pageAllowed = true;
+  const result = await handler(request);
+  assert.equal(result.status, 200);
+  assert.match(result.headers["Cache-Control"], /private, no-store/);
+  assert.equal(calls, 1);
+});
+
+test("Current order modal uses the same icon-only toolbar, frame, reason, total, and timeline as Operations", () => {
+  const ui = read("components/orders/CurrentOrdersHeavyModals.jsx");
+  assert.match(ui, /import layout from "\.\/OperationsOrderLayout.module.css"/);
+  assert.match(ui, /group\.orderIdLabel \|\| typeMeta\.label/);
+  assert.match(ui, /useState\("no-tag"\)/);
+  const history = ui.indexOf('aria-label="Order history"');
+  assert.ok(history > ui.indexOf('aria-label="Download"'));
+  assert.ok(history < ui.indexOf("<OrderSortButton", history));
+  assert.ok(history < ui.indexOf('aria-label="Order summary"'));
+  assert.match(ui, /canHistory && historyNumber \? <button/);
+  assert.match(ui, /audience="current"/);
+  assert.match(ui, /layout\.quantity/);
+  assert.match(ui, /layout\.componentsFrame/);
+  assert.match(ui, /layout\.reason/);
+  assert.match(ui, /layout\.grandTotal/);
+  assert.match(ui, /<MaintenanceComponentCards/);
+  assert.doesNotMatch(ui, /<StatusPill status=\{itemStatus\}/);
+  assert.match(ui, /View rejection reason/);
+  assert.match(read("components/orders/CurrentOrdersPage.jsx"), /history: "orders.my.history"/);
+  assert.match(read("components/orders/OrderHistoryTimeline.jsx"), /audience === "current" \? "\/next\/api\/orders\/current\/history"/);
+});
