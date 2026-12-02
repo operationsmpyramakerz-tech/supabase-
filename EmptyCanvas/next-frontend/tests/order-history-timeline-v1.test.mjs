@@ -36,7 +36,7 @@ test("request has page, view and detail authorization before history read",()=>{
   assert.ok(route.indexOf("if (!gate.ok)") < route.indexOf("await loadOrderHistory("));
   assert.match(route,/private, no-store/);
   const server=read("../lib/order-history-server.js");
-  assert.match(server,/rows\.some\(row => !visibleOrderRow\(row, viewScope\) \|\| !visibleOrderRow\(row, detailScope\)\)/);
+  assert.match(server,/rows\.some\(row => !visibleOrderRow\(row, viewScope\) \|\| !visibleOrderRow\(row, detailScope\)\s*\|\| !visibleOrderRow\(row, historyScope\)\)/);
   assert.ok(server.indexOf("rows.some(")<server.indexOf('rpc("erp_order_history_read_v1"'));
   assert.match(server,/rows\.length > 500/);
   assert.match(server,/p_identity: identity/);
@@ -49,7 +49,7 @@ test("icon-only history beside Download and audit after successful mutation",()=
   const index=ui.indexOf('aria-label="Order history"');
   assert.ok(index>ui.indexOf('aria-label="Download"'));
   assert.ok(index<ui.indexOf("<OrderSortButton",index));
-  assert.match(ui,/if \(historyOpen\) \{ setHistoryOpen\(false\); return; \}/);
+  assert.match(ui,/if \(historyOpen && canHistory\) \{ setHistoryOpen\(false\); return; \}/);
   assert.match(ui,/OrderHistoryTimeline key=\{historyNumber\}/);
   const timeline=read("../components/orders/OrderHistoryTimeline.jsx");
   assert.match(timeline,/data-side=\{i % 2 \? "bottom" : "top"\}/);

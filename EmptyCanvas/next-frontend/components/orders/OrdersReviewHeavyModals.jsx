@@ -14,6 +14,7 @@ import { groupOrderItems, OrderSortButton } from "./OrderGrouping";
 import ProgressiveOrderGroups from "./ProgressiveOrderGroups";
 import OrderComponentSearch, { matchesOrderComponentSearch } from "./OrderComponentSearch";
 import { MaintenanceComponentCards } from "./MaintenanceComponentCards";
+import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 
 const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: false });
 
@@ -214,6 +215,9 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
   const [editingQty, setEditingQty] = useState("");
   const [sortMode, setSortMode] = useState("no-tag");
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const canHistory = permissions.history === true;
+  const historyNumber = /^ORD-([1-9]\d{0,9})$/i.exec(text(group?.orderIdLabel))?.[1];
   const [componentSearch, setComponentSearch] = useState("");
   const moreRef = useRef(null);
   const overlayRef = useRef(null);
@@ -247,6 +251,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
     if (!group) return undefined;
     const onKey = (event) => {
       if (event.key !== "Escape") return;
+      if (historyOpen && canHistory) { setHistoryOpen(false); return; }
       if (downloadOpen) {
         event.preventDefault();
         setDownloadOpen(false);
@@ -270,9 +275,9 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.body.classList.remove("co-modal-open");
     };
-  }, [group, moreOpen, downloadOpen, onClose]);
+  }, [group, moreOpen, downloadOpen, historyOpen, canHistory, onClose]);
 
-  useEffect(() => { setMoreOpen(false); setEditingQty(""); setDownloadOpen(false); setSortMode("no-tag"); setComponentSearch(""); }, [group?.key, activeTab]);
+  useEffect(() => { setMoreOpen(false); setEditingQty(""); setDownloadOpen(false); setHistoryOpen(false); setSortMode("no-tag"); setComponentSearch(""); }, [group?.key, activeTab]);
   if (!group) return null;
 
   const archived = group.archived;
@@ -333,12 +338,13 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
   const toolbar = <div className={redesigned ? layout.toolbar : "co-modal-actions ro-actions ro-actions--right order-group-sort-actions order-modal-search-actions order-detail-toolkit"}>
           <OrderComponentSearch key={`${group.key}:${activeTab}`} value={componentSearch} onChange={setComponentSearch} collapseOnToggle={redesigned} />
           <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download" />{!redesigned && <span>Download</span>}</button>
+          {canHistory && historyNumber ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Order history" title="History" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}><HistoryIcon /></button> : null}
           {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag /> : null}
         </div>;
   const approvalPanel = signTarget ? <OrderSignPanel key={group.key} target={signTarget} revisionKey={signRevisionKey} onLegacy={enabled=>setLegacyKey(enabled?signKey:"")} onChange={onSignedChange} compactFooter={redesigned}/> : null;
 
   return <div ref={redesigned ? overlayRef : undefined} className={`co-modal-overlay is-open${redesigned ? " " + layout.reviewOverlay : ""}`} aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className={`co-modal-dialog next-review-order-modal${maintenance ? " next-maintenance-review-modal" : ""}${redesigned ? " " + layout.redesign : ""}`} role="dialog" aria-modal="true" aria-label={`${group.orderIdLabel} review details`}>
+    <div className={`co-modal-dialog next-review-order-modal${maintenance ? " next-maintenance-review-modal" : ""}${redesigned ? " " + layout.redesign : ""}`} role="dialog" aria-modal={historyOpen && canHistory ? undefined : true} aria-hidden={historyOpen && canHistory ? true : undefined} aria-label={`${group.orderIdLabel} review details`}>
       <span className="co-modal-type-badge" style={{ "--co-order-type-accent": typeMeta.accent, "--co-order-type-accent-dark": typeMeta.accentDark }} aria-hidden="true"><ClassicOrderIcon name={typeMeta.icon} /></span>
       {(showEdit || showArchive || showUnarchive) ? <div className="co-modal-more" ref={moreRef}>
         <button type="button" className="co-modal-more-btn" aria-label="Order review actions" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((stateValue) => !stateValue)}><span className="co-modal-more-dots">⋮</span></button>
@@ -387,6 +393,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
       </div>
       </div>
       {redesigned ? approvalPanel : null}
+      {historyOpen && canHistory && historyNumber ? <OrderHistoryTimeline key={historyNumber} number={historyNumber} label={group.orderIdLabel} audience="review" onClose={() => setHistoryOpen(false)} /> : null}
       <OrderDownloadModal
         open={downloadOpen}
         title={`Download ${group.orderIdLabel}`}

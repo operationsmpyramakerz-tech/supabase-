@@ -14,7 +14,7 @@ export async function GET(request) {
   try {
     const params = new URL(request.url).searchParams;
     if (params.getAll("number").length !== 1) return respond({ error: "Order number required." }, 400);
-    const gate = featureGate(featureGate(await getLegacyAccountGate(["Requested Orders", "Operations Orders"]), "orders.operations.view"), "orders.operations.details");
+    const gate = featureGate(featureGate(featureGate(await getLegacyAccountGate(["Requested Orders", "Operations Orders"]), "orders.operations.view"), "orders.operations.details"), "orders.operations.history");
     if (!gate.ok) return respond({ error: gate.error || "Order details access denied." }, gate.status || 403);
     return respond(await loadOrderHistory(gate.account, params.get("number")));
   } catch (error) {

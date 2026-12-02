@@ -327,7 +327,7 @@ function ProgressTrack({ value }) {
 
 export default function OrdersReviewClient({ initialOrders = [], initialPageInfo = null, bootstrapWarnings = [], account, workspaceType = "" }) {
   const canReview = (action) => featureAllowed(account, `orders.review.${action}`);
-  const permissions = Object.fromEntries(["view_details", "approve", "bulk_approve", "quantity", "archive", "unarchive", "update_approval"].map(action => [action, canReview(action)]));
+  const permissions = Object.fromEntries(["view_details", "history", "approve", "bulk_approve", "quantity", "archive", "unarchive", "update_approval"].map(action => [action, canReview(action)]));
   const [orders, setOrders] = useState(Array.isArray(initialOrders) ? initialOrders : []);
   const [pageInfo, setPageInfo] = useState(initialPageInfo || { hasMore: false, nextCursor: null, limit: 36 });
   const [listLoading, setListLoading] = useState(false);

@@ -117,6 +117,11 @@ export const FEATURE_DEFINITIONS = Object.freeze(
   },
   {
     "module": "orders.review",
+    "key": "orders.review.history",
+    "label": "View order history"
+  },
+  {
+    "module": "orders.review",
     "key": "orders.review.approve",
     "label": "Approve / reject order"
   },
@@ -154,6 +159,11 @@ export const FEATURE_DEFINITIONS = Object.freeze(
     "module": "orders.operations",
     "key": "orders.operations.details",
     "label": "View order details"
+  },
+  {
+    "module": "orders.operations",
+    "key": "orders.operations.history",
+    "label": "View order history"
   },
   {
     "module": "orders.operations",
@@ -1072,6 +1082,18 @@ export function featureAllowed(account, key, { legacyAllowed = true, scopes = ["
   if ((key.startsWith("orders.my.") && state?.grants?.[ORDER_SCOPE_MARKERS["orders.my"]]?.allowed === true)
     || (key.startsWith("orders.operations.") && state?.grants?.[ORDER_SCOPE_MARKERS["orders.operations"]]?.allowed === true)
     || (key.startsWith("orders.maintenance.") && state?.grants?.[ORDER_SCOPE_MARKERS["orders.maintenance"]]?.allowed === true)) scopes = ["own", "team", "all"];
+  // Order history contains actor identities and audit records. Explicit opt-in
+  // only: never inherit it from legacy Page Access or an unconfigured module.
+  if (key === "orders.review.history" || key === "orders.operations.history") {
+    const review = key === "orders.review.history";
+    const module = review ? "orders.review" : "orders.operations";
+    const grant = state?.grants?.[key];
+    return state?.mode === "enforced"
+      && grant?.allowed === true
+      && scopes.includes(grant.scope || "all")
+      && featureAllowed(account, `${module}.view`, { legacyAllowed: false })
+      && featureAllowed(account, `${module}.${review ? "view_details" : "details"}`, { legacyAllowed: false });
+  }
   // Permanent order deletion and password-free expense editing require explicit
   // advanced grants; never inherit them from legacy Page Access or missing profiles.
   if (["orders.operations.delete", "expenses.users.edit"].includes(key)) {
@@ -1209,12 +1231,12 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "stocktaking.start_inventory", "stocktaking.update_inventory", "stocktaking.authorize_column", "stocktaking.upload_receipt", "stocktaking.delete_folder",
   "expenses.view", "expenses.cash_in", "expenses.cash_out", "expenses.settle", "expenses.export", "expenses.screenshot",
   "expenses.users.view", "expenses.users.edit", "expenses.users.delete", "expenses.users.export",
-  "kits.view", "kits.create", "kits.edit", "kits.delete", "kits.copy", "kits.item_add", "kits.item_edit", "kits.item_delete", "kits.folder_create", "kits.folder_manage", "kits.send_stock", "proposals.view", "proposals.create", "proposals.edit", "proposals.delete", "proposals.copy", "proposals.item_add", "proposals.item_edit", "proposals.item_delete", "proposals.combine", "proposals.make_order", "proposals.send_stock", "proposals.receipt_upload", "orders.review.view", "orders.review.view_details", "orders.review.approve", "orders.review.bulk_approve", "orders.review.quantity", "orders.review.archive", "orders.review.unarchive", "orders.review.update_approval",
+  "kits.view", "kits.create", "kits.edit", "kits.delete", "kits.copy", "kits.item_add", "kits.item_edit", "kits.item_delete", "kits.folder_create", "kits.folder_manage", "kits.send_stock", "proposals.view", "proposals.create", "proposals.edit", "proposals.delete", "proposals.copy", "proposals.item_add", "proposals.item_edit", "proposals.item_delete", "proposals.combine", "proposals.make_order", "proposals.send_stock", "proposals.receipt_upload", "orders.review.view", "orders.review.view_details", "orders.review.history", "orders.review.approve", "orders.review.bulk_approve", "orders.review.quantity", "orders.review.archive", "orders.review.unarchive", "orders.review.update_approval",
   "orders.my.view", "orders.my.view_details", "orders.tracking.view", "orders.my.edit", "orders.my.archive",
   "orders.my.unarchive", "orders.my.delete", "orders.my.export", "orders.my.update_received",
   "products.view", "products.create", "products.edit", "products.delete", "products.export",
   "products.tag_manage", "products.unit_create", "products.image_upload",
-  "orders.operations.view", "orders.operations.details", "orders.operations.approve", "orders.operations.ship",
+  "orders.operations.view", "orders.operations.details", "orders.operations.history", "orders.operations.approve", "orders.operations.ship",
   "orders.operations.receive", "orders.operations.send_to_stock", "orders.operations.withdrawal",
   "orders.operations.delivery", "orders.operations.edit", "orders.operations.delete", "orders.operations.export", "orders.operations.upload_receipt",
   "orders.maintenance.view", "orders.maintenance.details", "orders.maintenance.log",

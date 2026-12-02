@@ -2,25 +2,38 @@ import "server-only";
 import { rpc, select } from "./supabase-rest";
 import { loadRawOrderRowsByIds } from "./order-details-data";
 import { resolveOrderScope, visibleOrderRow } from "./order-data-scope";
+import { getReviewerVisibility } from "./reviewer-visibility-service";
 import { validHistoryNumber, OPERATIONS_HISTORY_ACTION, successfulHistoryAction } from "./order-history-policy.mjs";
 
 const text = value => String(value ?? "").trim();
 function failure(message, status) { const e = new Error(message); e.status = status; throw e; }
 
-export async function loadOrderHistory(account, number) {
+export async function loadOrderHistory(account, number, { audience = "operations" } = {}) {
+  if (audience !== "operations" && audience !== "review") failure("Invalid history audience.", 400);
   if (!validHistoryNumber(number)) failure("Invalid order number.", 400);
   if (text(process.env.SUPABASE_ORDERS_TABLE || "orders") !== "orders") failure("Order history is unavailable for this data source.", 503);
   // Authorize EVERY row of the order, not only a client-supplied component id.
   const rows = await select("orders", {
-    select: "id,order_number,team_member_id", order_number: `eq.${number}`, limit: "501",
+    select: audience === "review" ? "id,order_number,team_member_id,issue_description" : "id,order_number,team_member_id", order_number: `eq.${number}`, limit: "501",
   }, { profileName: "orders.history.scope", timeoutMs: 8000 });
   if (!Array.isArray(rows) || rows.length > 500) failure("Unable to verify the complete order.", 409);
   if (!rows.length) failure("Order not found.", 404);
-  const [viewScope, detailScope] = await Promise.all([
-    resolveOrderScope(account, "orders.operations.view"),
-    resolveOrderScope(account, "orders.operations.details"),
-  ]);
-  if (rows.some(row => !visibleOrderRow(row, viewScope) || !visibleOrderRow(row, detailScope))) failure("Order details access denied.", 403);
+  if (audience === "review") {
+    const visible = await getReviewerVisibility(account, { fresh: true });
+    const ids = new Set((visible?.ids || []).map(text).filter(Boolean));
+    // Audit reads require an assigned owner ID on EVERY row. A name alone
+    // cannot bind the RPC identity to the authorized reviewer school.
+    if (rows.some(row => !ids.has(text(row.team_member_id))
+      || /^created from proposal:/i.test(text(row.issue_description)))) failure("Order history is outside your assigned reviewer schools.", 403);
+  } else {
+    const [viewScope, detailScope, historyScope] = await Promise.all([
+      resolveOrderScope(account, "orders.operations.view"),
+      resolveOrderScope(account, "orders.operations.details"),
+      resolveOrderScope(account, "orders.operations.history"),
+    ]);
+    if (rows.some(row => !visibleOrderRow(row, viewScope) || !visibleOrderRow(row, detailScope)
+      || !visibleOrderRow(row, historyScope))) failure("Order history access denied.", 403);
+  }
   const identity = rows.map(row => ({ id: text(row.id), owner: text(row.team_member_id) }));
   const result = await rpc("erp_order_history_read_v1", {
     p_number: String(number), p_identity: identity,

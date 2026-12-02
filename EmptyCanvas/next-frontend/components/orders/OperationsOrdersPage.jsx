@@ -44,7 +44,7 @@ export default async function OperationsOrdersPage({ workspace }) {
   }
 
   const scopePolicy = await orderUiScopePolicy(gate.account, {
-    details: "orders.operations.details", approve: "orders.operations.approve", ship: "orders.operations.ship",
+    details: "orders.operations.details", history: "orders.operations.history", approve: "orders.operations.approve", ship: "orders.operations.ship",
     receive: "orders.operations.receive", send_to_stock: "orders.operations.send_to_stock", withdrawal: "orders.operations.withdrawal",
     delivery: "orders.operations.delivery", edit: "orders.operations.edit",
     delete: "orders.operations.delete",
@@ -74,6 +74,7 @@ export default async function OperationsOrdersPage({ workspace }) {
         bootstrapWarnings={[]}
         permissions={Object.fromEntries([
           ["details", "orders.operations.details"],
+          ["history", "orders.operations.history"],
           ["approve", "orders.operations.approve"],
           ["ship", "orders.operations.ship"],
           ["receive", "orders.operations.receive"],
@@ -86,7 +87,7 @@ export default async function OperationsOrdersPage({ workspace }) {
           ["export", "orders.operations.export"],
           ["maintenance_log", "orders.maintenance.log"],
           ["maintenance_arrive", "orders.maintenance.mark_arrived"],
-        ].map(([name, key]) => [name, featureAllowed(gate.account, key) && (["details", "export"].includes(name) || editPage)]))}
+        ].map(([name, key]) => [name, featureAllowed(gate.account, key) && (["details", "export", "history"].includes(name) || editPage)]))}
       />
     </AppShell>
   );

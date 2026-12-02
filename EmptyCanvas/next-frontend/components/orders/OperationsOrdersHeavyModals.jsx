@@ -557,6 +557,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const [moreOpen, setMoreOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const canHistory = permissions.history === true;
   const historyNumber = /^ORD-([1-9]\d{0,9})$/i.exec(text(group?.orderIdLabel))?.[1];
   const [sortMode, setSortMode] = useState("no-tag");
   const [componentSearch, setComponentSearch] = useState("");
@@ -598,7 +599,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
     document.body.classList.add("co-modal-open");
     const onKey = (event) => {
       if (event.key !== "Escape") return;
-      if (historyOpen) { setHistoryOpen(false); return; }
+      if (historyOpen && canHistory) { setHistoryOpen(false); return; }
       if (editItemState) {
         setEditItemState(null);
         return;
@@ -621,7 +622,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [group, onClose, moreOpen, downloadOpen, historyOpen, editMode, editItemState]);
+  }, [group, onClose, moreOpen, downloadOpen, historyOpen, canHistory, editMode, editItemState]);
 
   useEffect(() => {
     setMoreOpen(false);
@@ -916,7 +917,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
           </div>) : null;
   return (
     <div ref={overlayRef} className={`co-modal-overlay is-open ${layout.operationsOverlay}`} aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget && !isEditing) onClose(); }}>
-      <div className={`co-modal-dialog next-operations-order-modal ${layout.redesign}`} role="dialog" aria-modal={historyOpen ? undefined : true} aria-hidden={historyOpen ? true : undefined} aria-labelledby="operations-order-title">
+      <div className={`co-modal-dialog next-operations-order-modal ${layout.redesign}`} role="dialog" aria-modal={historyOpen && canHistory ? undefined : true} aria-hidden={historyOpen && canHistory ? true : undefined} aria-labelledby="operations-order-title">
         <span className="co-modal-type-badge" style={{ "--co-order-type-accent": type.accent, "--co-order-type-accent-dark": type.accentDark }} aria-hidden="true"><ClassicOrderIcon name={type.icon} /></span>
         {!isEditing && (canEditMenu || canDeleteMenu) ? <div className="co-modal-more" ref={moreRef}>
           <button type="button" className="co-modal-more-btn" aria-label="Order actions" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}>
@@ -937,7 +938,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
           {!isEditing ? <div className={layout.toolbar}>
             <OrderComponentSearch key={`${group.key}:${tab}`} value={componentSearch} onChange={setComponentSearch} disabled={busy} collapseOnToggle />
             {showDownload && permitted("export") ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" onClick={() => setDownloadOpen(true)} disabled={busy}><ClassicOrderIcon name="download" /></button> : null}
-            {historyNumber ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Order history" title="History" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)} disabled={busy}><HistoryIcon /></button> : null}
+            {canHistory && historyNumber ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Order history" title="History" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)} disabled={busy}><HistoryIcon /></button> : null}
             {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag /> : null}
           </div> : null}
         <div className="next-operations-order-modal-summary" aria-label="Order summary">
@@ -1043,7 +1044,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
           ) : null}
         </div>
         </div>
-        {historyOpen && historyNumber ? <OrderHistoryTimeline key={historyNumber} number={historyNumber} label={group.orderIdLabel} onClose={() => setHistoryOpen(false)} /> : null}
+        {historyOpen && canHistory && historyNumber ? <OrderHistoryTimeline key={historyNumber} number={historyNumber} label={group.orderIdLabel} onClose={() => setHistoryOpen(false)} /> : null}
         <OrderDownloadModal
           open={downloadOpen}
           title={`Download ${group.orderIdLabel}`}
