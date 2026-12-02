@@ -223,7 +223,7 @@ export const FEATURE_DEFINITIONS = Object.freeze(
   {
     "module": "orders.operations",
     "key": "orders.operations.approve",
-    "label": "Approve / reject"
+    "label": "Approve"
   },
   {
     "module": "orders.operations",

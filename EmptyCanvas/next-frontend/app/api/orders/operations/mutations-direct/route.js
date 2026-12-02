@@ -49,6 +49,9 @@ function directErrorResponse(error) {
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const action = actionKey(body?.action);
+  if (action === "approval" && ["reject", "rejected"].includes(actionKey(body?.decision))) {
+    return noStore({ error: "Reject is not available in Operations Orders. Use Orders Review." }, { status: 400 });
+  }
   if (!["approval", "mark-shipped", "receive-remaining", "mark-arrived", "archive", "unarchive", "delete", "edit-init", "edit-save", "create-withdrawal", "create-delivery", "send-to-stock"].includes(action)) {
     return noStore({ error: "Unsupported Operations Orders action." }, { status: 400 });
   }
@@ -109,7 +112,6 @@ export async function POST(request) {
         account: gate.account,
         ids: body?.ids ?? body?.orderIds,
         decision: body?.decision,
-        rejectedReason: body?.rejectedReason,
       });
     } else if (action === "mark-shipped") {
       result = await markOperationsShipped({

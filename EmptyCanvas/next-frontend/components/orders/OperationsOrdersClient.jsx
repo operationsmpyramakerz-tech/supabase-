@@ -1,7 +1,7 @@
 "use client";
 import { orderHandoffState, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
-import { operationsArrivedItemVisible, operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches } from "../../lib/operations-remaining-status.mjs";
+import { operationsArrivedItemVisible, operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType } from "../../lib/operations-remaining-status.mjs";
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
 import { isPartiallyDeliveredOrder } from "../../lib/order-partial-delivery.mjs";
 
@@ -43,8 +43,7 @@ const OPERATIONS_EXPORT_COLUMNS = [
 
 const STATUS_TABS = [
   { key: "all", label: "All", icon: "layers" },
-  { key: "approved", label: "Approved", icon: "check-circle" },
-  { key: "rejected", label: "Rejected", icon: "x-circle" },
+  { key: "pickup", label: "Pickup", icon: "package" },
   { key: "remaining", label: "Remaining", icon: "pause-circle" },
   { key: "received", label: "Shipping", icon: "truck" },
   { key: "delivered", label: "Delivered", icon: "check-circle" },
@@ -365,8 +364,8 @@ function groupMatchesTab(group, tab) {
 
 
 function groupsForTab(groups, orders, tab) {
-  if (tab === "approved" || tab === "rejected") {
-    const scopedRows = (Array.isArray(orders) ? orders : []).filter((item) => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), tab));
+  if (tab === "pickup" || tab === "approved") {
+    const scopedRows = groups.filter(group => groupMatchesTab(group, tab)).flatMap(group => group.items.filter(item => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), tab)));
     return buildGroups(scopedRows);
   }
   return groups.filter((group) => groupMatchesTab(group, tab));
@@ -686,8 +685,9 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
   const [listLoading, setListLoading] = useState(false);
   const [tab, setTab] = useState("all");
   const type = orderType;
+  const statusTabs = isMaintenance(type) ? STATUS_TABS.map(item => item.key === "pickup" ? { key: "approved", label: "Approved", icon: "check-circle" } : item) : STATUS_TABS;
   function changeTab(value) {
-    if (value === tab) return;
+    if (!statusTabs.some(item => item.key === value) || value === tab) return;
     listAbortRef.current?.abort();
     ++listRequestRef.current;
     initialFilterKeyRef.current = "";
@@ -742,8 +742,8 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const requestedTab = params.get("tab");
-    if (STATUS_TABS.some((item) => item.key === requestedTab)) setTab(requestedTab);
+    const requestedTab = operationsTabForType(params.get("tab"), type);
+    if (statusTabs.some((item) => item.key === requestedTab)) setTab(requestedTab);
     if (params.get("q")) setQuery(params.get("q"));
   }, []);
 
@@ -890,10 +890,11 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       const detail = await loadOrderAndModalWithMetrics({
         page: "Operations",
         attemptId,
-        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt }),
+        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt, fresh: tab === "pickup" }),
         loadModal: loadOperationsOrdersHeavyModals,
       });
       if (requestId !== openRequestRef.current) return;
+      if (tab === "pickup" && !groupMatchesTab(detail, "pickup")) throw new Error("This order is no longer ready for pickup. Refresh the list.");
       setOpeningGroup(null);
       setSelected(detail);
     } catch (error) {
@@ -956,7 +957,8 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
   }
 
   async function beginAction(action, group) {
-    const permissionAction = ({ reject: "approve", "technical-visit": "ship", "send-to-stock": "send_to_stock", deliver: "receive",
+    if (action === "reject") return;
+    const permissionAction = ({ "technical-visit": "ship", "send-to-stock": "send_to_stock", deliver: "receive",
       "maintenance-deliver": "receive", archive: "edit", unarchive: "edit", delete: "delete" })[action] || action;
     if (permissions?.[permissionAction] === false || !orderCardAllows(scopePolicy, permissionAction, group)) return;
     if (["deliver", "maintenance-deliver"].includes(action)
@@ -1024,10 +1026,8 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
   }
 
   function actionLoadingConfig(action, group) {
-    const componentScope = group?.actionScope === "component";
     const configs = {
       approve: { title: "Approving order", message: "Saving the Operations approval…" },
-      reject: { title: componentScope ? "Rejecting component" : "Rejecting order", message: "Saving the rejection reason…" },
       receive: { title: "Receiving components", message: "Updating the received quantities…" },
       "technical-visit": { title: "Saving technical visit", message: "Saving the technical visit details…" },
       "maintenance-log": { title: "Saving maintenance log", message: "Saving maintenance details…" },
@@ -1046,6 +1046,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
   async function submitAction(payload) {
     if (!actionState) return;
     const { action, group } = actionState;
+    if (action === "reject") return;
     if (action === "delete") {
       setActionState(null);
       setDeleteConfirm({ group });
@@ -1068,13 +1069,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       } else if (action === "approve") {
         await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, { action: "approval", ids: group.orderIds, decision: "Approved" });
         loadingSuccessMessage = "Order approved by operations.";
-        await completeAction("Order approved by operations.", "approved");
-      } else if (action === "reject") {
-        const reason = text(payload);
-        if (!reason) throw new Error("Rejected reason is required.");
-        await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, { action: "approval", ids: group.orderIds, decision: "Rejected", rejectedReason: reason });
-        loadingSuccessMessage = group.actionScope === "component" ? "Component rejected and the reason was saved." : "Order rejected and the reason was saved.";
-        await completeAction(loadingSuccessMessage, group.actionScope === "component" ? "approved" : "rejected");
+        await completeAction("Order approved by operations.", isMaintenance(type) ? "approved" : "all");
       } else if (action === "receive") {
         const quantities = {};
         const receiveAnotherBatch = group.actionScope === "remaining-batch";
@@ -1173,7 +1168,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       } else if (action === "unarchive") {
         await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, { action: "unarchive", orderIds: group.orderIds });
         loadingSuccessMessage = "Order restored from Archive.";
-        await completeAction("Order restored from Archive.", "approved");
+        await completeAction("Order restored from Archive.", isMaintenance(type) ? "approved" : "all");
       } else if (action === "send-to-stock") {
         const result = await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, {
           action: "send-to-stock", orderIds: group.orderIds,
@@ -1441,7 +1436,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       {bootstrapWarnings.length ? <div className="dashboard-notice"><strong>Partial data</strong><span>One resource was not available during the initial load.</span></div> : null}
       {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle" />{notice}</div> : null}
 
-      <ConnectedOrderStatusTabs tabs={STATUS_TABS} active={tab} onChange={changeTab} label="Operations Orders status" />
+      <ConnectedOrderStatusTabs tabs={statusTabs} active={tab} onChange={changeTab} label="Operations Orders status" />
 
       <section className="operations-orders-list-surface" id="operations-orders-list">
         

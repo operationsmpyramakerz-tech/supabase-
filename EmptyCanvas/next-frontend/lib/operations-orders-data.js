@@ -5,7 +5,7 @@ import { recordOperationsHistory } from "./order-history-server";
 import { archiveWithHistory } from "./order-archive-history";
 import { attachHandoffStates } from "./order-handoff-server";
 import { normalizeOperationsStatuses, operationsMatchesStatuses } from "./operations-status-filter.mjs";
-import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsActiveOrderRows, operationsEffectiveApprovalStage, operationsApprovalRowMatches } from "./operations-remaining-status.mjs";
+import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsActiveOrderRows, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType } from "./operations-remaining-status.mjs";
 import { operationsWorkspaceType } from "./operations-order-pages.mjs";
 import { validateWholeOperationsOrder } from "./operations-whole-order-policy.mjs";
 import { performAtomicOrderAction, useAtomicOrderActions } from "./order-atomic-actions";
@@ -392,6 +392,7 @@ function groupMeta(items = [], forCardFilter = false) {
       hasApproved: Boolean(summary._groupHasApproved),
       hasRejected: Boolean(summary._groupHasRejected),
       maintenance: orderTypeKey(summary.orderType) === "requestmaintenance",
+      orderType: summary.orderType, items,
     };
   }
   const hasApproved = items.some(item => decision(item) === "approved");
@@ -410,27 +411,28 @@ function groupMeta(items = [], forCardFilter = false) {
   const hasShipping = items.some((item) => statusIndex(item?.status) === 3 && Math.abs(Number(item?.quantityReceived ?? item?.quantity_received_by_operations ?? 0) || 0) > 1e-9);
   const rawType = text(items?.[0]?.orderType ?? items?.[0]?.order_type);
   const maintenance = orderTypeKey(rawType) === "requestmaintenance";
-  return { stage, hasRemaining, hasReceived, hasShipping, maintenance, hasApproved, hasRejected };
+  return { stage, hasRemaining, hasReceived, hasShipping, maintenance, hasApproved, hasRejected, orderType: rawType, items };
 }
 
 function groupMatchesTab(items = [], tab = "all") {
   const cleanTab = String(tab || "all").trim().toLowerCase();
   const summary = items.find((item) => item?._summaryCard);
-  if (summary && summary._summaryTab === cleanTab) return true;
-  if (cleanTab === "approved" || cleanTab === "rejected") {
-    return items.some((item) => operationsApprovalRowMatches(statusIndex(item?.status), decision(item), cleanTab));
-  }
   const meta = groupMeta(items);
+  // A summary marker is not evidence of warehouse readiness.
+  if (cleanTab === "pickup") return operationsMatchesTab(meta, cleanTab);
+  if (cleanTab === "rejected") return false;
+  if (summary && summary._summaryTab === cleanTab) return cleanTab !== "approved" || meta.maintenance;
+  if (cleanTab === "approved") return meta.maintenance && items.some((item) => operationsApprovalRowMatches(statusIndex(item?.status), decision(item), cleanTab));
   if (["all", "archive", "delivered", "remaining", "received"].includes(cleanTab)) {
     return operationsMatchesTab(meta, cleanTab);
   }
-  return true;
+  return false;
 }
 
 function rowsForTab(items = [], tab = "all") {
   const cleanTab = String(tab || "all").trim().toLowerCase();
   if (items.some((item) => item?._summaryCard)) return items;
-  if (cleanTab === "approved" || cleanTab === "rejected") {
+  if (cleanTab === "approved" || cleanTab === "pickup") {
     return items.filter((item) => operationsApprovalRowMatches(statusIndex(item?.status), decision(item), cleanTab));
   }
   return items;
@@ -492,7 +494,7 @@ function statusLogic(tab = "all") {
   if (cleanTab === "received") return null;
   // Approval may be explicit even when status is Under Supervision/Pending.
   // Evaluate the approval fields on the full active group, not raw status.
-  if (cleanTab === "approved" || cleanTab === "rejected") return null;
+  if (cleanTab === "approved" || cleanTab === "pickup") return null;
   return null;
 }
 
@@ -575,13 +577,13 @@ function operationsCardSummaryItem(row = {}, tab = "all") {
     status: stageStatus(row?.stage),
     orderType: text(row?.orderType) || null,
     orderTypeColor: orderTypeColor(row?.orderType),
-    operationsApproval: cleanTab === "rejected" ? "Rejected" : cleanTab === "approved" ? "Approved" : (hasRejected && !hasApproved ? "Rejected" : hasApproved && !hasRejected ? "Approved" : null),
+    operationsApproval: cleanTab === "approved" ? "Approved" : (hasRejected && !hasApproved ? "Rejected" : hasApproved && !hasRejected ? "Approved" : null),
     rejectedReason: null,
     createdTime: dateValue(row?.createdTime) || new Date().toISOString(),
     createdById: text(row?.teamMemberId) || text(row?.teamMemberName) || null,
     _scopeOwnerId: text(row?.teamMemberId),
     createdByName: text(row?.teamMemberName) || null,
-    svApproval: cleanTab === "rejected" ? "Rejected" : cleanTab === "approved" ? "Approved" : null,
+    svApproval: cleanTab === "approved" ? "Approved" : null,
     summaryOnly: true,
     source: "supabase",
     _summaryCard: true,
@@ -702,9 +704,12 @@ export async function loadOperationsOrdersPage({
 } = {}) {
   if (!isSupabaseConfigured()) return null;
   const resolved = await resolveOrderScope(account, "orders.operations.view");
+  tab = operationsTabForType(tab, type);
   const selectedStatuses = tab === "all" ? normalizeOperationsStatuses(statuses) : [];
   const includeArchive = selectedStatuses.includes("archive");
   const safeLimit = pageLimit(limit);
+  // Removed tab: never expose a separate rejected collection through the old URL.
+  if (tab === "rejected") return { items: [], pageInfo: { limit: safeLimit, serverFiltered: true, query: text(query), summaryFormat: "compact-v2", groupCount: 0, hasMore: false, nextCursor: null } };
   const outputGroups = [];
   let nextCursor = pageCursor(cursor);
   let hasMore = true;
@@ -727,7 +732,7 @@ export async function loadOperationsOrdersPage({
         rpcOptions: !searchPlan && !includeArchive ? {
           context: "operations",
           orderType: "",
-          tab: ["approved", "rejected"].includes(tab) ? "all" : tab,
+          tab: ["approved", "pickup"].includes(tab) ? "all" : tab,
         } : null,
         signal,
       });
@@ -776,14 +781,13 @@ export async function loadOperationsOrdersPage({
       loadRows: (numbers, loadSignal) => rowsByNumbers(numbers, loadSignal, localSearchFallback, { tab, scoped: !!resolved, forceRows: true }),
       profileName: "orders.operations.summary-window",
       signal,
-      consumeRows: ({ numbers, rows }) => {
+      consumeRows: async ({ numbers, rows }) => {
         const groups = groupRows(rows, localSearchFallback, resolved);
+        const verified = new Map();
         let processedCandidates = 0;
         let matchedGroups = 0;
 
         for (const orderNumber of numbers) {
-          processedCandidates += 1;
-          nextCursor = orderNumber;
           const allItems = groups.get(orderNumber) || [];
           if (!allItems.length) continue;
           // Scope was verified over ALL saved rows before this point. Never
@@ -793,9 +797,34 @@ export async function loadOperationsOrdersPage({
           if (cleanType && cleanType !== "all" && workspace?.type !== cleanType) continue;
           if (workspace) items = items.map(item => ({ ...item, orderType: workspace.label, orderTypeColor: orderTypeColor(workspace.label) }));
           if (Number.isFinite(directSearch?.orderNumber) && orderNumber !== directSearch.orderNumber) continue;
-          if (selectedStatuses.length ? !operationsMatchesStatuses(groupMeta(items, true), selectedStatuses) : !groupMatchesTab(items, tab)) continue;
           if (needle && !groupSearchText(items).includes(needle)) continue;
-          outputGroups.push({ orderNumber, items: rowsForTab(items, tab) });
+          if (tab === "pickup") {
+            const meta = groupMeta(items);
+            if (meta.stage > 2 || !meta.hasApproved || meta.maintenance || !workspace) continue;
+          } else if (selectedStatuses.length ? !operationsMatchesStatuses(groupMeta(items, true), selectedStatuses) : !groupMatchesTab(items, tab)) continue;
+          verified.set(orderNumber, items);
+        }
+
+        // Fetch authoritative handoff state for the scoped candidate window,
+        // not the already-paginated results. Missing/failed states are excluded.
+        // Preserve the existing exact-owner/type checks and keyset cursor.
+        if (tab === "pickup") {
+          const enriched = await attachHandoffStates([...verified.values()].flat());
+          verified.clear();
+          for (const item of enriched) {
+            const number = Number(item.orderIdNumber);
+            if (!verified.has(number)) verified.set(number, []);
+            verified.get(number).push(item);
+          }
+        }
+        for (const orderNumber of numbers) {
+          processedCandidates += 1;
+          nextCursor = orderNumber;
+          const items = verified.get(orderNumber);
+          if (!items?.length || (tab === "pickup" && !groupMatchesTab(items, tab))) continue;
+          const visible = rowsForTab(items, tab);
+          if (!visible.length) continue;
+          outputGroups.push({ orderNumber, items: visible });
           matchedGroups += 1;
           if (outputGroups.length >= safeLimit) break;
         }
@@ -816,7 +845,7 @@ export async function loadOperationsOrdersPage({
 
   const pageGroups = outputGroups.slice(0, safeLimit);
   return {
-    items: await attachHandoffStates(pageGroups.flatMap((group) => group.items)),
+    items: tab === "pickup" ? pageGroups.flatMap((group) => group.items) : await attachHandoffStates(pageGroups.flatMap((group) => group.items)),
     pageInfo: {
       limit: safeLimit,
       serverFiltered: true,
@@ -1327,24 +1356,20 @@ export async function invalidateLegacyOperationsCaches(account = {}) {
   await upstashDeleteOperationsKeys(keys).catch(() => false);
 }
 
-export async function updateOperationsApproval({ account, ids = [], decision = "", rejectedReason = "" } = {}) {
+export async function updateOperationsApproval({ account, ids = [], decision = "" } = {}) {
   const access = ensureOperationsMutationAccess(account || {});
   if (access === null) return null;
 
   const raw = norm(decision);
-  const normalizedDecision = raw === "approved" ? "Approved" : raw === "rejected" ? "Rejected" : raw === "not started" || raw === "not-started" ? "Not Started" : "";
-  const reason = text(rejectedReason);
+  if (raw === "rejected" || raw === "reject") throw directOperationsMutationError("Reject is not available in Operations Orders. Use Orders Review.", 400);
+  const normalizedDecision = raw === "approved" ? "Approved" : raw === "not started" || raw === "not-started" ? "Not Started" : "";
   if (!normalizedDecision) throw directOperationsMutationError("Invalid ids or decision", 400);
-  if (normalizedDecision === "Rejected" && !reason) throw directOperationsMutationError("Rejected reason is required", 400);
 
   const loaded = await loadOperationRowsByIds(ids);
   if (!loaded) return null;
   const existingIds = loaded.clean.filter((id) => loaded.byId.has(id));
   const failed = loaded.clean.filter((id) => !loaded.byId.has(id)).map((id) => ({ id, error: "Order not found" }));
-  const patch = {
-    operations_approval: normalizedDecision,
-    rejected_reason: normalizedDecision === "Rejected" ? reason : null,
-  };
+  const patch = { operations_approval: normalizedDecision }; // never overwrite recorded rejection reasons
 
   for (let index = 0; index < existingIds.length; index += 180) {
     const batch = existingIds.slice(index, index + 180);
@@ -1361,12 +1386,11 @@ export async function updateOperationsApproval({ account, ids = [], decision = "
   const failedIds = new Set(failed.map((item) => text(item?.id)));
   const updated = existingIds
     .filter((id) => !failedIds.has(id))
-    .map((id) => ({ id, decision: normalizedDecision, rejectedReason: normalizedDecision === "Rejected" ? reason : null }));
+    .map((id) => ({ id, decision: normalizedDecision }));
   await invalidateLegacyOperationsCaches(account).catch(() => {});
   return {
     ok: failed.length === 0,
     decision: normalizedDecision,
-    rejectedReason: normalizedDecision === "Rejected" ? reason : null,
     updated,
     failed,
     source: "supabase-direct",

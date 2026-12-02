@@ -344,8 +344,8 @@ function groupMatchesTab(group, tab) {
 
 
 function groupsForTab(groups, orders, tab) {
-  if (tab === "approved" || tab === "rejected") {
-    const scopedRows = (Array.isArray(orders) ? orders : []).filter((item) => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), tab));
+  if (tab === "pickup" || tab === "approved") {
+    const scopedRows = groups.filter(group => groupMatchesTab(group, tab)).flatMap(group => group.items.filter(item => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), tab)));
     return buildGroups(scopedRows);
   }
   return groups.filter((group) => groupMatchesTab(group, tab));
@@ -353,6 +353,7 @@ function groupsForTab(groups, orders, tab) {
 
 function itemsForOperationsTab(items, tab) {
   const source = Array.isArray(items) ? items : [];
+  if (tab === "pickup") return source.filter(item => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), tab));
   if (tab === "remaining") return source.filter((item) => Math.abs(remainingQuantity(item)) > 1e-9);
   if (tab === "received") return source.filter((item) => statusIndex(item?.status) === 3 && (isMaintenance(item?.orderType) || Math.abs(receivedQuantity(item)) > 1e-9));
   if (tab === "delivered") return source.filter((item) => statusIndex(item?.status) === 4 && operationsDeliveredTransferQuantity(item) > 1e-9);
@@ -642,12 +643,15 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const shipping = group.stage === 3;
 
   const handoffState = group.hasApproved ? orderHandoffState(group) : "";
+  // Existing explicitly exempt legacy/proposal orders remain receivable in All,
+  // but never qualify for the strict warehouse Pickup queue.
+  const exemptReceipt = tab === "all" && group.stage === 2 && group.hasApproved &&
+    ["legacy", "not_applicable"].includes(group.items?.find(item => item?.handoffState)?.handoffState);
   const canReceive = !maintenance && canStartOperationsReceipt(group) && (
-    (tab === "approved" && group.stage === 2 && group.hasApproved)
+    (tab === "pickup" && groupMatchesTab(group, "pickup")) || exemptReceipt
     || (tab === "remaining" && group.stage === 3 && group.hasRemaining)
     || (tab === "remaining" && group.stage === 4 && group.hasRemaining && orderTypeKey(group.orderType) === "requestproducts")
   );
-  const canRejectComponents = tab === "approved" && group.stage === 2 && !maintenance;
   const canDeliver = tab === "received" && (maintenance || orderTypeKey(group.orderType) !== "requestproducts"
     ? shipping
     : (shipping || group.hasShipping) && group.items.some((item) => statusIndex(item?.status) === 3 && Math.abs(receivedQuantity(item)) > 1e-9));
@@ -820,6 +824,8 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const canTransferDelivered = tab === "delivered" && delivered && deliveredActionGroup.orderIds.length > 0;
   const canSendToStock = canTransferDelivered && orderTypeKey(group.orderType) === "requestproducts";
   const canCreateWithdrawal = canTransferDelivered && orderTypeKey(group.orderType) === "requestproducts";
+  const pickupActionItems = tab === "pickup" || exemptReceipt
+    ? group.items.filter(item => operationsApprovalRowMatches(statusIndex(item?.status), itemDecision(item), "pickup")) : [];
   const receiveActionGroup = tab === "remaining"
     ? {
         ...group,
@@ -827,7 +833,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
         items: tabItems,
         orderIds: [...new Set(tabItems.map((item) => text(item?.id)).filter(Boolean))],
       }
-    : group;
+    : (tab === "pickup" || exemptReceipt) ? { ...group, items: pickupActionItems, orderIds: [...new Set(pickupActionItems.map(item => text(item?.id)).filter(Boolean))] } : group;
   const shippingActionItems = tab === "received"
     ? tabItems.filter((item) => statusIndex(item?.status) === 3 && (maintenance || Math.abs(receivedQuantity(item)) > 1e-9))
     : [];
@@ -862,8 +868,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
         ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(base)}</span><strong className="sv-qty-new">{formatQuantity(received)}</strong></span>
         : <strong>{formatQuantity(visibleQty)}</strong>;
     const displayTotal = displayedOperationsTotal(item, tab);
-    // Component cards show quantities and cost only; action controls remain.
-    const showReject = !isEditing && canRejectComponents && permitted("approve") && itemId;
+    // Component cards show quantities and cost only.
     const openEditor = () => {
       if (!isEditing || !itemId) return;
       if (item?._isNew) {
@@ -899,9 +904,6 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
         {text(item?.repairAction) ? <div className="co-item-issue-desc"><b>Repair:</b> {text(item.repairAction)}</div> : null}
       </div>
       {!maintenance ? <div className={layout.quantity}><span>{tab === "remaining" ? "QTY REMAINING" : "QTY"}</span>{qtyMarkup}</div> : null}
-      {showReject ? <div className="co-item-right">
-        <button className="btn btn-danger btn-xs req-ops-reject" type="button" title="Reject component" disabled={busy} onClick={(event) => { event.stopPropagation(); onAction("reject", { ...group, orderIds: [itemId], actionScope: "component", actionItemName: itemName }); }}><ClassicOrderIcon name="x" /> Reject</button>
-      </div> : null}
     </div>;
   };
 
@@ -1332,16 +1334,6 @@ function OperationsMaintenanceDoneModal({ group, busy, error, onCancel, onSubmit
   );
 }
 
-
-function RejectModal({ state, busy, error, onCancel, onSubmit }) {
-  const [reason, setReason] = useState("");
-  useEffect(() => setReason(""), [state?.group?.key]);
-  if (!state) return null;
-  const componentScope = state?.group?.actionScope === "component";
-  const title = componentScope ? "Reject component" : "Reject operations order";
-  const subtitle = componentScope ? `Write the reason before rejecting ${text(state?.group?.actionItemName) || "this component"}.` : "Enter the reason that will be saved for every selected component.";
-  return <div className="co-submodal-overlay is-open" aria-hidden="false"><form className="co-submodal-dialog reject-reason-dialog" role="dialog" aria-modal="true" onSubmit={(event) => { event.preventDefault(); onSubmit(reason); }}><button type="button" className="co-submodal-close" onClick={onCancel} aria-label="Close"/><div className="co-submodal-header req-edit-header"><div className="req-edit-icon req-edit-icon--danger"><ClassicOrderIcon name="x-circle" /></div><div><div className="co-submodal-title">{title}</div><div className="co-submodal-sub">{subtitle}</div></div></div><div className="co-submodal-body"><label className="co-submodal-label">Rejected reason</label><textarea className="co-submodal-input next-classic-textarea" value={reason} onChange={(event) => setReason(event.target.value)} autoFocus disabled={busy}/><div className="co-submodal-error" role="alert">{error}</div></div><div className="co-submodal-actions"><button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="ro-action-btn ro-action-btn--danger" disabled={busy || !reason.trim()}>{busy ? "Saving…" : "Reject"}</button></div></form></div>;
-}
 
 function EditPasswordModal({ state, busy, error, onCancel, onSubmit }) {
   const [password, setPassword] = useState("");
@@ -2030,7 +2022,6 @@ export default function OperationsOrdersHeavyModals({
         onCancelEdit={onCancelEdit}
         permissions={permissions}
       /> : null}
-      <RejectModal state={actionState?.action === "reject" ? actionState : null} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />
       <DeleteConfirmationModal state={deleteConfirm} busy={busy} error={deleteError} onCancel={onCancelDelete} onConfirm={onConfirmDelete} />
       <ReceiveModal state={actionState?.action === "receive" ? actionState : null} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />
       <TechnicalVisitModal state={actionState?.action === "technical-visit" ? actionState : null} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />

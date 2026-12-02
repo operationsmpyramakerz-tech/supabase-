@@ -17,7 +17,7 @@ const { displayedOperationsQuantity, displayedOperationsTotal } = new Function("
 const item = { quantityRequested: 20, quantityEditedBySupervisor: 14, quantityReceived: 6, quantityRemaining: 8, quantityReceivedEdited: true, unitPrice: 39, status: "Arrived" };
 
 test("All/approved keep requested or supervisor-edited cost, while received/delivered/remaining use the quantity shown", () => {
-  for (const [tab, qty] of [["all",14],["approved",14],["remaining",8],["received",6],["delivered",6],["archive",6]]) {
+  for (const [tab, qty] of [["all",14],["pickup",14],["remaining",8],["received",6],["delivered",6],["archive",6]]) {
     assert.equal(displayedOperationsQuantity(item,tab),qty);
     assert.equal(displayedOperationsTotal(item,tab),qty*39);
   }
@@ -54,7 +54,7 @@ test("Operations header is order-specific, compact toolbar above summary, reason
 });
 
 test("All Operations workflow controls, edit flow and maintenance cards remain available", () => {
-  for(const action of ["edit","archive","unarchive","delete","receive","technical-visit","maintenance-log","send-to-stock","withdrawal","delivery","reject"]) assert.match(modal,new RegExp('(?:onAction|menuAction)\\("'+action+'"'));
+  for(const action of ["edit","archive","unarchive","delete","receive","technical-visit","maintenance-log","send-to-stock","withdrawal","delivery"]) assert.match(modal,new RegExp('(?:onAction|menuAction)\\("'+action+'"'));
   assert.match(modal,/onAction\(maintenance \? "maintenance-deliver" : "deliver"/);
   assert.match(modal,/MaintenanceComponentCards items=\{tabItems\}/);
   assert.match(modal,/onSaveEdit\(editChanges\)/);
@@ -98,12 +98,11 @@ test("Legacy or unavailable certificate never becomes signed and does not expose
   assert.doesNotMatch(route,/export async function (GET|PUT|PATCH|DELETE)/);
 });
 
-test("Component rows never render status badges, and the actions row only exists when Reject is permitted", () => {
+test("Component rows never render status badges or Operations rejection controls", () => {
   const render = slice("  const renderItem = (item, index)", "  const workflowActions =");
   assert.doesNotMatch(render, /co-item-status|showItemStatus|STATUS_COLORS|itemStatus\(/);
-  assert.match(render, /const showReject = !isEditing && canRejectComponents && permitted\("approve"\) && itemId/);
-  assert.match(render, /\{showReject \? <div className="co-item-right">/);
-  assert.match(render, /actionScope: "component", actionItemName: itemName/);
+  assert.doesNotMatch(render, /showReject|canRejectComponents|Reject component|onAction\("reject"/);
+  assert.doesNotMatch(modal, /function RejectModal|<RejectModal/);
   assert.match(render, /className=\{layout.quantity\}/);
   assert.match(render, /role=\{isEditing \? "button" : undefined\}/);
   assert.match(modal, /<Progress stage=\{group.stage\} \/>/);

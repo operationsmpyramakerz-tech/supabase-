@@ -34,8 +34,9 @@ const sample = [
 // Execute the actual paged server function, candidate scanner and grouping
 // code against in-memory Supabase responses. Both candidate/summary RPC and
 // normal REST paths are covered, without calling a live database.
-function harness(rows=sample,{rpc=true, scope={scope:'all',visibleIds:[]}}={}) {
+function harness(rows=sample,{rpc=true, scope={scope:'all',visibleIds:[]}, handoffs={106:'ready'}}={}) {
   const calls=[];
+  const handoffCalls=[];
   function candidates(cursor, wanted, type='') {
     const sorted=[...new Set(rows.filter(r=>(cursor==null||r.order_number<cursor)&&(!type||String(r.order_type).toLowerCase().includes(type.toLowerCase()))).map(r=>r.order_number))].sort((a,b)=>b-a);
     return {numbers:sorted.slice(0,wanted),hasMore:sorted.length>wanted};
@@ -51,7 +52,7 @@ function harness(rows=sample,{rpc=true, scope={scope:'all',visibleIds:[]}}={}) {
     return found.sort((a,b)=>b.order_number-a.order_number).slice(Number(params.offset)||0,(Number(params.offset)||0)+(Number(params.limit)||1000));
   };
   const env={...status,...filters,operationsWorkspaceType,performance:{now:()=>0},recordPerformanceSample:()=>{},process:{env:{}},select,
-    attachHandoffStates:async items=>items, // independent enrichment is verified in the handoff tests
+    attachHandoffStates:async items=>{handoffCalls.push(items.map(i=>i.orderIdNumber)); return items.map(i=>({...i,handoffState:handoffs[i.orderIdNumber] || 'unavailable'}));},
     isSupabaseConfigured:()=>true,resolveOrderScope:async()=>scope,visibleOrderRow:(r,s)=>ownerInOrderScope(r,s.scope,s.visibleIds),
     canUseOrderCandidateRpc:()=>rpc,loadOrderCandidateNumbersRpc:async opts=>{calls.push(opts);return candidates(opts.cursor,opts.wanted,opts.orderType);},noteOrderCandidateRpcError:()=>{},
     canUseOrderSummaryRpc:()=>rpc,loadOrderSummaryRowsRpc:async ({numbers})=>rows.filter(r=>numbers.includes(r.order_number)),noteOrderSummaryRpcError:()=>{},
@@ -62,19 +63,19 @@ function harness(rows=sample,{rpc=true, scope={scope:'all',visibleIds:[]}}={}) {
   vm.runInContext(`(()=>{${logic}\nObject.assign(globalThis,{createOrderSearchPlan,applyOrderSearchPlan,canUseOrderSearchText,noteOrderSearchTextError});})()`,env);
   vm.runInContext(`(()=>{${paging}\nObject.assign(globalThis,{scanOrderNumberCandidates,loadOrderRowsByNumbers,consumeOrderSummaryWindows});})()`,env);
   vm.runInContext(`${server}\nglobalThis.load=loadOperationsOrdersPage;`,env);
-  return {load:options=>env.load({type:'withdrawproducts',...options}),calls};
+  return {load:options=>env.load({type:'withdrawproducts',...options}),calls,handoffCalls};
 }
 for(const rpc of [true,false]) {
-  test(`ORD-106: All, Approved tab, status filter and detail group agree (${rpc?'RPC':'REST'})`,async()=>{
+  test(`ORD-106: All, Pickup tab, legacy approved URL and detail group agree (${rpc?'RPC':'REST'})`,async()=>{
     const {load}=harness(sample,{rpc});
     const all=await load({});
     assert.equal(ui.buildGroups(all.items).find(g=>g.orderIdLabel==='ORD-106').state,'approved');
-    for(const options of [{tab:'approved'},{statuses:['approved']},{tab:'approved',query:'ORD-106'}]) {
+    for(const options of [{tab:'pickup'},{tab:'approved'},{statuses:['approved']},{tab:'pickup',query:'ORD-106'}]) {
       const result=await load(options);
       assert.deepEqual(plain(result.items.map(r=>r.orderIdNumber)),[106]);
       assert.equal(result.items[0].quantity,-3);
       assert.equal(result.items[0].status,'Under Supervision');
-      const groups=ui.groupsForTab(ui.buildGroups(result.items),result.items,'approved');
+      const groups=ui.groupsForTab(ui.buildGroups(result.items),result.items,'pickup');
       assert.equal(groups.length,1);
       assert.equal(groups[0].stage,2);
       assert.equal(groups[0].orderIdLabel,'ORD-106');
@@ -96,10 +97,14 @@ for(const rpc of [true,false]) {
     assert.equal(withdrawal.items.length,0);
   });
 }
-test('rejected decisions, shipping and delivered orders do not leak into Approved',async()=>{
+test('removed Rejected tab, shipping and delivered orders do not leak into Pickup',async()=>{
   const {load}=harness();
   const result=await load({tab:'rejected'});
-  assert.deepEqual(plain(result.items.map(r=>r.orderIdNumber)),[104,103]);
+  assert.equal(result.items.length,0);
+  assert.equal(result.pageInfo.hasMore,false);
+  const all = await load({tab:'all'});
+  assert.equal(ui.buildGroups(all.items).find(g=>g.orderIdLabel==='ORD-104').hasRejected,true);
+  assert.deepEqual(plain((await load({tab:'pickup'})).items.map(r=>r.orderIdNumber)),[106]);
   assert.equal(status.operationsApprovalRowMatches(3,'approved','approved'),false);
   assert.equal(status.operationsApprovalRowMatches(4,'approved','approved'),false);
   assert.equal(status.operationsApprovalRowMatches(5,'approved','approved'),false);
@@ -117,8 +122,36 @@ test('valid type is resolved across rows but conflicting or completely missing t
 });
 test('type/status filtering occurs before pagination and Load More does not omit or repeat orders',async()=>{
   const rows=Array.from({length:45},(_,i)=>row(300-i,300-i,i%2?'Request Products':'Withdraw Products','Pending','Approved'));
-  const {load}=harness(rows);
+  const {load}=harness(rows,{handoffs:Object.fromEntries(rows.map(r=>[r.order_number,r.order_number%3===0?'pending_accounts':'ready']))});
   let cursor=null, all=[];
-  do {const page=await load({tab:'approved',limit:10,cursor});all.push(...page.items.map(r=>r.orderIdNumber));cursor=page.pageInfo.nextCursor;} while(cursor!==null);
-  assert.deepEqual(all,rows.filter(r=>r.order_type==='Withdraw Products').map(r=>r.order_number));
+  do {const page=await load({tab:'pickup',limit:10,cursor});all.push(...page.items.map(r=>r.orderIdNumber));cursor=page.pageInfo.nextCursor;} while(cursor!==null);
+  assert.deepEqual(all,rows.filter(r=>r.order_type==='Withdraw Products'&&r.order_number%3!==0).map(r=>r.order_number));
+});
+
+test('Pickup filters handoff before pagination, including all excluded states, exact search and mixed reviewed components', async()=>{
+  const states = ['pending_accounts','preparing','review_pending','invalid','unavailable','legacy','not_applicable','collected','ready'];
+  const rows = states.map((state,i)=>row(220-i,2200-i,'Request Products','In progress','Approved'));
+  rows.push(row(212,3000,'Request Products','Pending','Rejected'));
+  rows.push(row(211,3001,'Request Products','Shipped','Approved',{quantity_received_by_operations:1}));
+  rows.push(row(210,3002,'Request Products','Archive','Approved'));
+  const handoffs=Object.fromEntries(states.map((state,i)=>[220-i,state]));
+  handoffs[211]='ready';handoffs[210]='ready';
+  const {load}=harness(rows,{handoffs});
+  const result=await load({type:'requestproducts',tab:'pickup',limit:1});
+  assert.deepEqual(plain(result.items.map(r=>r.id)),['2192']); // approved part only
+  assert.equal(result.items[0].handoffState,'ready');
+  assert.deepEqual(plain((await load({type:'requestproducts',tab:'pickup',query:'ORD-219'})).items),[]);
+  assert.equal(ui.groupsForTab(ui.buildGroups((await load({type:'requestproducts'})).items),(await load({type:'requestproducts'})).items,'pickup').length,1);
+});
+test('maintenance approved queue survives; no false Pickup for maintenance',async()=>{
+  const {load}=harness();
+  const result=await load({type:'requestmaintenance',tab:'approved'});
+  assert.deepEqual(plain(result.items.map(r=>r.orderIdNumber)),[148]);
+  assert.equal((await load({type:'requestmaintenance',tab:'pickup'})).items.length,0);
+});
+test('Pickup scope is checked on all rows before handoff enrichment',async()=>{
+  const rows=[row(201,2010,'Request Products','Pending','Approved'),row(201,2011,'Request Products','Pending','Rejected',{team_member_id:'another-owner'}),row(200,2000,'Request Products','Pending','Approved')];
+  const {load,handoffCalls}=harness(rows,{scope:{scope:'own',visibleIds:['owner']},handoffs:{201:'ready',200:'ready'}});
+  assert.deepEqual(plain((await load({type:'requestproducts',tab:'pickup'})).items.map(r=>r.orderIdNumber)),[200]);
+  assert.ok(handoffCalls.every(ids=>!ids.includes(201)));
 });

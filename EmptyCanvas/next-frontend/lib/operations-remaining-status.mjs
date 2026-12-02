@@ -1,3 +1,14 @@
+import { orderHandoffState } from "./order-handoff-policy.mjs";
+
+// Old Approved bookmarks use the strict pickup queue for product workspaces.
+// Maintenance remains a review-approved workflow, with no warehouse handoff.
+export function operationsTabForType(tab, type) {
+  const key = String(tab || "all").trim().toLowerCase();
+  const maintenance = String(type || "").toLowerCase().replace(/[^a-z]/g, "") === "requestmaintenance";
+  if (key === "approved") return maintenance ? "approved" : "pickup";
+  return key;
+}
+
 /**
  * An Arrived/Delivered database status confirms that a receipt was uploaded;
  * it does not prove that the requested quantity was received in full.
@@ -21,8 +32,9 @@ export function operationsMatchesTab(group = {}, tab = "all") {
     case "delivered": return step === 4;
     case "remaining": return outstanding;
     case "received": return step < 5 && (step === 3 || Boolean(group.hasShipping)) && (Boolean(group.maintenance) || Boolean(group.hasShipping) || Boolean(group.hasReceived));
-    case "approved": return step <= 2 && Boolean(group.hasApproved);
-    case "rejected": return step <= 2 && Boolean(group.hasRejected);
+    case "pickup": return step <= 2 && Boolean(group.hasApproved) && !group.maintenance && orderHandoffState(group) === "ready";
+    case "approved": return step <= 2 && Boolean(group.hasApproved) && Boolean(group.maintenance);
+    case "rejected": return false; // historical decisions remain visible in All/Archive only
     default: return false;
   }
 }
@@ -57,5 +69,5 @@ export function operationsEffectiveApprovalStage(stage, hasApproved, hasRejected
 }
 
 export function operationsApprovalRowMatches(stage, decision, tab) {
-  return Number(stage) < 3 && (tab === "approved" || tab === "rejected") && decision === tab;
+  return Number(stage) < 3 && (tab === "approved" || tab === "pickup") && decision === "approved";
 }
