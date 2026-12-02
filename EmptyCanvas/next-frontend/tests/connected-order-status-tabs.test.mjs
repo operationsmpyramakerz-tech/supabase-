@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 const component = read("components/orders/ConnectedOrderStatusTabs.jsx");
 const css = read("components/orders/ConnectedOrderStatusTabs.module.css");
-for (const [name, tabs, handler] of [["Current", "STATUS_TABS", "setTab"], ["Operations", "STATUS_TABS", "changeTab"], ["OrdersReview", "REVIEW_TABS", "setTab"], ["Maintenance", "STATUS_TABS", "setTab"]]) {
+for (const [name, tabs, handler] of [["Current", "STATUS_TABS", "setTab"], ["Operations", "statusTabs", "changeTab"], ["OrdersReview", "REVIEW_TABS", "setTab"], ["Maintenance", "STATUS_TABS", "setTab"]]) {
   const filename = name === "OrdersReview" ? "OrdersReviewClient.jsx" : `${name}OrdersClient.jsx`;
   test(`${filename} uses shared bar, preserves status handler and default ordering`, () => {
     const src = read(`components/orders/${filename}`);

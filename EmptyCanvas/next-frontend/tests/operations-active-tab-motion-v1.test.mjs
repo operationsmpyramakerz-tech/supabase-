@@ -8,11 +8,12 @@ const wrapper = read("components/orders/OperationsTabMotion.jsx");
 const css = read("components/orders/OperationsTabMotion.module.css");
 const listCss = read("public/css/operations-orders-motion-v1.css");
 
-test("Operations alone wraps the existing connected tabs without changing their handler or list motion", () => {
+test("Order workspaces wrap the existing connected tabs without changing their handler or list motion", () => {
   assert.match(client, /<OperationsTabMotion active=\{tab\} tabs=\{statusTabs\}>\s*<ConnectedOrderStatusTabs tabs=\{statusTabs\} active=\{tab\} onChange=\{changeTab\} label="Operations Orders status" \/>\s*<\/OperationsTabMotion>/);
-  for (const filename of ["CurrentOrdersClient.jsx", "OrdersReviewClient.jsx", "MaintenanceOrdersClient.jsx", "OrderHandoffClient.jsx", "ConnectedOrderStatusTabs.jsx"]) {
-    assert.doesNotMatch(read(`components/orders/${filename}`), /OperationsTabMotion/);
+  for (const filename of ["CurrentOrdersClient.jsx", "OrdersReviewClient.jsx", "MaintenanceOrdersClient.jsx", "OrderHandoffClient.jsx"]) {
+    assert.match(read(`components/orders/${filename}`), /<OperationsTabMotion active=\{tab\}/);
   }
+  assert.doesNotMatch(read("components/orders/ConnectedOrderStatusTabs.jsx"), /OperationsTabMotion/);
   assert.match(client, /<div key=\{tab\} ref=\{tabPanelRef\} className="co-cards" id="requested-list">/);
   assert.match(listCss, /@keyframes erpOperationsTabSlideIn/);
   assert.match(client, /listLoading \? <OrdersListLoading/);

@@ -12,6 +12,8 @@ import OrdersPerformancePanel from "./OrdersPerformancePanel";
 import OrderTypeBadge from "./OrderTypeBadge";
 import OrdersEmptyState, { sortOrderGroups } from "./OrdersEmptyState";
 import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
+import OperationsTabMotion from "./OperationsTabMotion";
+import useOrderTabListMotion from "./useOrderTabListMotion";
 import OrdersListLoading from "./OrdersListLoading";
 import { loadTeamMemberPublicProfile } from "../../lib/team-member-public-client";
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
@@ -564,6 +566,7 @@ export default function MaintenanceOrdersClient({ initialOrders = [], initialOpt
   const [listLoading, setListLoading] = useState(false);
   const [options, setOptions] = useState(initialOptions && typeof initialOptions === "object" ? initialOptions : {});
   const [tab, setTab] = useState("all");
+  const tabListMotion = useOrderTabListMotion(tab, STATUS_TABS);
   const [type, setType] = useState("all");
   const [query, setQuery] = useState("");
   const sortMode = "latest";
@@ -1118,11 +1121,13 @@ export default function MaintenanceOrdersClient({ initialOrders = [], initialOpt
       {bootstrapWarnings.length ? <div className="dashboard-notice"><strong>Partial data</strong><span>One resource was not available during the initial load.</span></div> : null}
       {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle" />{notice}</div> : null}
 
-      <ConnectedOrderStatusTabs tabs={STATUS_TABS} active={tab} onChange={setTab} label="Maintenance Orders status" />
+      <OperationsTabMotion active={tab} tabs={STATUS_TABS}>
+        <ConnectedOrderStatusTabs tabs={STATUS_TABS} active={tab} onChange={setTab} label="Maintenance Orders status" />
+      </OperationsTabMotion>
 
       <section className="next-maintenance-orders-list-surface">
         
-        <div className="co-cards" id="requested-list">{visibleGroups.length ? sortedVisibleGroups.map((group) => <MaintenanceCard canOpen={groupPermissions(group).details !== false} group={group} onOpen={groupPermissions(group).details === false ? () => {} : openOrderDetails} onPrefetch={groupPermissions(group).details === false ? () => {} : prefetchOrderDetails} onCreator={openCreatorProfile} key={group.key} />) : listLoading ? <OrdersListLoading orderType="requestmaintenance" /> : <OrdersEmptyState filtered={tab !== "all" || type !== "all" || !!query.trim()} context={"orders"} onReset={() => { setTab("all"); setType("all"); setQuery(""); }} />}</div>
+        <div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`} id="requested-list">{visibleGroups.length ? sortedVisibleGroups.map((group) => <MaintenanceCard canOpen={groupPermissions(group).details !== false} group={group} onOpen={groupPermissions(group).details === false ? () => {} : openOrderDetails} onPrefetch={groupPermissions(group).details === false ? () => {} : prefetchOrderDetails} onCreator={openCreatorProfile} key={group.key} />) : listLoading ? <OrdersListLoading orderType="requestmaintenance" /> : <OrdersEmptyState filtered={tab !== "all" || type !== "all" || !!query.trim()} context={"orders"} onReset={() => { setTab("all"); setType("all"); setQuery(""); }} />}</div>
         {pageInfo?.hasMore ? <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}><button type="button" className="ro-action-btn ro-action-btn--light" disabled={listLoading} onClick={() => fetchOrdersPage({ reset: false }).catch((error) => { setNotice(error?.message || "Failed to load more maintenance orders."); window.setTimeout(() => setNotice(""), 4000); })}>{listLoading ? "Loading…" : "Load more orders"}</button></div> : null}
       </section>
 

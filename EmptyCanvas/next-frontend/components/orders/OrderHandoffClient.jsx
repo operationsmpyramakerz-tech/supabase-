@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
+import OperationsTabMotion from "./OperationsTabMotion";
+import useOrderTabListMotion from "./useOrderTabListMotion";
 import OrderTypeBadge from "./OrderTypeBadge";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import AccountsOrderDetail from "./AccountsOrderDetail";
@@ -57,6 +59,7 @@ export default function OrderHandoffClient({ mode, initial }) {
   const [selected,setSelected]=useState(null);
   const [creator,setCreator]=useState(null);
   const [tab,setTab]=useState(defaultTab);
+  const tabListMotion = useOrderTabListMotion(tab, tabs);
   const [query,setQuery]=useState("");
   const [next,setNext]=useState(initial.nextCursor||null);
   const [canAct,setCanAct]=useState(initial.canAct===true);
@@ -69,6 +72,9 @@ export default function OrderHandoffClient({ mode, initial }) {
   const [modalError,setModalError]=useState("");
   const [notice,setNotice]=useState("");
   const [loading,setLoading]=useState(false);
+  const [displayedTab,setDisplayedTab]=useState(defaultTab);
+  // Do not animate the previous tab’s cards into the newly selected tab.
+  const displayedOrders=displayedTab === tab ? orders : [];
   const [busy,setBusy]=useState(false);
   const listVersion=useRef(0);
   const loadedFilter=useRef(JSON.stringify([defaultTab,""]));
@@ -93,10 +99,11 @@ export default function OrderHandoffClient({ mode, initial }) {
       const data=await readResponse(await fetch(`/next/api/orders/handoff?${p}`, {credentials:"include",cache:"no-store"}));
       if(version!==listVersion.current)return;
       setOrders(old=>append?[...old,...data.orders.filter(x=>!old.some(y=>y.orderNumber===x.orderNumber))]:data.orders);
+      setDisplayedTab(nextTab);
       setNext(data.nextCursor||null);setCanAct(data.canAct===true);
       setPermissions(data.permissions||{});
       if(data.permissions?.view_details !== true) { ++detailVersion.current; setSelected(null); setOpening(null); }
-    } catch(e) { if(version===listVersion.current){setError(e.message);setOrders([]);setNext(null);setCanAct(false);++detailVersion.current;setPermissions({});setSelected(null);setOpening(null);} }
+    } catch(e) { if(version===listVersion.current){setError(e.message);setDisplayedTab(nextTab);setOrders([]);setNext(null);setCanAct(false);++detailVersion.current;setPermissions({});setSelected(null);setOpening(null);} }
     finally {if(version===listVersion.current)setLoading(false);}
   }
   async function approve(order) {
@@ -126,11 +133,13 @@ export default function OrderHandoffClient({ mode, initial }) {
   const changeTab = key => {++detailVersion.current;setOpening(null);setCreator(null);setTab(key);refresh({nextTab:key,nextQuery:query.trim()});};
   return <section className="next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace">
     {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle"/>{notice}</div>:null}
-    <ConnectedOrderStatusTabs tabs={tabs} active={tab} onChange={changeTab} label={mode==="accounts"?"Accounts Orders status":"Warehouse Orders status"}/>
+    <OperationsTabMotion active={tab} tabs={tabs}>
+      <ConnectedOrderStatusTabs tabs={tabs} active={tab} onChange={changeTab} label={mode==="accounts"?"Accounts Orders status":"Warehouse Orders status"}/>
+    </OperationsTabMotion>
     {error ? <div role="alert" className="oh-error"><p>{error}</p><button type="button" className="oh-retry" onClick={()=>refresh()} disabled={loading}>Retry</button></div>:null}
     <section className="operations-orders-list-surface">
-      <div className="co-cards">
-        {orders.map(order=><article key={order.orderNumber} className="co-card next-operations-order-card" role={canOpen?"button":undefined} tabIndex={canOpen?0:undefined} aria-disabled={!canOpen||undefined} aria-busy={opening===order.orderNumber||undefined} aria-label={canOpen?`Open ORD-${order.orderNumber}`:`ORD-${order.orderNumber}`} onClick={()=>openOrder(order)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openOrder(order);}}}>
+      <div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`}>
+        {displayedOrders.map(order=><article key={order.orderNumber} className="co-card next-operations-order-card" role={canOpen?"button":undefined} tabIndex={canOpen?0:undefined} aria-disabled={!canOpen||undefined} aria-busy={opening===order.orderNumber||undefined} aria-label={canOpen?`Open ORD-${order.orderNumber}`:`ORD-${order.orderNumber}`} onClick={()=>openOrder(order)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openOrder(order);}}}>
           <div className="co-top">
             <div className="co-main">
               <OrderTypeBadge type={order.type}/>
@@ -145,8 +154,8 @@ export default function OrderHandoffClient({ mode, initial }) {
             </div>
           </div>
         </article>)}
-        {!orders.length && loading ? <OrdersListLoading/> : null}
-        {!orders.length && !loading && !error ? <OrdersEmptyState/> : null}
+        {!displayedOrders.length && loading ? <OrdersListLoading/> : null}
+        {!displayedOrders.length && !loading && !error ? <OrdersEmptyState/> : null}
       </div>
       {next ? <div className="orders-workspace-load-more"><button type="button" className="ro-action-btn ro-action-btn--light" disabled={loading} onClick={()=>refresh({cursor:next,append:true})}>{loading?"Loading…":"Load more orders"}</button></div> : null}
       <div className="oh-refresh-row"><button type="button" className="oh-refresh" aria-label="Refresh orders" disabled={loading} onClick={()=>refresh()}><ClassicOrderIcon name="rotate-ccw"/></button></div>

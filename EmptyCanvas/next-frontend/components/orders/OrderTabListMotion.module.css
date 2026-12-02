@@ -1,0 +1,36 @@
+/* Same direction, duration and easing as Operations Orders. */
+@keyframes orderTabSlideIn {
+  from { opacity: .50; transform: translate3d(var(--erp-order-tab-x, 0px), 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes orderTabResultIn {
+  from { opacity: .65; }
+  to { opacity: 1; }
+}
+
+.list[data-order-tab-motion="forward"] {
+  --erp-order-tab-x: 18px;
+}
+
+.list[data-order-tab-motion="backward"] {
+  --erp-order-tab-x: -18px;
+}
+
+.list[data-order-tab-motion] {
+  animation: orderTabSlideIn 300ms cubic-bezier(.22, 1, .36, 1) backwards;
+}
+
+/* Replace each workspace's initial page stagger only while switching tabs.
+   Late-arriving cards and empty states receive exactly the same short fade. */
+.list[data-order-tab-motion] > * {
+  animation: orderTabResultIn 200ms ease-out backwards !important;
+  animation-delay: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list[data-order-tab-motion],
+  .list[data-order-tab-motion] > * {
+    animation: none !important;
+  }
+}

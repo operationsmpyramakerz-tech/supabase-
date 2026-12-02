@@ -12,6 +12,8 @@ import OrdersPerformancePanel from "./OrdersPerformancePanel";
 import OrderTypeBadge from "./OrderTypeBadge";
 import OrdersEmptyState, { sortOrderGroups } from "./OrdersEmptyState";
 import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
+import OperationsTabMotion from "./OperationsTabMotion";
+import useOrderTabListMotion from "./useOrderTabListMotion";
 import OrdersListLoading from "./OrdersListLoading";
 import { loadTeamMemberPublicProfile } from "../../lib/team-member-public-client";
 
@@ -332,6 +334,7 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
   const [pageInfo, setPageInfo] = useState(initialPageInfo || { hasMore: false, nextCursor: null, limit: 36 });
   const [listLoading, setListLoading] = useState(false);
   const [tab, setTab] = useState("all");
+  const tabListMotion = useOrderTabListMotion(tab, REVIEW_TABS);
   // Canonical pages stay scoped to one type; legacy deep links remain untyped.
   const [type, setType] = useState(workspaceType || "all");
   const [query, setQuery] = useState("");
@@ -739,9 +742,11 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
     {bootstrapWarnings.length ? <div className="dashboard-notice"><strong>Partial data</strong><span>One resource was not available during the initial load.</span></div> : null}
     {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle" />{notice}</div> : null}
 
-    <ConnectedOrderStatusTabs tabs={REVIEW_TABS} active={tab} onChange={setTab} label="Orders Review status" />
+    <OperationsTabMotion active={tab} tabs={REVIEW_TABS}>
+      <ConnectedOrderStatusTabs tabs={REVIEW_TABS} active={tab} onChange={setTab} label="Orders Review status" />
+    </OperationsTabMotion>
 
-    <section className="orders-review-list-surface" id="sv-orders"><div className="co-cards" id="sv-list">{visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderReviewCard group={group} activeTab={tab} onOpen={openReviewDetails} onPrefetch={prefetchReviewDetails} onCreator={openCreatorProfile} canOpen={permissions.view_details} key={group.key}/>) : listLoading ? <OrdersListLoading orderType={type} /> : <OrdersEmptyState filtered={tab !== "all" || type !== "all" || !!query.trim()} context={"orders"} onReset={() => { setTab("all"); if (!workspaceType) setType("all"); setQuery(""); }} />}</div>{pageInfo?.hasMore ? <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}><button type="button" className="ro-action-btn ro-action-btn--light" disabled={listLoading} onClick={() => fetchReviewPage({ reset: false }).catch((error) => showNotice(error?.message || "Failed to load more orders."))}>{listLoading ? "Loading…" : "Load more orders"}</button></div> : null}</section>
+    <section className="orders-review-list-surface" id="sv-orders"><div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`} id="sv-list">{visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderReviewCard group={group} activeTab={tab} onOpen={openReviewDetails} onPrefetch={prefetchReviewDetails} onCreator={openCreatorProfile} canOpen={permissions.view_details} key={group.key}/>) : listLoading ? <OrdersListLoading orderType={type} /> : <OrdersEmptyState filtered={tab !== "all" || type !== "all" || !!query.trim()} context={"orders"} onReset={() => { setTab("all"); if (!workspaceType) setType("all"); setQuery(""); }} />}</div>{pageInfo?.hasMore ? <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}><button type="button" className="ro-action-btn ro-action-btn--light" disabled={listLoading} onClick={() => fetchReviewPage({ reset: false }).catch((error) => showNotice(error?.message || "Failed to load more orders."))}>{listLoading ? "Loading…" : "Load more orders"}</button></div> : null}</section>
 
     {selectedKey && !selected && !detailError ? <OrderDetailsLoadingOverlay group={selectedSummary} onCancel={closeReviewDetails} variant="review" /> : null}
     {(selected || detailError || passwordState || rejectionState || editorState || reasonView || creatorState) ? (
