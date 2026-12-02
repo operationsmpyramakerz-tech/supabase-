@@ -17,6 +17,7 @@ import OrdersPerformancePanel from "./OrdersPerformancePanel";
 import OrderTypeBadge from "./OrderTypeBadge";
 import OrdersEmptyState, { sortOrderGroups } from "./OrdersEmptyState";
 import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
+import OperationsTabMotion from "./OperationsTabMotion";
 import OrdersListLoading from "./OrdersListLoading";
 import ActionLoadingModal, { useActionLoading } from "../ActionLoadingModal";
 import { loadTeamMemberPublicProfile } from "../../lib/team-member-public-client";
@@ -1469,7 +1470,9 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       {bootstrapWarnings.length ? <div className="dashboard-notice"><strong>Partial data</strong><span>One resource was not available during the initial load.</span></div> : null}
       {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle" />{notice}</div> : null}
 
-      <ConnectedOrderStatusTabs tabs={statusTabs} active={tab} onChange={changeTab} label="Operations Orders status" />
+      <OperationsTabMotion active={tab} tabs={statusTabs}>
+        <ConnectedOrderStatusTabs tabs={statusTabs} active={tab} onChange={changeTab} label="Operations Orders status" />
+      </OperationsTabMotion>
 
       <section className="operations-orders-list-surface" id="operations-orders-list">
         

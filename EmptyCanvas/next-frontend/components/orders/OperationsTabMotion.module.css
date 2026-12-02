@@ -1,0 +1,105 @@
+/* The wrapper has no layout box; the existing connected tab rail is unchanged. */
+.scope {
+  display: contents;
+}
+
+/* Keep the shared selected button as a static fallback before geometry is
+   available. Disable its old scale-in so the target bounds do not move. */
+.scope [role="tablist"] [role="tab"][aria-selected="true"] {
+  animation: none;
+}
+
+.selectionPill {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: var(--operations-pill-width, 0px);
+  height: var(--operations-pill-height, 0px);
+  transform: translate3d(var(--operations-pill-x, 0px), var(--operations-pill-y, 0px), 0);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--tabs-selected-ink, #fff);
+  background: var(--tabs-selected, #101624);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.scope [role="tablist"][data-operations-pill-ready="true"] .selectionPill {
+  visibility: visible;
+}
+
+.scope [role="tablist"][data-operations-pill-ready="true"] [role="tab"][aria-selected="true"] {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+}
+
+/* The semantic tab stays in place for keyboard selection, focus and screen
+   readers. Only the visual icon + label are moved with the indicator. */
+.scope [role="tablist"][data-operations-pill-ready="true"] [role="tab"][aria-selected="true"] > span {
+  opacity: 0;
+}
+.pillContent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+.icon svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  color: inherit;
+  stroke: currentColor;
+}
+.label { white-space: nowrap; color: inherit; }
+@media (max-width: 768px) {
+  .selectionPill { font-size: 12px; }
+  .icon, .icon svg { width: 19px; height: 19px; }
+  .icon { flex-basis: 19px; }
+}
+
+/* One real pill glides and morphs to the final selected button's exact bounds.
+   CSS retargets from its current on-screen position on rapid tab changes. */
+.scope [role="tablist"][data-operations-pill-moved="true"] .selectionPill {
+  transition: transform 340ms cubic-bezier(.22, 1, .36, 1),
+              width 340ms cubic-bezier(.22, 1, .36, 1),
+              height 340ms cubic-bezier(.22, 1, .36, 1);
+}
+.scope [role="tablist"][data-operations-pill-moved="true"] .pillContent {
+  animation: operationsActiveTabTextIn 160ms ease-out backwards;
+}
+
+@keyframes operationsActiveTabTextIn {
+  from { opacity: .65; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scope [role="tablist"][data-operations-pill-moved="true"] .selectionPill {
+    transition: none;
+  }
+  .scope [role="tablist"][data-operations-pill-moved="true"] .pillContent {
+    animation: none;
+  }
+}
