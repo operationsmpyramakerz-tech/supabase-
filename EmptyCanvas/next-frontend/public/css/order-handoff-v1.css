@@ -102,9 +102,8 @@ body .orders-workspace.handoff-orders-workspace .co-cards .next-operations-card-
 .oh-dialog--accounts .oh-close { top:5px; right:10px; }
 .oh-dialog--accounts .oh-dialog-scroll { gap:8px; min-width:0; scrollbar-width:none; }
 .oh-dialog--accounts .oh-dialog-scroll::-webkit-scrollbar { display:none; }
-.oh-accounts-context { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
-.oh-accounts-context .oh-owner { min-width:0; overflow-wrap:anywhere; }
-.oh-accounts-context .oh-status { flex:none; max-width:44%; }
+/* Hide the redundant owner/type and status row without leaving a grid gap. */
+.oh-dialog--accounts .oh-accounts-context { display:none; }
 .oh-dialog--accounts .oh-accounts-tools { display:flex; align-items:center; min-width:0; gap:9px; padding:4px 1px 5px; }
 .oh-dialog--accounts .oh-accounts-tools .order-component-search {
   box-sizing:border-box; display:flex; align-items:center; height:42px!important; width:42px!important; min-width:42px!important;
@@ -132,6 +131,7 @@ body .orders-workspace.handoff-orders-workspace .co-cards .next-operations-card-
 .oh-dialog--accounts .order-component-group + .order-component-group { margin-top:8px; }
 .oh-dialog--accounts .oh-qty { flex:0 0 48px; min-width:48px; }
 .oh-dialog--accounts .oh-primary { width:100%; flex:none; }
+.oh-dialog--accounts .oh-dialog-scroll > .oh-primary { background:#15803d; color:#fff; }
 .oh-dialog--accounts .oh-confirm .oh-primary { width:auto; flex:1; }
 .handoff-orders-workspace .oh-opening { text-align:center; padding:8px; color:#6c737d; font-size:13px; }
 @media(max-width:699px) {
