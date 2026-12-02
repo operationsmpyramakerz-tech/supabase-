@@ -46,8 +46,8 @@ test("both handoff sheets reuse the real Operations modal and component classes 
     assert.ok(shared.includes(token),token+" in Handoff");
   }
   assert.match(shared,/href=\{url\} target="_blank" rel="noopener noreferrer"/);
-  assert.match(shared,/\{accounts \? <div className="co-item-sub">/);
-  assert.match(shared,/\{accounts \? <div className=\{layout.grandTotal\}/);
+  assert.match(shared,/<div className="co-item-sub">/);
+  assert.match(shared,/<div className=\{layout.grandTotal\}/);
   assert.match(shared,/columnOptions=\{accounts \? undefined : WAREHOUSE_EXPORT_COLUMN_OPTIONS\}/);
   assert.doesNotMatch(shared,/co-modal-more|onAction\("delete"|onAction\("edit"|onAction\("archive"/);
   for(const mode of ["accounts","warehouse"]) {
@@ -57,4 +57,43 @@ test("both handoff sheets reuse the real Operations modal and component classes 
     assert.match(src,/await assert(?:Accounts|Warehouse)OrderFresh\(actor, snapshot\)/);
     assert.match(src,/includeCatalogDetails: false/);
   }
+});
+
+test("legacy rows recover real links by ID, unique code, normalized name and attachment; recorded costs never change", async () => {
+  const rows = [
+    {id:"1",productId:"a",productName:"Servo Screw (2*5mm)",qty:48,unitPrice:0.25},
+    {id:"2",productId:"OLD-B",productName:"Servo - Cap",qty:48,unitPrice:0},
+    {id:"3",idCode:" C03 ",productName:"Old item title",qty:1,unitPrice:3},
+    {id:"4",productName:" Cable-tie 5 MM ",qty:1,unitPrice:1},
+    {id:"5",productName:"Duplicate",qty:1,unitPrice:2},
+    {id:"6",productId:"a",productName:"Old item title",idCode:"C03",qty:1,unitPrice:1,url:"https://example.test/saved"},
+    {id:"7",productId:"a",productName:"Missing or repurposed",qty:1,unitPrice:4},
+  ];
+  const products = [
+    {id:"a",name:"Servo Screw (2*5mm)",url:"https://example.test/screw",unitPrice:999},
+    {id:"b",name:"Servo Cap",displayId:"OLD-B",attachments:[{url:"https://example.test/cap.pdf"}],unitPrice:999},
+    {id:"c",name:"New item title",displayId:"c03",url:"https://example.test/c"},
+    {id:"d",name:"Cable Tie 5mm",url:"https://example.test/d"},
+    {id:"e",name:"Duplicate",url:"https://example.test/e"},
+    {id:"f",name:"Duplicate",url:"https://example.test/f"},
+  ];
+  const enriched = await enrichHandoffOrderItems(rows, async (source,{productsSink})=> {
+    productsSink.push(...products);
+    return source.map(item=>({...item,productUrl:"https://example.test/wrong",unitPrice:999}));
+  });
+  assert.deepEqual(enriched.map(item=>item.url),["https://example.test/screw","https://example.test/cap.pdf","https://example.test/c","https://example.test/d","","https://example.test/saved",""]);
+  assert.deepEqual(enriched.map(item=>item.unitPrice),rows.map(item=>item.unitPrice));
+  assert.equal(enriched.slice(0,2).reduce((total,item)=>total+item.qty*item.unitPrice,0),12);
+  assert.equal(enriched[1].productId,"b");
+  assert.equal(enriched[2].productId,"c");
+  assert.equal(enriched[6].productId,"a");
+});
+
+test("both department details always render a component link control and recorded costs", () => {
+  const ui=read("components/orders/HandoffOrderDetail.jsx");
+  assert.match(ui,/className="co-item-link handoff-component-link-missing"/);
+  assert.match(ui,/No link is saved for this component\./);
+  assert.match(ui,/order.items.reduce\(\(sum,item\) => sum \+ cost\(item\), 0\)/);
+  assert.doesNotMatch(ui,/accounts \? <div className=(?:"co-item-sub"|\{layout.grandTotal\})/);
+  assert.equal(safeHandoffComponentUrl("https://user:password@example.test"),"");
 });

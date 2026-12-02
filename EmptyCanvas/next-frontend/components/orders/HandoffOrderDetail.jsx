@@ -38,6 +38,7 @@ export default function HandoffOrderDetail({ mode, order, permissions, canAct, b
   const [sortMode, setSortMode] = useState("no-tag");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [missingLinkId, setMissingLinkId] = useState(null);
   const overlay = useRef(null);
   const close = useRef(null);
   const canHistory = permissions?.history === true;
@@ -45,7 +46,7 @@ export default function HandoffOrderDetail({ mode, order, permissions, canAct, b
   const currentStage = ["pending_accounts","preparing","ready","collected"].indexOf(order.state);
   const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
   const groups = useMemo(() => groupOrderItems(matchingItems, sortMode), [matchingItems, sortMode]);
-  const total = useMemo(() => accounts ? order.items.reduce((sum,item) => sum + cost(item), 0) : 0, [accounts, order.items]);
+  const total = useMemo(() => order.items.reduce((sum,item) => sum + cost(item), 0), [order.items]);
   useLayoutEffect(() => {
     const el = overlay.current;
     const viewport = window.visualViewport;
@@ -97,9 +98,13 @@ export default function HandoffOrderDetail({ mode, order, permissions, canAct, b
       <div className="co-item-left">
         <div className="co-item-title">
           <div className="co-item-name">{item.name}</div>
-          {url ? <a className="co-item-link" href={url} target="_blank" rel="noopener noreferrer" title="Open link" aria-label={`Open link for ${item.name}`}><ClassicOrderIcon name="external-link"/></a> : null}
+          {url ? <a className="co-item-link" href={url} target="_blank" rel="noopener noreferrer" title="Open link" aria-label={`Open link for ${item.name}`}><ClassicOrderIcon name="external-link"/></a> :
+            <button type="button" className="co-item-link handoff-component-link-missing" title="No saved product link"
+              aria-label={`Product link unavailable for ${item.name}`} aria-expanded={missingLinkId === item.id}
+              onClick={() => setMissingLinkId(previous => previous === item.id ? null : item.id)}><ClassicOrderIcon name="external-link"/></button>}
         </div>
-        {accounts ? <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div> : null}
+        <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div>
+        {!url && missingLinkId === item.id ? <small className="handoff-component-link-note" role="status">No link is saved for this component.</small> : null}
       </div>
       <div className={layout.quantity}><span>QTY</span><strong>{Math.abs(Number(item.qty)||0)}</strong></div>
     </div>;
@@ -136,7 +141,7 @@ export default function HandoffOrderDetail({ mode, order, permissions, canAct, b
             <ProgressiveOrderGroups groups={groups} mode={sortMode} query={query} sourceCount={order.items.length}
               onClearSearch={() => setQuery("")} resetKey={JSON.stringify([order.orderNumber, sortMode, query])} renderItem={renderItem}/>
           </div>
-          {accounts ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
+          <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div>
           {order.accountsAt ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
           {order.warehouseAt ? <div className="oh-audit"><strong>✓ Ready for Pickup</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
           {order.collectedAt ? <div className="oh-audit"><strong>✓ Collected by Operations</strong><span>{date(order.collectedAt,true)}</span></div> : null}

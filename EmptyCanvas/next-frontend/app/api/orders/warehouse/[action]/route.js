@@ -29,7 +29,7 @@ export async function GET(request, context) {
     const { actor, account } = await handoffGate("warehouse", permission);
     const number = params.get("number");
     if (action === "history") return respond(await loadWarehouseOrderHistory(actor, number));
-    const snapshot = await loadWarehouseOrderSnapshot(actor, number);
+    const snapshot = await loadWarehouseOrderSnapshot(actor, number, { includeFinancialDetails: true });
     return respond({ order: snapshot.order, permissions: warehouseOrderPermissions(account), canAct: snapshot.order.canAct === true });
   } catch (error) { return failure(error); }
 }

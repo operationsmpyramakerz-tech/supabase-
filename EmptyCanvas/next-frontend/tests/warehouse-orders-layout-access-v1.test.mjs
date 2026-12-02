@@ -124,7 +124,7 @@ test("Warehouse dedicated endpoint gates each operation and uses non-financial c
     NextResponse:{json:(payload,opts)=>new Response(JSON.stringify(payload),opts)},Response,URL,Buffer,process:{env:{}},
     handoffGate:async(mode,action)=>{assert.equal(mode,"warehouse");if(denied===action){const e=Error("denied");e.status=403;throw e;}return {account:account(),actor:"member"};},
     warehouseOrderPermissions:()=>({view:true,view_details:true}),
-    loadWarehouseOrderSnapshot:async(actor,number)=>{assert.equal(actor,"member");assert.equal(number,"181");return {order:safeOrder};},
+    loadWarehouseOrderSnapshot:async(actor,number,options)=>{assert.equal(actor,"member");assert.equal(number,"181");return {order:options?.includeFinancialDetails ? {...safeOrder,items:safeOrder.items.map((item,i)=>({...item,unitPrice:i===0?0.25:0}))}:safeOrder};},
     loadWarehouseOrderHistory:async()=>({events:[]}),assertWarehouseOrderFresh:async()=>{},
     renderAccountsOrderExport:async opts=>{calls++;assert.deepEqual(copy(opts.order),safeOrder);assert.deepEqual(copy(opts.columns),["idCode","component","qty"]);assert.equal(opts.showGrandTotal,false);assert.equal(opts.hideFinancialSummary,true);return {buffer:Buffer.from("test"),contentType:"application/pdf"};},
     warehouseExportColumns,exportDocumentOrigin:()=>"",canDownloadSharedOrderInstructions:()=>false,readReviewSignRequest:async()=>body,
@@ -135,12 +135,12 @@ test("Warehouse dedicated endpoint gates each operation and uses non-financial c
   denied="view_details";assert.equal((await route.GET(request,context("details"))).status,403);
   denied="export";assert.equal((await route.POST(request,context("export"))).status,403);assert.equal(calls,0);
   denied="";assert.equal((await route.GET(request,context("history"))).status,200);
-  const detail=await route.GET(request,context("details"));assert.equal(detail.status,200);assert.doesNotMatch(await detail.text(),/unitPrice|grandTotal/);
+  const detail=await route.GET(request,context("details"));assert.equal(detail.status,200);assert.deepEqual((await detail.json()).order.items.map(item=>item.unitPrice),[0.25,0]);
   const exported=await route.POST(request,context("export"));assert.equal(exported.status,200);assert.match(exported.headers.get("content-disposition"),/ORD-181.pdf/);assert.equal(calls,1);
   body={...body,instruction:{title:"notes"}};assert.equal((await route.POST(request,context("export"))).status,403);assert.equal(calls,1);
   assert.equal((await route.GET(request,context("accounts"))).status,404);
 });
-test("Warehouse shares modern icon toolbar and opaque sheet, hides redundant row and all costs, readiness only on preparing",()=>{
+test("Warehouse shares modern icon toolbar and opaque sheet, hides redundant row and shows recorded costs, readiness only on preparing",()=>{
   const ui=read("components/orders/HandoffOrderDetail.jsx"),client=read("components/orders/OrderHandoffClient.jsx"),styles=read("public/css/order-handoff-v1.css");
   assert.match(ui,/layout.operationsOverlay/);
   assert.match(ui,/next-operations-order-modal.*layout.redesign/);
@@ -150,11 +150,23 @@ test("Warehouse shares modern icon toolbar and opaque sheet, hides redundant row
   assert.match(ui,/audience=\{accounts \? "accounts" : "warehouse"\}/);
   assert.match(ui,/permissions\?\.mark_ready === true/);
   assert.match(ui,/order.state === "preparing"/);
-  assert.doesNotMatch(ui,/oh-accounts-context|role="status"/);
-  assert.match(ui,/\{accounts \? <div className="co-item-sub">Unit:/);
-  assert.match(ui,/\{accounts \? <div className=\{layout.grandTotal\}/);
+  assert.doesNotMatch(ui,/oh-accounts-context/);
+  assert.match(ui,/<div className="co-item-sub">Unit:/);
+  assert.match(ui,/<div className=\{layout.grandTotal\}/);
   assert.match(styles,/handoff-detail-dialog \.oh-primary \{[^}]+background: #15803d;/);
   assert.match(client,/selected && mode==="warehouse" && canOpen \? <WarehouseOrderDetail/);
   assert.match(client,/const canOpen = permissions.view_details === true/);
   assert.match(read("components/orders/OrderHistoryTimeline.jsx"),/audience === "warehouse" \? "\/next\/api\/orders\/warehouse\/history"/);
+});
+
+test("explicit financial details read exact authorized stored prices for old delivered orders; default export snapshot stays nonfinancial",async()=>{
+  const fixture=snapshotFixture({orders:[{...order,state:"collected"}],
+    sourceRows:[{...rows[0],unit_price:"0.25"},{...rows[1],unit_price:0}]});
+  const snapshot=await fixture.f.loadWarehouseOrderSnapshot("member","181",{includeFinancialDetails:true});
+  assert.deepEqual(copy(snapshot.order.items.map(item=>item.unitPrice)),[0.25,0]);
+  assert.equal(snapshot.order.items.reduce((sum,item)=>sum+item.qty*item.unitPrice,0),12);
+  assert.equal(snapshot.order.items[0].url,"https://example.test/");
+  const exportSnapshot=await fixture.f.loadWarehouseOrderSnapshot("member","181");
+  assert.doesNotMatch(JSON.stringify(exportSnapshot.order),/unitPrice|grandTotal/);
+  await assert.rejects(snapshotFixture({sourceRows:[rows[0]]}).f.loadWarehouseOrderSnapshot("member","181",{includeFinancialDetails:true}),{status:409});
 });

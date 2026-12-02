@@ -27,7 +27,7 @@ export async function assertWarehouseOrderFresh(actor, snapshot) {
   if (snapshotKey(fresh) !== snapshot.sourceKey) fail("Order changed. Refresh and try again.", 409);
 }
 
-export async function loadWarehouseOrderSnapshot(actor, number, { includeCatalogDetails = true } = {}) {
+export async function loadWarehouseOrderSnapshot(actor, number, { includeCatalogDetails = true, includeFinancialDetails = false } = {}) {
   const order = await eligibleOrder(actor, number);
   if (text(process.env.SUPABASE_ORDERS_TABLE || "orders") !== "orders") fail("Order data source is unavailable.", 503);
   const rows = await select("orders", {
@@ -42,6 +42,9 @@ export async function loadWarehouseOrderSnapshot(actor, number, { includeCatalog
     const row = ids.get(text(item.id));
     return {
       ...item, url: safeHandoffComponentUrl(item.url) || safeHandoffComponentUrl(row.product_url),
+      // The detail route has explicit view_details permission; use only the
+      // verified order row's recorded price, not a catalog or browser value.
+      ...(includeFinancialDetails ? { unitPrice: Number.isFinite(Number(row.unit_price)) ? Number(row.unit_price) : 0 } : {}),
       productName: item.name, productId: text(row.product_id), idCode: text(row.customize_id),
       productTag: text(row.product_tag), kitTag: text(row.kit_tag), kitFolderName: text(row.kit_folder_name),
     };

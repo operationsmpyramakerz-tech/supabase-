@@ -60,3 +60,20 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-confir
     padding-bottom: max(20px, env(safe-area-inset-bottom, 0px)) !important;
   }
 }
+
+/* Keep the Operations inline link affordance even for legacy products with
+   no stored URL, without inventing a URL or disabling other row actions. */
+body.order-handoff-page .handoff-detail-dialog button.handoff-component-link-missing {
+  padding: 0 !important;
+  border: 1px solid #e5e7eb !important;
+  background: #f3f4f6 !important;
+  color: #6b7280 !important;
+  cursor: pointer;
+}
+body.order-handoff-page .handoff-detail-dialog .handoff-component-link-note {
+  display: block;
+  margin-top: 4px;
+  color: #737984;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
