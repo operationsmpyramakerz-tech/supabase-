@@ -2,15 +2,16 @@ import { redirect } from "next/navigation";
 import AppShell from "../AppShell";
 import { HANDOFF_PAGES, handoffGate, loadHandoffWorkspace } from "../../lib/order-handoff-server";
 import OrderHandoffClient from "./OrderHandoffClient";
+import { HANDOFF_WORKSPACE_TABS } from "../../lib/order-handoff-view.mjs";
 export default async function OrderHandoffPage({ mode }) {
   const title = HANDOFF_PAGES[mode];
   try {
     const { account, actor } = await handoffGate(mode);
     let initial;
-    try { initial = await loadHandoffWorkspace(account, actor, mode); }
+    try { initial = await loadHandoffWorkspace(account, actor, mode, { tab: HANDOFF_WORKSPACE_TABS[mode][0].key }); }
     catch { initial = { orders: [], canAct: false, error: "Order workflow is unavailable. Verify the database update is installed and your Page Access is enabled." }; }
     return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={`/next/${mode}-orders`} bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page" pageStyles={["/next/css/order-handoff-v1.css?v=operations-parity-v8-links-costs"]}>
-      <OrderHandoffClient mode={mode} initial={initial} />
+      <OrderHandoffClient key={mode} mode={mode} initial={initial} />
     </AppShell>;
   } catch (error) {
     if (error?.status === 401) redirect(`/login?next=/next/${mode}-orders`);

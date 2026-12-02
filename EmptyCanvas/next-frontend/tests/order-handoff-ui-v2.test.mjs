@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { HANDOFF_WORKSPACE_TABS } from "../lib/order-handoff-view.mjs";
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const client=read("components/orders/OrderHandoffClient.jsx");
 const shell=read("components/PersistentAppShell.jsx");
@@ -39,4 +40,27 @@ test("handoff search and mutation contract, both detail pages show recorded pric
   assert.match(shared, /<div className="co-item-sub">Unit: \{money\(item.unitPrice\)\}/);
   assert.match(shared, /order.state === "preparing" && permissions\?\.mark_ready === true/);
   assert.match(shared, /className="co-modal-scroll-region"/);
+});
+
+test("handoff workspaces have only the named status tabs and use their first tab for the initial server and client load",()=>{
+  assert.deepEqual(HANDOFF_WORKSPACE_TABS.accounts.map(({key,label})=>[key,label]),[
+    ["pending_accounts","Pending"],["approved","Approved"]
+  ]);
+  assert.deepEqual(HANDOFF_WORKSPACE_TABS.warehouse.map(({key,label})=>[key,label]),[
+    ["preparing","To Prepare"],["ready","Ready"],["collected","Collected"]
+  ]);
+  const page=read("components/orders/OrderHandoffPage.jsx");
+  assert.match(page,/loadHandoffWorkspace\(account, actor, mode, \{ tab: HANDOFF_WORKSPACE_TABS\[mode\]\[0\]\.key \}\)/);
+  assert.match(page,/<OrderHandoffClient key=\{mode\} mode=\{mode\} initial=\{initial\}/);
+  assert.match(client,/const tabsFor = mode => HANDOFF_WORKSPACE_TABS\[mode\]/);
+  assert.match(client,/const defaultTab = tabs\[0\]\.key;/);
+  assert.match(client,/useState\(defaultTab\)/);
+  assert.match(client,/useRef\(JSON.stringify\(\[defaultTab,""\]\)\)/);
+  assert.match(client,/<ConnectedOrderStatusTabs tabs=\{tabs\} active=\{tab\}/);
+  assert.doesNotMatch(client,/key: "all"|useState\("all"\)|\["all",""\]/);
+  // The private exact-order lookup still searches all eligible states, so
+  // approved/collected detail, history and exports continue to work.
+  for(const mode of ["accounts","warehouse"]){
+    assert.match(read(`lib/${mode}-order-details-server.js`),/tab: "all", query: `ORD-\$\{number\}`/);
+  }
 });

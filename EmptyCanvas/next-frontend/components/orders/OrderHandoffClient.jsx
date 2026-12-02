@@ -8,19 +8,9 @@ import WarehouseOrderDetail from "./WarehouseOrderDetail";
 import OrdersEmptyState from "./OrdersEmptyState";
 import OrdersListLoading from "./OrdersListLoading";
 import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
-import { handoffDisplayState, handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
+import { HANDOFF_WORKSPACE_TABS, handoffDisplayState, handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
 
-const tabsFor = mode => [
-  { key: "all", label: "All", icon: "layers" },
-  ...(mode === "accounts" ? [
-    { key: "pending_accounts", label: "Pending", icon: "pause-circle" },
-    { key: "approved", label: "Approved", icon: "check-circle" },
-  ] : [
-    { key: "preparing", label: "To Prepare", icon: "package" },
-    { key: "ready", label: "Ready", icon: "check-circle" },
-    { key: "collected", label: "Collected", icon: "truck" },
-  ]),
-];
+const tabsFor = mode => HANDOFF_WORKSPACE_TABS[mode];
 const statusColors = {
   pending_accounts: ["#FFEDD5", "#9A3412", "#FED7AA"],
   preparing: ["#DBEAFE", "#1D4ED8", "#BFDBFE"],
@@ -61,10 +51,12 @@ async function readResponse(response) {
   return data;
 }
 export default function OrderHandoffClient({ mode, initial }) {
+  const tabs = tabsFor(mode);
+  const defaultTab = tabs[0].key;
   const [orders,setOrders]=useState(initial.orders||[]);
   const [selected,setSelected]=useState(null);
   const [creator,setCreator]=useState(null);
-  const [tab,setTab]=useState("all");
+  const [tab,setTab]=useState(defaultTab);
   const [query,setQuery]=useState("");
   const [next,setNext]=useState(initial.nextCursor||null);
   const [canAct,setCanAct]=useState(initial.canAct===true);
@@ -79,7 +71,7 @@ export default function OrderHandoffClient({ mode, initial }) {
   const [loading,setLoading]=useState(false);
   const [busy,setBusy]=useState(false);
   const listVersion=useRef(0);
-  const loadedFilter=useRef(JSON.stringify(["all",""]));
+  const loadedFilter=useRef(JSON.stringify([defaultTab,""]));
   useHeaderSearch(query,setQuery);
   useEffect(() => {
     const filter=JSON.stringify([tab, query.trim()]);
@@ -134,7 +126,7 @@ export default function OrderHandoffClient({ mode, initial }) {
   const changeTab = key => {++detailVersion.current;setOpening(null);setCreator(null);setTab(key);refresh({nextTab:key,nextQuery:query.trim()});};
   return <section className="next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace">
     {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle"/>{notice}</div>:null}
-    <ConnectedOrderStatusTabs tabs={tabsFor(mode)} active={tab} onChange={changeTab} label={mode==="accounts"?"Accounts Orders status":"Warehouse Orders status"}/>
+    <ConnectedOrderStatusTabs tabs={tabs} active={tab} onChange={changeTab} label={mode==="accounts"?"Accounts Orders status":"Warehouse Orders status"}/>
     {error ? <div role="alert" className="oh-error"><p>{error}</p><button type="button" className="oh-retry" onClick={()=>refresh()} disabled={loading}>Retry</button></div>:null}
     <section className="operations-orders-list-surface">
       <div className="co-cards">
