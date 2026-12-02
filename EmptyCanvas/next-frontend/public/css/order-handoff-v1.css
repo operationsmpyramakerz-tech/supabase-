@@ -21,61 +21,7 @@ body .orders-workspace.handoff-orders-workspace .co-cards .next-operations-card-
 }
 .handoff-orders-workspace .oh-refresh svg {width:18px;height:18px}
 .handoff-orders-workspace .oh-retry {border-radius:12px;width:auto;padding:0 16px;font-weight:700}
-.handoff-orders-workspace .oh-error,.oh-dialog .oh-error {border-radius:12px;padding:12px;background:#fde7e8;color:#982929}
-.oh-overlay {
-  position:fixed;inset:0;z-index:12000;background:#0007;display:flex;justify-content:center;align-items:flex-end;
-  padding:56px 0 max(12px,env(safe-area-inset-bottom));overscroll-behavior:contain;
-}
-.oh-dialog {
-  width:min(100%,640px);max-height:100%;min-height:0;position:relative;background:#fff;color:#151719;
-  border-radius:28px 28px 22px 22px;box-shadow:0 12px 50px #0003;display:flex;flex-direction:column;
-}
-.oh-dialog-header {position:relative;flex:none;padding:18px 54px 6px;text-align:center}
-.oh-dialog-icon {position:absolute;left:50%;top:-40px;transform:translateX(-50%)}
-.oh-dialog-icon .co-thumb {width:55px;height:55px;border:0;display:grid;place-items:center;border-radius:18px;background:var(--co-thumb-fg);color:#fff;box-shadow:0 5px 16px #0001}
-.oh-dialog-icon .co-thumb[aria-label="Order type: Request Products"] {background:linear-gradient(145deg,#1cc565,#0b8846)}
-.oh-dialog-icon svg {width:30px;height:30px}
-.oh-dialog h2 {text-align:center;font-size:25px;line-height:1.15;margin:0;font-weight:850;color:#090b0c}
-.oh-close {position:absolute;right:12px;top:8px;width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:#91969e;display:grid;place-items:center;cursor:pointer}
-.oh-close svg {width:23px;height:23px;stroke-width:2.6}
-.oh-dialog-scroll {display:grid;gap:8px;overflow:auto;min-height:0;overscroll-behavior:contain;padding:4px 10px 14px;border-radius:0 0 22px 22px}
-.oh-tools {display:flex;align-items:center;gap:8px;min-width:0}
-.oh-search-toggle {flex:0 0 40px;width:40px;height:40px;min-width:40px;padding:0;display:grid;place-items:center;border:1px solid #14161a;border-radius:50%;background:#14161a;color:white;cursor:pointer}
-.oh-search-toggle svg {width:19px;height:19px}
-.oh-tools input {flex:1;min-width:0;border:1px solid #e2e5e9;border-radius:20px;padding:9px 12px;background:#f7f8fa;color:#14161a;font:inherit}
-.oh-owner {text-align:left;color:#767d87;font-size:12px}
-.oh-metadata {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.oh-metadata>div {border:1px solid #e9ebed;border-radius:11px;padding:8px;display:grid;align-content:start;justify-items:start;gap:5px;background:#f7f8fa}
-.oh-metadata small,.oh-qty small {text-transform:uppercase;font-size:10px;color:#8994a2;font-weight:800;letter-spacing:.035em}
-.oh-metadata strong {font-size:12px;color:#111827}
-.oh-metadata .order-summary-priority-badge {font-size:11px;padding:4px 9px;line-height:1.2}
-.oh-steps {display:flex;align-items:center;background:#050505;border-radius:45px;padding:7px 9px;gap:5px}
-.oh-step-unit {display:flex;align-items:center;min-width:0;flex:1;gap:5px}
-.oh-step-unit:first-child {flex:0 0 auto}
-.oh-step {flex:0 0 34px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#aaa;background:#353535}
-.oh-step svg {width:19px;height:19px}
-.oh-step-line {height:6px;flex:1;min-width:0;border-radius:9px;background:#393939}
-.oh-step-done,.oh-step-line-done {background:#d6fa9b;color:#111a0c}
-.oh-step-unit:has(.oh-step-done):not(:has(+ .oh-step-unit .oh-step-done)) .oh-step-done {box-shadow:0 0 0 3px #697b50}
-.oh-status {justify-self:center;padding:6px 10px;border-radius:99px;font-size:11px;font-weight:750;text-align:center;background:#f0f2f5;color:#464c55}
-.oh-pending_accounts {background:#fff0d8;color:#944c15}
-.oh-preparing {background:#e5efff;color:#244d8a}
-.oh-ready,.oh-collected,.oh-approved {background:#d9f4e4;color:#146039}
-.oh-reason,.oh-total {background:#151719;color:white;border-radius:12px;padding:13px;display:flex;align-items:center;gap:12px;font-size:13px;font-weight:700}
-.oh-reason strong {flex:none;font-size:11px;border-right:1px solid #757575;padding:5px 12px 5px 0}
-.oh-reason span {min-width:0;overflow-wrap:anywhere}
-.oh-components {display:grid;gap:8px;padding:6px;border:1px solid #989b9f;border-radius:16px;background:#f5f5f5}
-.oh-component {display:flex;align-items:center;gap:9px;background:white;border:1px solid #edf0f1;border-radius:12px;padding:12px 9px}
-.oh-component>div:first-child {flex:1;min-width:0;overflow-wrap:anywhere}
-.oh-component strong {font-size:13px;line-height:1.4}
-.oh-component small {display:block;color:#747a83;margin-top:6px;font-size:11px}
-.oh-component a {display:inline-grid;place-items:center;vertical-align:middle;color:#151719;text-decoration:none;width:28px;height:28px;background:#f5f6f7;border:1px solid #e7e9eb;border-radius:50%}
-.oh-component a svg {width:16px;height:16px}
-.oh-qty {border-left:1px solid #e3e4e5;padding:5px 0 5px 10px;min-width:49px;text-align:center}
-.oh-qty small {margin-top:0;font-size:10px;font-weight:800}
-.oh-qty strong {display:block;font-size:21px;color:#111827}
-.oh-component-empty {margin:8px;text-align:center;color:#6c737d;font-size:13px}
-.oh-total {justify-content:space-between;font-size:15px}
+.handoff-orders-workspace .oh-error,.handoff-detail-dialog .oh-error {border-radius:12px;padding:12px;background:#fde7e8;color:#982929}
 .oh-audit {display:grid;gap:5px;border:1px solid #cde8d5;background:#e5f5e9;color:#185b36;border-radius:13px;padding:10px;font-size:13px}
 .oh-audit span {font-size:11px}
 .oh-primary,.oh-confirm button {border:0;border-radius:12px;padding:13px;font-weight:800;font-size:14px;cursor:pointer}
@@ -83,59 +29,34 @@ body .orders-workspace.handoff-orders-workspace .co-cards .next-operations-card-
 .oh-confirm {background:#fcf5e9;border:1px solid #e9d8bb;border-radius:14px;padding:12px;display:grid;gap:10px;font-size:13px}
 .oh-confirm>div {display:flex;gap:8px}
 .oh-confirm button {flex:1;background:#f1f2f4;color:#171719}
-.handoff-orders-workspace button:disabled,.oh-dialog button:disabled {opacity:.5;cursor:default}
-@media(min-width:700px) {
-  .oh-overlay {align-items:center;padding:56px 20px 20px}
-  .oh-dialog {border-radius:24px}
-  .oh-dialog-scroll {padding:8px 16px 18px}
-}
+.handoff-orders-workspace button:disabled,.handoff-detail-dialog button:disabled {opacity:.5;cursor:default}
 @media(max-width:768px) {
   body.order-handoff-page .classic-app-shell .main-header .erp-title-chevron-icon {width:15px!important;height:15px!important;flex-basis:15px!important}
   body.order-handoff-page .classic-app-shell .main-header .erp-title-chevron-icon svg {width:15px!important;height:15px!important;max-width:15px!important;max-height:15px!important}
 }
 
-/* Shared Accounts and Warehouse modern sheet: opaque mobile bottom,
-   icon toolbar, and component frame. */
-.oh-overlay--accounts { box-sizing:border-box; top:var(--accounts-visible-top,0px); bottom:auto; height:var(--accounts-visible-height,100dvh); }
-.oh-dialog--accounts { box-sizing:border-box; background:#fff; }
-.oh-dialog--accounts .oh-dialog-header { padding:17px 54px 4px; }
-.oh-dialog--accounts .oh-close { top:5px; right:10px; }
-.oh-dialog--accounts .oh-dialog-scroll { gap:8px; min-width:0; scrollbar-width:none; }
-.oh-dialog--accounts .oh-dialog-scroll::-webkit-scrollbar { display:none; }
-/* Hide the redundant owner/type and status row without leaving a grid gap. */
-.oh-dialog--accounts .oh-accounts-context { display:none; }
-.oh-dialog--accounts .oh-accounts-tools { display:flex; align-items:center; min-width:0; gap:9px; padding:4px 1px 5px; }
-.oh-dialog--accounts .oh-accounts-tools .order-component-search {
-  box-sizing:border-box; display:flex; align-items:center; height:42px!important; width:42px!important; min-width:42px!important;
-  flex:0 0 auto; margin-right:auto!important; border-radius:999px!important; overflow:hidden; box-shadow:none!important;
-}
-.oh-dialog--accounts .oh-accounts-tools .order-component-search.is-expanded { width:auto!important; flex:1 1 0; border:1px solid #e2e5e9; background:#f7f8fa; }
-.oh-dialog--accounts .oh-accounts-tools .order-component-search__toggle,
-.oh-dialog--accounts .oh-accounts-tools .ro-action-btn {
-  box-sizing:border-box; display:inline-flex!important; align-items:center!important; justify-content:center!important; flex:0 0 42px!important;
-  width:42px!important; height:42px!important; min-width:42px!important; min-height:42px!important; max-width:42px!important;
-  border:1px solid #b7bac0!important; border-radius:50%!important; background:#fff!important; color:#16181d!important;
-  padding:0!important; box-shadow:none!important; margin:0!important; cursor:pointer;
-}
-.oh-dialog--accounts .oh-accounts-tools .order-component-search__toggle { background:#111318!important; color:#fff!important; border-color:#111318!important; }
-.oh-dialog--accounts .oh-accounts-tools svg { width:18px!important;height:18px!important; }
-.oh-dialog--accounts .order-component-search__input { display:none; min-width:0; width:0; padding:0; border:0; background:transparent; color:#14161a; font-size:13px; }
-.oh-dialog--accounts .order-component-search.is-expanded .order-component-search__input { display:block; flex:1; width:auto; padding:0 4px; }
-.oh-dialog--accounts .order-component-search__close { display:none!important; }
-.oh-dialog--accounts .order-sort-menu-wrap { flex:none!important; width:auto!important; min-width:0!important; }
-.oh-dialog--accounts .order-sort-trigger > span { position:absolute!important; width:1px!important; height:1px!important; overflow:hidden!important; clip-path:inset(50%); white-space:nowrap!important; }
-.oh-dialog--accounts .oh-components { display:block; min-width:0; box-sizing:border-box; }
-.oh-dialog--accounts .order-components-panel,
-.oh-dialog--accounts .order-component-groups { margin:0!important; padding:0!important; background:transparent!important; }
-.oh-dialog--accounts .order-component-group__items { display:grid; gap:8px; }
-.oh-dialog--accounts .order-component-group + .order-component-group { margin-top:8px; }
-.oh-dialog--accounts .oh-qty { flex:0 0 48px; min-width:48px; }
-.oh-dialog--accounts .oh-primary { width:100%; flex:none; }
-.oh-dialog--accounts .oh-dialog-scroll > .oh-primary { background:#15803d; color:#fff; }
-.oh-dialog--accounts .oh-confirm .oh-primary { width:auto; flex:1; }
 .handoff-orders-workspace .oh-opening { text-align:center; padding:8px; color:#6c737d; font-size:13px; }
-@media(max-width:699px) {
-  .oh-overlay--accounts { padding:56px 0 0; align-items:flex-end; }
-  .oh-dialog--accounts { border-radius:28px 28px 0 0; padding-bottom:env(safe-area-inset-bottom,0px); }
-  .oh-dialog--accounts .oh-dialog-scroll { border-radius:0; padding:4px 10px 14px; }
+
+/* The handoff details now use the actual Operations modal primitives. Only
+   the department-specific footer and previously requested opaque edge differ. */
+body.order-handoff-page .handoff-detail-portal .handoff-detail-overlay {
+  z-index: 12000 !important;
+}
+body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primary {
+  width: 100%;
+  background: #15803d;
+  color: #fff;
+}
+body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-confirm .oh-primary {
+  width: auto;
+  flex: 1;
+}
+@media(max-width:768px) {
+  body.order-modal-fit-screen.operations-orders-page.order-handoff-page .next-classic-orders-parity.handoff-detail-portal .co-modal-overlay.is-open.handoff-detail-overlay {
+    padding-bottom: 0 !important;
+  }
+  body.order-modal-fit-screen.operations-orders-page.order-handoff-page .next-classic-orders-parity.handoff-detail-portal .co-modal-dialog.handoff-detail-dialog {
+    border-radius: 28px 28px 0 0 !important;
+    padding-bottom: max(20px, env(safe-area-inset-bottom, 0px)) !important;
+  }
 }

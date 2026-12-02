@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { legacyFeaturePreview } from "../lib/users-center-legacy-permission-preview.mjs";
 import { featureModuleForPage } from "../lib/users-center-page-feature-map.mjs";
 import { validHistoryNumber } from "../lib/order-history-policy.mjs";
+import { enrichHandoffOrderItems, safeHandoffComponentUrl } from "../lib/handoff-order-component-metadata.mjs";
 
 const read = name => readFileSync(new URL("../"+name, import.meta.url), "utf8");
 const registry = await import("data:text/javascript;base64,"+Buffer.from(read("lib/feature-permissions-registry.js")).toString("base64"));
@@ -73,7 +74,9 @@ test("handoff gate protects approval and detail permission, retains SQL edit sem
 function snapshotFixture({orders=[order], sourceRows=rows, changed=false, rpcChanged=false}={}) {
   let listReads=0, selects=0, rpcReads=0, rpcArgs, params=[];
   const f=vm.runInNewContext(stripped("lib/accounts-order-details-server.js")+"\n({loadAccountsOrderSnapshot,loadAccountsOrderHistory})",{
-    validHistoryNumber,process:{env:{}},
+    validHistoryNumber, safeHandoffComponentUrl, enrichHandoffOrderItems,
+    enrichOrderDetailGrouping: async items => items.map(item => ({ ...item, productUrl: item.productUrl || "https://example.test/catalog/"+item.productId, unitPrice: 999 })),
+    process:{env:{}},
     loadHandoffOrders:async(actor,mode,options)=>{assert.equal(actor,"verified-member");assert.equal(mode,"accounts");params.push(copy(options));listReads++;return {orders:copy(changed&&listReads>1?[{...order,revision:"b".repeat(32)}]:orders),canAct:true};},
     select:async(table,query)=>{assert.equal(table,"orders");assert.equal(query.order_number,"eq.185");selects++;return copy(sourceRows);},
     rpc:async(name,args)=>{assert.equal(name,"erp_order_history_read_v1");rpcReads++;rpcArgs=copy(args);return rpcChanged?{changed:true}:{events:[]};}
@@ -86,6 +89,7 @@ test("exact eligible order lookup never trusts arbitrary IDs, includes persisted
   assert.equal(snapshot.order.items[0].productTag,"Tools");
   assert.equal(snapshot.order.items[1].idCode,"A02");
   assert.equal(snapshot.order.items[1].unitPrice,39);
+  assert.equal(snapshot.order.items[1].url,"https://example.test/catalog/12");
   assert.equal(f.stats().params[0].cursor,"186");
   const out=snapshotFixture({orders:[{...order,orderNumber:"1850"}]});
   await assert.rejects(out.f.loadAccountsOrderSnapshot("verified-member","185"),{status:404});
@@ -146,14 +150,15 @@ test("accounts export uses approved quantities, not operations received or suppl
   assert.equal(result.payload.items.reduce((sum,item)=>sum+item.quantity*item.unitPrice,0),546);
 });
 test("mobile Accounts uses current style toolbar and solid bottom with no component status pill; warehouse modern details are separate",()=>{
-  const ui=read("components/orders/AccountsOrderDetail.jsx"), styles=read("public/css/order-handoff-v1.css");
+  const ui=read("components/orders/HandoffOrderDetail.jsx"), styles=read("public/css/order-handoff-v1.css");
   assert.ok(ui.indexOf('aria-label="Download"')<ui.indexOf('aria-label="Order history"'));
   assert.ok(ui.indexOf('aria-label="Order history"')<ui.indexOf("<OrderSortButton"));
-  assert.match(ui,/audience="accounts"/);
+  assert.match(read("components/orders/AccountsOrderDetail.jsx"),/mode="accounts"/);
+  assert.match(ui,/audience=\{accounts \? "accounts" : "warehouse"\}/);
   assert.match(ui,/permissions\?\.approve === true/);
   assert.match(ui,/useState\("no-tag"\)/);
   assert.match(ui,/order\.items\.reduce/);
-  assert.match(styles,/\.oh-dialog--accounts \{ border-radius:28px 28px 0 0; padding-bottom:env\(safe-area-inset-bottom,0px\);/);
-  assert.match(styles,/\.oh-overlay--accounts \{ padding:56px 0 0;/);
+  assert.match(styles,/handoff-detail-dialog \{\s*border-radius: 28px 28px 0 0 !important;/);
+  assert.match(styles,/handoff-detail-overlay \{\s*padding-bottom: 0 !important;/);
   assert.match(read("components/orders/OrderHandoffClient.jsx"),/selected && mode==="warehouse" && canOpen \? <WarehouseOrderDetail/);
 });

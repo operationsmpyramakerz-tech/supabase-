@@ -2,6 +2,8 @@ import "server-only";
 import { rpc, select } from "./supabase-rest";
 import { loadHandoffOrders } from "./order-handoff-server";
 import { validHistoryNumber } from "./order-history-policy.mjs";
+import { enrichOrderDetailGrouping } from "./order-details-data";
+import { enrichHandoffOrderItems, safeHandoffComponentUrl } from "./handoff-order-component-metadata.mjs";
 
 const text = value => String(value ?? "").trim();
 const normal = value => text(value).toLowerCase().replace(/[^a-z]/g, "");
@@ -25,7 +27,7 @@ export async function assertAccountsOrderFresh(actor, snapshot) {
   if (snapshotKey(fresh) !== snapshot.sourceKey) fail("Order changed. Refresh and try again.", 409);
 }
 
-export async function loadAccountsOrderSnapshot(actor, number) {
+export async function loadAccountsOrderSnapshot(actor, number, { includeCatalogDetails = true } = {}) {
   const order = await eligibleOrder(actor, number);
   if (text(process.env.SUPABASE_ORDERS_TABLE || "orders") !== "orders") fail("Order data source is unavailable.", 503);
   const rows = await select("orders", {
@@ -39,17 +41,19 @@ export async function loadAccountsOrderSnapshot(actor, number) {
   const items = order.items.map(item => {
     const row = ids.get(text(item.id));
     return {
-      ...item, productName: item.name, productId: text(row.product_id), idCode: text(row.customize_id),
+      ...item, url: safeHandoffComponentUrl(item.url) || safeHandoffComponentUrl(row.product_url),
+      productName: item.name, productId: text(row.product_id), idCode: text(row.customize_id),
       productTag: text(row.product_tag), kitTag: text(row.kit_tag), kitFolderName: text(row.kit_folder_name),
     };
   });
-  const snapshot = { order: { ...order, items }, sourceKey: snapshotKey(order), rows };
+  const components = includeCatalogDetails ? await enrichHandoffOrderItems(items, enrichOrderDetailGrouping) : items;
+  const snapshot = { order: { ...order, items: components }, sourceKey: snapshotKey(order), rows };
   await assertAccountsOrderFresh(actor, snapshot);
   return snapshot;
 }
 
 export async function loadAccountsOrderHistory(actor, number) {
-  const snapshot = await loadAccountsOrderSnapshot(actor, number);
+  const snapshot = await loadAccountsOrderSnapshot(actor, number, { includeCatalogDetails: false });
   const owner = text(snapshot.rows[0]?.team_member_id);
   const type = normal(snapshot.order.type);
   // Every persisted row must belong to the same verified order identity. Do

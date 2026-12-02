@@ -9,7 +9,7 @@ export default async function OrderHandoffPage({ mode }) {
     let initial;
     try { initial = await loadHandoffWorkspace(account, actor, mode); }
     catch { initial = { orders: [], canAct: false, error: "Order workflow is unavailable. Verify the database update is installed and your Page Access is enabled." }; }
-    return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={`/next/${mode}-orders`} bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page" pageStyles={[mode === "accounts" ? "/next/css/order-handoff-v1.css?v=handoff-ui-v5" : "/next/css/order-handoff-v1.css?v=handoff-ui-v6"]}>
+    return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={`/next/${mode}-orders`} bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page" pageStyles={["/next/css/order-handoff-v1.css?v=operations-parity-v7"]}>
       <OrderHandoffClient mode={mode} initial={initial} />
     </AppShell>;
   } catch (error) {

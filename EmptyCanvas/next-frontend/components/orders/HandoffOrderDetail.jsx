@@ -1,0 +1,159 @@
+"use client";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
+import ClassicOrderIcon from "./ClassicOrderIcon";
+import OrderPriorityBadge from "./OrderPriorityBadge";
+import OrderComponentSearch, { matchesOrderComponentSearch } from "./OrderComponentSearch";
+import { groupOrderItems, OrderSortButton } from "./OrderGrouping";
+import ProgressiveOrderGroups from "./ProgressiveOrderGroups";
+import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
+import layout from "./OperationsOrderLayout.module.css";
+import { handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
+import { safeHandoffComponentUrl } from "../../lib/handoff-order-component-metadata.mjs";
+import { WAREHOUSE_EXPORT_COLUMN_OPTIONS, WAREHOUSE_EXPORT_DEFAULT_COLUMNS } from "../../lib/warehouse-order-export-policy.mjs";
+
+const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: false });
+const stepIcons = ["eye", "activity", "truck", "home"];
+const typeBadges = {
+  requestproducts: ["shopping-cart", "#22c55e", "#15803d"],
+  withdrawproducts: ["log-out", "#ef4444", "#b91c1c"],
+};
+const money = value => "EGP " + (Number(value) || 0).toLocaleString("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cost = item => Math.abs(Number(item.qty)||0) * Math.abs(Number(item.unitPrice)||0);
+const date = (value, time = false) => {
+  const d = new Date(value || "");
+  return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat("en-GB", {day:"2-digit",month:"short",year:"numeric",timeZone:"Africa/Cairo",...(time ? {hour:"2-digit",minute:"2-digit"} : {})}).format(d) : "—";
+};
+const signatures = ["Storekeeper", "Operations", "Delivered to"];
+const withdrawalSignatures = ["Received From", "Operations", "Storekeeper"];
+
+export default function HandoffOrderDetail({ mode, order, permissions, canAct, busy, error, onClose, onConfirm }) {
+  const accounts = mode === "accounts";
+  const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
+  const headingId = `handoff-${mode}-order-title`;
+  const canDecide = canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true);
+  const [confirming, setConfirming] = useState(false);
+  const [query, setQuery] = useState("");
+  const [sortMode, setSortMode] = useState("no-tag");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const overlay = useRef(null);
+  const close = useRef(null);
+  const canHistory = permissions?.history === true;
+  const canExport = permissions?.export === true;
+  const currentStage = ["pending_accounts","preparing","ready","collected"].indexOf(order.state);
+  const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
+  const groups = useMemo(() => groupOrderItems(matchingItems, sortMode), [matchingItems, sortMode]);
+  const total = useMemo(() => accounts ? order.items.reduce((sum,item) => sum + cost(item), 0) : 0, [accounts, order.items]);
+  useLayoutEffect(() => {
+    const el = overlay.current;
+    const viewport = window.visualViewport;
+    const update = () => {
+      el?.style.setProperty("--operations-visible-height", `${Math.floor(Math.min(window.innerHeight, viewport?.height ?? window.innerHeight))}px`);
+      el?.style.setProperty("--operations-visible-top", `${Math.floor(Math.max(0, viewport?.offsetTop ?? 0))}px`);
+    };
+    update(); window.addEventListener("resize", update);
+    viewport?.addEventListener("resize", update); viewport?.addEventListener("scroll", update);
+    return () => { window.removeEventListener("resize", update); viewport?.removeEventListener("resize", update); viewport?.removeEventListener("scroll", update); };
+  }, []);
+  useEffect(() => {
+    const active = document.activeElement;
+    close.current?.focus();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; if (active instanceof HTMLElement && active.isConnected) active.focus(); };
+  }, []);
+  useEffect(() => {
+    const onKey = event => {
+      if (event.key !== "Escape") return;
+      if (historyOpen && canHistory) { setHistoryOpen(false); return; }
+      if (downloadOpen && canExport || document.querySelector(".order-sort-portal-scope")) return;
+      if (!busy) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose, busy, historyOpen, downloadOpen, canHistory, canExport]);
+
+  async function download(options) {
+    const response = await fetch(`/next/api/orders/${accounts ? "accounts" : "warehouse"}/export`, {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderNumber: String(order.orderNumber), kind: options.kind,
+        columns: options.columns, instruction: options.instruction, signatureLabels: options.signatureLabels,
+        sortMode, ...(accounts ? { showGrandTotal: options.showGrandTotal } : {}) }),
+    });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Could not download order.");
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = `ORD-${order.orderNumber}.${options.kind === "excel" ? "xlsx" : "pdf"}`;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const nested = historyOpen && canHistory || downloadOpen && canExport;
+  const renderItem = item => {
+    const url = safeHandoffComponentUrl(item.url);
+    return <div className="co-item next-operations-order-item" key={item.id}>
+      <div className="co-item-left">
+        <div className="co-item-title">
+          <div className="co-item-name">{item.name}</div>
+          {url ? <a className="co-item-link" href={url} target="_blank" rel="noopener noreferrer" title="Open link" aria-label={`Open link for ${item.name}`}><ClassicOrderIcon name="external-link"/></a> : null}
+        </div>
+        {accounts ? <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div> : null}
+      </div>
+      <div className={layout.quantity}><span>QTY</span><strong>{Math.abs(Number(item.qty)||0)}</strong></div>
+    </div>;
+  };
+  return <>
+    {createPortal(<div className="next-classic-orders-parity next-classic-operations-parity handoff-detail-portal">
+      <div ref={overlay} className={`co-modal-overlay is-open ${layout.operationsOverlay} handoff-detail-overlay`} onMouseDown={event => { if(event.target === event.currentTarget && !busy) onClose(); }}>
+      <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog`} role="dialog" aria-modal={nested ? undefined : true} aria-hidden={nested || undefined} aria-labelledby={headingId}>
+        <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
+        <button type="button" ref={close} className={layout.operationsClose} aria-label="Close order details" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
+        <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
+        <div className="co-modal-scroll-region">
+          <div className={layout.toolbar}>
+            <OrderComponentSearch value={query} onChange={setQuery} disabled={busy} collapseOnToggle />
+            {canExport ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" disabled={busy} onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download"/></button> : null}
+            {canHistory ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Order history" title="History" aria-haspopup="dialog" disabled={busy} onClick={() => setHistoryOpen(true)}><HistoryIcon/></button> : null}
+            <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag/>
+          </div>
+          <div className="next-operations-order-modal-summary" aria-label="Order summary">
+            <div><span>Created Date</span><strong>{date(order.created)}</strong></div>
+            <div><span>Delivery Date</span><strong>{date(order.delivery)}</strong></div>
+            <div><span>Components</span><strong>{order.items.length}</strong></div>
+            <div><span>Priority</span><OrderPriorityBadge value={order.priority || "Normal"}/></div>
+          </div>
+          <div className="co-track-pill" role="img" aria-label={handoffDisplayLabel(order.state, mode)}>
+            {stepIcons.map((stepIcon,index) => <span className="next-classic-track-fragment" key={stepIcon}>
+              <span className={`co-track-step ${index<=currentStage+1 ? "is-active" : ""} ${index===Math.min(3,currentStage+1) ? "is-current" : ""}`}><ClassicOrderIcon name={stepIcon}/></span>
+              {index<3 ? <span className={`co-track-conn ${index<currentStage+1 ? "is-active" : ""}`}/> : null}
+            </span>)}
+          </div>
+          <div className="co-modal-body">
+          <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{order.reason || "—"}</strong></div>
+          <div className={`${layout.componentsFrame} ${query.trim() ? layout.filtered : ""}`} aria-label="Order components">
+            <ProgressiveOrderGroups groups={groups} mode={sortMode} query={query} sourceCount={order.items.length}
+              onClearSearch={() => setQuery("")} resetKey={JSON.stringify([order.orderNumber, sortMode, query])} renderItem={renderItem}/>
+          </div>
+          {accounts ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
+          {order.accountsAt ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
+          {order.warehouseAt ? <div className="oh-audit"><strong>✓ Ready for Pickup</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
+          {order.collectedAt ? <div className="oh-audit"><strong>✓ Collected by Operations</strong><span>{date(order.collectedAt,true)}</span></div> : null}
+          {error ? <p className="oh-error" role="alert">{error}</p> : null}
+          {canDecide ? confirming ?
+            <div className="oh-confirm"><strong>{accounts ? "Confirm financial approval?" : "Confirm every approved component is ready?"}</strong><div>
+              <button type="button" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
+              <button type="button" className="oh-primary" disabled={busy} onClick={() => onConfirm(order)}>{busy ? "Saving…" : "Confirm"}</button>
+            </div></div> : <button type="button" className="oh-primary" disabled={busy} onClick={() => setConfirming(true)}>{accounts ? "Approve" : "Mark as Ready for Pickup"}</button> : null}
+          </div>
+        </div>
+      </section>
+    </div></div>, document.body)}
+    {historyOpen && canHistory ? <OrderHistoryTimeline number={String(order.orderNumber)} label={`ORD-${order.orderNumber}`} audience={accounts ? "accounts" : "warehouse"} onClose={() => setHistoryOpen(false)}/> : null}
+    {downloadOpen && canExport ? createPortal(<OrderDownloadModal open title={`Download ORD-${order.orderNumber}`}
+      defaultSignatureLabels={String(order.type).toLowerCase().includes("withdraw") ? withdrawalSignatures : signatures}
+      showGrandTotalOption={accounts} columnOptions={accounts ? undefined : WAREHOUSE_EXPORT_COLUMN_OPTIONS}
+      defaultColumns={accounts ? undefined : WAREHOUSE_EXPORT_DEFAULT_COLUMNS} onClose={() => setDownloadOpen(false)} onDownload={download}/>, document.body) : null}
+  </>;
+}

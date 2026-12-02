@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { legacyFeaturePreview } from "../lib/users-center-legacy-permission-preview.mjs";
 import { featureModuleForPage } from "../lib/users-center-page-feature-map.mjs";
 import { validHistoryNumber } from "../lib/order-history-policy.mjs";
+import { enrichHandoffOrderItems, safeHandoffComponentUrl } from "../lib/handoff-order-component-metadata.mjs";
 import { warehouseExportColumns, WAREHOUSE_EXPORT_COLUMN_OPTIONS } from "../lib/warehouse-order-export-policy.mjs";
 const read = path => readFileSync(new URL("../"+path, import.meta.url), "utf8");
 const stripped = path => read(path).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
@@ -72,7 +73,9 @@ test("Warehouse list and detail gates retain SQL edit rights; view-only sees no 
 function snapshotFixture({orders=[order],sourceRows=rows,changed=false,historyChanged=false}={}) {
   let reads=0,selects=0,historyCalls=0;
   const f=vm.runInNewContext(stripped("lib/warehouse-order-details-server.js")+"\n({loadWarehouseOrderSnapshot,loadWarehouseOrderHistory})",{
-    validHistoryNumber,process:{env:{}},warehouseOrderProjection:makeServer().f.warehouseOrderProjection,
+    validHistoryNumber, safeHandoffComponentUrl, enrichHandoffOrderItems,
+    enrichOrderDetailGrouping: async items => items.map(item => ({ ...item, productUrl: item.productUrl || "https://example.test/catalog/"+item.productId, unitPrice: 999 })),
+    process:{env:{}},warehouseOrderProjection:makeServer().f.warehouseOrderProjection,
     loadHandoffOrders:async(actor,mode,opts)=>{assert.equal(actor,"member");assert.equal(mode,"warehouse");assert.equal(opts.cursor,"182");reads++;return {orders:copy(changed&&reads>1?[{...order,state:"ready"}]:orders),canAct:true};},
     select:async(table,q)=>{assert.equal(table,"orders");assert.equal(q.order_number,"eq.181");selects++;return copy(sourceRows);},
     rpc:async(name,args)=>{assert.equal(name,"erp_order_history_read_v1");assert.deepEqual(copy(args.p_identity),[{id:"1",owner:"owner"},{id:"2",owner:"owner"}]);historyCalls++;return historyChanged?{changed:true}:{events:[{id:"a",action:"accounts_approved",actor:"Example",at:"2026-12-02T08:00:00Z",unitPrice:89}],truncated:false};}
@@ -86,6 +89,7 @@ test("Warehouse exact snapshot admits only eligible states, maps grouping and re
     assert.equal(snapshot.order.state,state);
     assert.equal(snapshot.order.items[0].productTag,"Tools");
     assert.equal(snapshot.order.items[0].idCode,"A01");
+    assert.equal(snapshot.order.items[1].url,"https://example.test/catalog/12");
     assert.doesNotMatch(JSON.stringify(snapshot.order),/unitPrice|unit_price|grandTotal/);
   }
   for(const bad of [{...order,state:"pending_accounts"},{...order,orderNumber:"1810"}]) {
@@ -137,16 +141,19 @@ test("Warehouse dedicated endpoint gates each operation and uses non-financial c
   assert.equal((await route.GET(request,context("accounts"))).status,404);
 });
 test("Warehouse shares modern icon toolbar and opaque sheet, hides redundant row and all costs, readiness only on preparing",()=>{
-  const ui=read("components/orders/WarehouseOrderDetail.jsx"),client=read("components/orders/OrderHandoffClient.jsx"),styles=read("public/css/order-handoff-v1.css");
-  assert.match(ui,/oh-overlay oh-overlay--accounts/);
-  assert.match(ui,/oh-dialog oh-dialog--accounts oh-dialog--warehouse/);
+  const ui=read("components/orders/HandoffOrderDetail.jsx"),client=read("components/orders/OrderHandoffClient.jsx"),styles=read("public/css/order-handoff-v1.css");
+  assert.match(ui,/layout.operationsOverlay/);
+  assert.match(ui,/next-operations-order-modal.*layout.redesign/);
   assert.ok(ui.indexOf('aria-label="Download"')<ui.indexOf('aria-label="Order history"'));
   assert.ok(ui.indexOf('aria-label="Order history"')<ui.indexOf("<OrderSortButton"));
-  assert.match(ui,/audience="warehouse"/);
+  assert.match(read("components/orders/WarehouseOrderDetail.jsx"),/mode="warehouse"/);
+  assert.match(ui,/audience=\{accounts \? "accounts" : "warehouse"\}/);
   assert.match(ui,/permissions\?\.mark_ready === true/);
   assert.match(ui,/order.state === "preparing"/);
-  assert.doesNotMatch(ui,/oh-accounts-context|role="status"|unitPrice|Grand Total/);
-  assert.match(styles,/\.oh-dialog--accounts .oh-dialog-scroll > .oh-primary \{ background:#15803d; color:#fff; \}/);
+  assert.doesNotMatch(ui,/oh-accounts-context|role="status"/);
+  assert.match(ui,/\{accounts \? <div className="co-item-sub">Unit:/);
+  assert.match(ui,/\{accounts \? <div className=\{layout.grandTotal\}/);
+  assert.match(styles,/handoff-detail-dialog \.oh-primary \{[^}]+background: #15803d;/);
   assert.match(client,/selected && mode==="warehouse" && canOpen \? <WarehouseOrderDetail/);
   assert.match(client,/const canOpen = permissions.view_details === true/);
   assert.match(read("components/orders/OrderHistoryTimeline.jsx"),/audience === "warehouse" \? "\/next\/api\/orders\/warehouse\/history"/);
