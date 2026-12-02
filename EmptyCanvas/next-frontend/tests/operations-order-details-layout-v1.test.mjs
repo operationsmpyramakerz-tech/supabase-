@@ -7,6 +7,7 @@ import { orderApprovalPdfInput } from "../lib/order-approval-pdf-policy.mjs";
 const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 const modal = read("components/orders/OperationsOrdersHeavyModals.jsx");
 const client = read("components/orders/OperationsOrdersClient.jsx");
+const sheet = read("components/orders/OperationsOrderSheet.jsx");
 const css = read("components/orders/OperationsOrderLayout.module.css");
 const route = read("app/api/orders/requested/approval-summary/route.js");
 const slice = (a, b) => modal.slice(modal.indexOf(a), modal.indexOf(b));
@@ -43,9 +44,9 @@ test("No tag defaults and resets, permits both group modes, preserves edit selec
 });
 
 test("Operations header is order-specific, compact toolbar above summary, reason inline and row quantities separate", () => {
-  assert.match(modal,/id="operations-order-title">\{group.orderIdLabel \|\| type.label\}/);
+  assert.match(sheet,/id="operations-order-title">\{group.orderIdLabel \|\| type.label\}/);
   assert.match(modal,/className=\{layout.toolbar\}[\s\S]*?aria-label="Download"[\s\S]*?next-operations-order-modal-summary/);
-  assert.match(modal,/className=\{layout.operationsClose\}[\s\S]*?ClassicOrderIcon name="x"/);
+  assert.match(sheet,/className=\{layout.operationsClose\}[\s\S]*?ClassicOrderIcon name="x"/);
   assert.match(modal,/className=\{layout.reason\} dir="ltr"><span>Reason<\/span><strong dir="auto">/);
   assert.match(modal,/className=\{layout.quantity\}/);
   assert.match(css,/height: min\(100svh, var\(--operations-visible-height, 100svh\)\) !important/);

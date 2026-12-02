@@ -4,6 +4,7 @@ import { orderHandoffState, canStartOperationsReceipt, HANDOFF_LABELS } from "..
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsPickupRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { operationsDeliveredTransferQuantity } from "../../lib/operations-delivered-transfer.mjs";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import layout from "./OperationsOrderLayout.module.css";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -79,14 +80,6 @@ function formatQuantity(value) {
 
 function orderTypeKey(value) {
   return lower(value).replace(/[^a-z0-9]/g, "");
-}
-
-function orderTypeMeta(value) {
-  const key = orderTypeKey(value);
-  if (key === "requestproducts") return { label: "Request Products", icon: "shopping-cart", bg: "#DCFCE7", fg: "#166534", bd: "#86EFAC", accent: "#22c55e", accentDark: "#15803d" };
-  if (key === "withdrawproducts") return { label: "Withdraw Products", icon: "log-out", bg: "#FEE2E2", fg: "#B91C1C", bd: "#FECACA", accent: "#ef4444", accentDark: "#b91c1c" };
-  if (key === "requestmaintenance") return { label: "Request Maintenance", icon: "tool", bg: "#FEF3C7", fg: "#92400E", bd: "#FDE68A", accent: "#f2b705", accentDark: "#a16207" };
-  return { label: text(value) || "Order", icon: "package", bg: "#E5E7EB", fg: "#374151", bd: "#D1D5DB", accent: "#64748b", accentDark: "#334155" };
 }
 
 function isMaintenance(value) {
@@ -557,7 +550,7 @@ function OperationsApprovalSummary({ group, canReadCertificate }) {
   </div>;
 }
 
-function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOptions = [], editMode, onPatchEditItem, onUpsertEditAddition, onDeleteEditItem, onSelectEditCreator, onSaveEdit, onCancelEdit, permissions = {} }) {
+function OrderModal({ group, orderDialog, tab, busy, onClose, onAction, onExport, orderOptions = [], editMode, onPatchEditItem, onUpsertEditAddition, onDeleteEditItem, onSelectEditCreator, onSaveEdit, onCancelEdit, permissions = {} }) {
   const router = useRouter();
   const permitted = (key) => permissions[key] !== false;
   const canEditMenu = permissions.edit === true;
@@ -571,40 +564,30 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   const [componentSearch, setComponentSearch] = useState("");
   const [editItemState, setEditItemState] = useState(null);
   const moreRef = useRef(null);
-  const overlayRef = useRef(null);
   // Keep Edit mode on exactly the same grouping/sort the user was viewing
   // before opening the admin edit flow. The edit UI hides the Sort control,
   // so its grouping must not drift while the order switches into Edit mode.
   const editSortModeRef = useRef("no-tag");
 
-  // Keep the sheet in the actual Android/PWA visible viewport (including the
-  // virtual keyboard), independently of the document viewport.
+  // History is rendered in its own portal. Keep the persistent order
+  // dialog out of the accessibility tree while that nested dialog is open.
   useLayoutEffect(() => {
-    const overlay = overlayRef.current;
-    if (!overlay) return undefined;
-    const viewport = window.visualViewport;
-    const update = () => {
-      const height = Math.min(window.innerHeight, viewport?.height ?? window.innerHeight);
-      const offsetTop = Math.max(0, viewport?.offsetTop ?? 0);
-      if (Number.isFinite(height) && height > 0) {
-        overlay.style.setProperty("--operations-visible-height", `${Math.floor(height)}px`);
-        overlay.style.setProperty("--operations-visible-top", `${Math.floor(offsetTop)}px`);
-      }
-    };
-    update();
-    window.addEventListener("resize", update);
-    viewport?.addEventListener("resize", update);
-    viewport?.addEventListener("scroll", update);
+    if (!orderDialog) return undefined;
+    if (historyOpen && canHistory) {
+      orderDialog.setAttribute("aria-hidden", "true");
+      orderDialog.removeAttribute("aria-modal");
+    } else {
+      orderDialog.removeAttribute("aria-hidden");
+      orderDialog.setAttribute("aria-modal", "true");
+    }
     return () => {
-      window.removeEventListener("resize", update);
-      viewport?.removeEventListener("resize", update);
-      viewport?.removeEventListener("scroll", update);
+      orderDialog.removeAttribute("aria-hidden");
+      orderDialog.setAttribute("aria-modal", "true");
     };
-  }, [group?.key]);
+  }, [orderDialog, historyOpen, canHistory]);
 
   useEffect(() => {
     if (!group) return undefined;
-    document.body.classList.add("co-modal-open");
     const onKey = (event) => {
       if (event.key !== "Escape") return;
       if (historyOpen && canHistory) { setHistoryOpen(false); return; }
@@ -626,7 +609,6 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
     window.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPointerDown);
     return () => {
-      document.body.classList.remove("co-modal-open");
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onPointerDown);
     };
@@ -643,7 +625,6 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
   }, [group?.key, tab]);
 
   const maintenance = isMaintenance(group.orderType);
-  const type = orderTypeMeta(group.orderType);
   const archived = group.stage >= 5;
   const allApproved = group.items.length > 0 && group.items.every((item) => itemDecision(item) === "approved");
   const delivered = group.stage === 4;
@@ -930,9 +911,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
             {canCreateDelivery && permitted("delivery") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("delivery", group)} disabled={busy}><ClassicOrderIcon name="package" />Create Delivery</button> : null}
           </div>) : null;
   return (
-    <div ref={overlayRef} className={`co-modal-overlay is-open ${layout.operationsOverlay}`} aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget && !isEditing) onClose(); }}>
-      <div className={`co-modal-dialog next-operations-order-modal ${layout.redesign}`} role="dialog" aria-modal={historyOpen && canHistory ? undefined : true} aria-hidden={historyOpen && canHistory ? true : undefined} aria-labelledby="operations-order-title">
-        <span className="co-modal-type-badge" style={{ "--co-order-type-accent": type.accent, "--co-order-type-accent-dark": type.accentDark }} aria-hidden="true"><ClassicOrderIcon name={type.icon} /></span>
+    <>
         {!isEditing && (canEditMenu || canDeleteMenu) ? <div className="co-modal-more" ref={moreRef}>
           <button type="button" className="co-modal-more-btn" aria-label="Order actions" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}>
             <span className="co-modal-more-dots" aria-hidden="true">⋮</span>
@@ -945,8 +924,6 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
           </div> : null}
         </div> : null}
 
-        <button type="button" className={layout.operationsClose} onClick={onClose} aria-label="Close order details"><ClassicOrderIcon name="x" /></button>
-        <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id="operations-order-title">{group.orderIdLabel || type.label}</div></div></div>
         <div className="co-modal-scroll-region">
           {isEditing ? <div className="next-operations-edit-mode-badge"><ClassicOrderIcon name="edit-2" /><span>Edit mode</span></div> : null}
           {!isEditing ? <div className={layout.toolbar}>
@@ -1092,8 +1069,7 @@ function OrderModal({ group, tab, busy, onClose, onAction, onExport, orderOption
             setEditItemState(null);
           }}
         />
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -1990,6 +1966,7 @@ function ConfirmModal({ state, busy, error, onCancel, onSubmit }) {
 
 export default function OperationsOrdersHeavyModals({
   selected,
+  orderDialog,
   tab,
   busy,
   onCloseOrder,
@@ -2017,8 +1994,9 @@ export default function OperationsOrdersHeavyModals({
   if (!selected && !actionState) return null;
   return (
     <>
-      {selected ? <OrderModal
+      {selected && orderDialog ? createPortal(<OrderModal
         group={selected}
+        orderDialog={orderDialog}
         tab={tab}
         busy={busy}
         onClose={onCloseOrder}
@@ -2033,7 +2011,7 @@ export default function OperationsOrdersHeavyModals({
         onSaveEdit={onSaveEdit}
         onCancelEdit={onCancelEdit}
         permissions={permissions}
-      /> : null}
+      />, orderDialog) : null}
       <DeleteConfirmationModal state={deleteConfirm} busy={busy} error={deleteError} onCancel={onCancelDelete} onConfirm={onConfirmDelete} />
       <ReceiveModal state={actionState?.action === "receive" ? actionState : null} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />
       <TechnicalVisitModal state={actionState?.action === "technical-visit" ? actionState : null} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />

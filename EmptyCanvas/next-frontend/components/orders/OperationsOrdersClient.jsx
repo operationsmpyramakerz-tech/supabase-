@@ -6,14 +6,13 @@ import { orderCardAllows } from "../../lib/order-data-scope.mjs";
 import { isPartiallyDeliveredOrder } from "../../lib/order-partial-delivery.mjs";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 
 import { withSingleOrderSourceAttribution } from "../../lib/order-kit-attribution.mjs";
 import { createOrderDetailsLoader } from "./orderDetailsLoader";
 import { cancelOrderOpenTimer, loadOrderAndModalWithMetrics, markOrderOpenStarted, reportOrderVisibleAfterPaint, warmOrderModalOnIdle } from "./orderOpeningPerformance";
-import OrderDetailsLoadingOverlay from "./OrderDetailsLoadingOverlay";
+import OperationsOrderSheet from "./OperationsOrderSheet";
 import OrdersPerformancePanel from "./OrdersPerformancePanel";
 import OrderTypeBadge from "./OrderTypeBadge";
 import OrdersEmptyState, { sortOrderGroups } from "./OrdersEmptyState";
@@ -23,7 +22,6 @@ import ActionLoadingModal, { useActionLoading } from "../ActionLoadingModal";
 import { loadTeamMemberPublicProfile } from "../../lib/team-member-public-client";
 
 const loadOperationsOrdersHeavyModals = () => import("./OperationsOrdersHeavyModals");
-const OperationsOrdersHeavyModals = dynamic(loadOperationsOrdersHeavyModals, { ssr: false });
 
 
 // Direct route handlers live under the configured /next basePath. Keep the
@@ -726,10 +724,12 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
     buildGroups,
   });
   const [openingGroup, setOpeningGroup] = useState(null);
+  const [HeavyModals, setHeavyModals] = useState(null);
+  const [orderDialog, setOrderDialog] = useState(null);
   useEffect(() => {
-    if (!selected) return undefined;
+    if (!selected || !HeavyModals || !orderDialog) return undefined;
     return reportOrderVisibleAfterPaint("Operations");
-  }, [selected]);
+  }, [selected, HeavyModals, orderDialog]);
   const openRequestRef = useRef(0);
   const listRequestRef = useRef(0);
   const listAbortRef = useRef(null);
@@ -890,24 +890,31 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
     if (!group || permissions?.details === false || !orderCardAllows(scopePolicy, "details", group)) return;
     const attemptId = markOrderOpenStarted("Operations");
     const requestId = ++openRequestRef.current;
-    // Begin loading the modal code and the data in parallel. The lightweight
-    // overlay appears immediately, so a slow Supabase response never looks
-    // like an unresponsive card.
-    setSelected(null);
-    // Keep the real-size loading sheet on screen until data and modal code
-    // are both ready, preventing a blank frame on slower connections.
+    // Open the permanent sheet immediately. Fetch the details and import the
+    // content in parallel, then mount the resolved component (not a second
+    // next/dynamic wrapper, which can suspend on its first render).
     setOpeningGroup(group);
+    setSelected(null);
     try {
+      let resolvedModals;
       const detail = await loadOrderAndModalWithMetrics({
         page: "Operations",
         attemptId,
         loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt, fresh: tab === "pickup" }),
-        loadModal: loadOperationsOrdersHeavyModals,
+        loadModal: async () => {
+          const module = await loadOperationsOrdersHeavyModals();
+          resolvedModals = module.default;
+          return module;
+        },
       });
       if (requestId !== openRequestRef.current) return;
       if (tab === "pickup" && !groupMatchesTab(detail, "pickup")) throw new Error("This order is no longer ready for pickup. Refresh the list.");
-      setOpeningGroup(null);
+      if (typeof resolvedModals !== "function") throw new Error("Could not load order details.");
+      // Set the actual, already-imported component before removing the loading
+      // state. The sheet itself stays mounted; only its contents change.
+      setHeavyModals(() => resolvedModals);
       setSelected(detail);
+      setOpeningGroup(null);
     } catch (error) {
       if (requestId !== openRequestRef.current) return;
       cancelOrderOpenTimer("Operations");
@@ -1457,10 +1464,19 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
         {pageInfo?.hasMore ? <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}><button type="button" className="ro-action-btn ro-action-btn--light" disabled={listLoading} onClick={() => fetchOrdersPage({ reset: false }).catch((error) => { setNotice(error?.message || "Failed to load more orders."); window.setTimeout(() => setNotice(""), 4000); })}>{listLoading ? "Loading…" : "Load more orders"}</button></div> : null}
       </section>
 
-      <OrderDetailsLoadingOverlay group={openingGroup} onCancel={closeOrderDetails} />
-      {(selected || actionState || deleteConfirm) ? (
-        <OperationsOrdersHeavyModals
-          selected={selected}
+      {(selected || openingGroup) ? (
+        <OperationsOrderSheet
+          group={selected || openingGroup}
+          loading={!selected || !HeavyModals || !orderDialog}
+          editing={Boolean(selected && editMode?.groupKey === selected.key)}
+          dialogRef={setOrderDialog}
+          onClose={closeOrderDetails}
+        />
+      ) : null}
+      {HeavyModals && (selected || actionState || deleteConfirm) ? (
+        <HeavyModals
+          selected={orderDialog ? selected : null}
+          orderDialog={orderDialog}
           tab={tab}
           busy={busy}
           onCloseOrder={closeOrderDetails}
