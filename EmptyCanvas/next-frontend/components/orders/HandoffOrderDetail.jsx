@@ -9,6 +9,7 @@ import { groupOrderItems, OrderSortButton } from "./OrderGrouping";
 import ProgressiveOrderGroups from "./ProgressiveOrderGroups";
 import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 import layout from "./OperationsOrderLayout.module.css";
+import loadingStyles from "./HandoffOrderDetailLoading.module.css";
 import { handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
 import { safeHandoffComponentUrl } from "../../lib/handoff-order-component-metadata.mjs";
 import { WAREHOUSE_EXPORT_COLUMN_OPTIONS, WAREHOUSE_EXPORT_DEFAULT_COLUMNS } from "../../lib/warehouse-order-export-policy.mjs";
@@ -28,11 +29,29 @@ const date = (value, time = false) => {
 const signatures = ["Storekeeper", "Operations", "Delivered to"];
 const withdrawalSignatures = ["Received From", "Operations", "Storekeeper"];
 
-export default function HandoffOrderDetail({ mode, order, permissions, canAct, busy, error, onClose, onConfirm }) {
+function HandoffLoadingBody() {
+  return <div className={loadingStyles.body}>
+    <div className={loadingStyles.toolbar} aria-hidden="true"><i/><i/><i/></div>
+    <div className="next-operations-order-modal-summary" aria-label="Order summary loading">
+      {["Created Date", "Delivery Date", "Components", "Priority"].map(label =>
+        <div key={label}><span>{label}</span><i className={loadingStyles.bar}/></div>)}
+    </div>
+    <div className={loadingStyles.track} aria-hidden="true"><i/><i/><i/><i/></div>
+    <div className={layout.reason} dir="ltr"><span>Reason</span><i className={loadingStyles.bar}/></div>
+    <div className={layout.componentsFrame} aria-hidden="true">
+      {[0,1,2].map(row => <div className={loadingStyles.component} key={row}>
+        <div><i className={loadingStyles.bar}/><i className={loadingStyles.sub}/></div><i className={loadingStyles.qty}/>
+      </div>)}
+    </div>
+    <div className={loadingStyles.status} role="status" aria-live="polite"><i/>Loading order details…</div>
+  </div>;
+}
+
+export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm }) {
   const accounts = mode === "accounts";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
   const headingId = `handoff-${mode}-order-title`;
-  const canDecide = canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true);
+  const canDecide = !loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true);
   const [confirming, setConfirming] = useState(false);
   const [query, setQuery] = useState("");
   const [sortMode, setSortMode] = useState("no-tag");
@@ -41,8 +60,8 @@ export default function HandoffOrderDetail({ mode, order, permissions, canAct, b
   const [missingLinkId, setMissingLinkId] = useState(null);
   const overlay = useRef(null);
   const close = useRef(null);
-  const canHistory = permissions?.history === true;
-  const canExport = permissions?.export === true;
+  const canHistory = !loading && permissions?.history === true;
+  const canExport = !loading && permissions?.export === true;
   const currentStage = ["pending_accounts","preparing","ready","collected"].indexOf(order.state);
   const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
   const groups = useMemo(() => groupOrderItems(matchingItems, sortMode), [matchingItems, sortMode]);
@@ -112,11 +131,12 @@ export default function HandoffOrderDetail({ mode, order, permissions, canAct, b
   return <>
     {createPortal(<div className="next-classic-orders-parity next-classic-operations-parity handoff-detail-portal">
       <div ref={overlay} className={`co-modal-overlay is-open ${layout.operationsOverlay} handoff-detail-overlay`} onMouseDown={event => { if(event.target === event.currentTarget && !busy) onClose(); }}>
-      <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog`} role="dialog" aria-modal={nested ? undefined : true} aria-hidden={nested || undefined} aria-labelledby={headingId}>
+      <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog`} role="dialog" aria-modal={nested ? undefined : true} aria-hidden={nested || undefined} aria-labelledby={headingId} aria-busy={loading || undefined}>
         <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
         <button type="button" ref={close} className={layout.operationsClose} aria-label="Close order details" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
         <div className="co-modal-scroll-region">
+          {loading ? <HandoffLoadingBody/> : <>
           <div className={layout.toolbar}>
             <OrderComponentSearch value={query} onChange={setQuery} disabled={busy} collapseOnToggle />
             {canExport ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" disabled={busy} onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download"/></button> : null}
@@ -152,6 +172,7 @@ export default function HandoffOrderDetail({ mode, order, permissions, canAct, b
               <button type="button" className="oh-primary" disabled={busy} onClick={() => onConfirm(order)}>{busy ? "Saving…" : "Confirm"}</button>
             </div></div> : <button type="button" className="oh-primary" disabled={busy} onClick={() => setConfirming(true)}>{accounts ? "Approve" : "Mark as Ready for Pickup"}</button> : null}
           </div>
+          </>}
         </div>
       </section>
     </div></div>, document.body)}

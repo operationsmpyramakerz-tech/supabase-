@@ -35,6 +35,30 @@ export async function loadHandoffOrders(actor, mode, { tab = "all", query = "", 
   return payload;
 }
 
+// A detail lookup must not project every earlier eligible order just to find
+// one number. Keep the existing list/search RPC untouched. Only fall back for
+// a missing migration, never a denied or otherwise failed authorization.
+export async function loadExactHandoffOrder(actor, mode, number) {
+  const exact = String(number ?? "");
+  if (!Object.hasOwn(HANDOFF_PAGES, mode) || !/^[1-9]\d{0,9}$/.test(exact)) error("Invalid order or workspace.", 400);
+  try {
+    const payload = await rpc("erp_order_handoff_exact_v1", {
+      p_member: actor, p_mode: mode, p_number: exact,
+    }, { profileName: "orders.handoff.exact" });
+    if (!Array.isArray(payload?.orders) || payload.orders.length > 1 ||
+        payload.orders.some(order => String(order?.orderNumber) !== exact)) {
+      error("The exact order handoff schema is unavailable.", 503);
+    }
+    return payload;
+  } catch (failure) {
+    // PostgREST returns PGRST202 only when this function is absent from the
+    // schema cache (e.g. code deployed before the SQL migration).
+    if (failure?.status !== 404 || failure?.details?.code !== "PGRST202") throw failure;
+    const cursor = Number(exact) < 9999999999 ? String(Number(exact) + 1) : null;
+    return loadHandoffOrders(actor, mode, { tab: "all", query: `ORD-${exact}`, cursor });
+  }
+}
+
 export async function decideHandoffOrder(actor, mode, number, revision) {
   if (!/^[1-9]\d{0,9}$/.test(String(number)) || !/^[a-f0-9]{32}$/.test(String(revision))) error("Invalid order or revision.", 400);
   const result = await rpc("erp_order_handoff_decide_v1", {

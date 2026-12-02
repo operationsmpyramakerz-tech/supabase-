@@ -66,6 +66,18 @@ export default function OrderHandoffClient({ mode, initial }) {
   const [permissions,setPermissions]=useState(initial.permissions||{});
   const [opening,setOpening]=useState(null);
   const detailVersion=useRef(0);
+  const detailRequest=useRef(null);
+  function cancelDetails() {
+    ++detailVersion.current;
+    detailRequest.current?.abort();
+    detailRequest.current=null;
+    setOpening(null);
+    setSelected(null);
+  }
+  useEffect(() => () => {
+    ++detailVersion.current;
+    detailRequest.current?.abort();
+  }, []);
   const canOpen = permissions.view_details === true;
   const actionPermission = mode === "accounts" ? "approve" : "mark_ready";
   const [error,setError]=useState(initial.error||"");
@@ -102,8 +114,8 @@ export default function OrderHandoffClient({ mode, initial }) {
       setDisplayedTab(nextTab);
       setNext(data.nextCursor||null);setCanAct(data.canAct===true);
       setPermissions(data.permissions||{});
-      if(data.permissions?.view_details !== true) { ++detailVersion.current; setSelected(null); setOpening(null); }
-    } catch(e) { if(version===listVersion.current){setError(e.message);setDisplayedTab(nextTab);setOrders([]);setNext(null);setCanAct(false);++detailVersion.current;setPermissions({});setSelected(null);setOpening(null);} }
+      if(data.permissions?.view_details !== true) cancelDetails();
+    } catch(e) { if(version===listVersion.current){setError(e.message);setDisplayedTab(nextTab);setOrders([]);setNext(null);setCanAct(false);setPermissions({});cancelDetails();} }
     finally {if(version===listVersion.current)setLoading(false);}
   }
   async function approve(order) {
@@ -117,20 +129,31 @@ export default function OrderHandoffClient({ mode, initial }) {
     finally {setBusy(false);}
   }
   const openOrder = async order => {
-    if(!canOpen) return;
+    if(!canOpen || busy || opening===order.orderNumber) return;
     setCreator(null);setModalError("");
     const version = ++detailVersion.current;
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    // Mount the actual sheet on the tap: only its card identity is visible
+    // until the authorized, fresh response replaces these placeholders.
+    setSelected({orderNumber:order.orderNumber,type:order.type,items:[]});
     setOpening(order.orderNumber);setError("");
     try {
-      const data = await readResponse(await fetch(`/next/api/orders/${mode === "warehouse" ? "warehouse" : "accounts"}/details?number=${encodeURIComponent(order.orderNumber)}`, {credentials:"same-origin",cache:"no-store"}));
+      const data = await readResponse(await fetch(`/next/api/orders/${mode === "warehouse" ? "warehouse" : "accounts"}/details?number=${encodeURIComponent(order.orderNumber)}`, {credentials:"same-origin",cache:"no-store",signal:controller.signal}));
       if(version!==detailVersion.current) return;
       setPermissions(data.permissions||{});
       setCanAct(data.canAct===true && data.permissions?.[actionPermission]===true);
-      if(data.permissions?.view_details===true) setSelected(data.order);
-    } catch(e) { if(version===detailVersion.current) setError(e.message); }
-    finally { if(version===detailVersion.current) setOpening(null); }
+      if(data.permissions?.view_details!==true) { cancelDetails(); return; }
+      if(String(data.order?.orderNumber)!==String(order.orderNumber) || !Array.isArray(data.order?.items)) throw new Error("Could not load order details.");
+      setSelected(data.order);
+    } catch(e) {
+      if(version===detailVersion.current) { setSelected(null); setError(e.message); }
+    } finally {
+      if(version===detailVersion.current) { detailRequest.current=null; setOpening(null); }
+    }
   };
-  const changeTab = key => {++detailVersion.current;setOpening(null);setCreator(null);setTab(key);refresh({nextTab:key,nextQuery:query.trim()});};
+  const changeTab = key => {cancelDetails();setCreator(null);setTab(key);refresh({nextTab:key,nextQuery:query.trim()});};
   return <section className="next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace">
     {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle"/>{notice}</div>:null}
     <OperationsTabMotion active={tab} tabs={tabs}>
@@ -161,8 +184,7 @@ export default function OrderHandoffClient({ mode, initial }) {
       <div className="oh-refresh-row"><button type="button" className="oh-refresh" aria-label="Refresh orders" disabled={loading} onClick={()=>refresh()}><ClassicOrderIcon name="rotate-ccw"/></button></div>
     </section>
     <UnifiedOrderCreatorPopover state={creator} onClose={()=>setCreator(null)}/>
-    {opening!==null ? <div className="oh-opening" role="status">Loading order…</div> : null}
-    {selected && mode==="accounts" && canOpen ? <AccountsOrderDetail key={selected.orderNumber} order={selected} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)setSelected(null);}} onConfirm={approve}/> :
-      selected && mode==="warehouse" && canOpen ? <WarehouseOrderDetail key={selected.orderNumber} order={selected} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)setSelected(null);}} onConfirm={approve}/>:null}
+    {selected && mode==="accounts" && canOpen ? <AccountsOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve}/> :
+      selected && mode==="warehouse" && canOpen ? <WarehouseOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve}/>:null}
   </section>;
 }

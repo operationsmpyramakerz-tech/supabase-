@@ -5,6 +5,7 @@ const {PGlite}=await import(process.env.PGLITE_TEST_MODULE||"@electric-sql/pglit
 const read = name => readFileSync(new URL("../sql/"+name,import.meta.url),"utf8");
 const v1 = read("2026-12-01-order-accounts-warehouse-handoff-v1.sql");
 const v2 = read("2026-12-01-order-handoff-delivered-history-v2.sql");
+const v3 = read("2026-12-02-order-handoff-exact-read-v1.sql");
 
 test("historical delivery is visible read-only in both departments; live workflow, RLS, search and cursor are preserved",async()=>{
  const db = new PGlite();
@@ -42,12 +43,28 @@ test("historical delivery is visible read-only in both departments; live workflo
    INSERT INTO team_member_page_access SELECT 'viewer',id,true,'view' FROM app_pages WHERE page_key='accounts-orders';`);
   const call = async(fn,args)=>(await db.query("SELECT public."+fn+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") AS result",args)).rows[0].result;
   const list=(actor,mode,tab="all",query="",cursor=null)=>call("erp_order_handoff_list_v1",[actor,mode,tab,query,cursor]);
+  const exact=(actor,mode,n)=>call("erp_order_handoff_exact_v1",[actor,mode,String(n)]);
   const decide=(actor,mode,order)=>call("erp_order_handoff_decide_v1",[actor,mode,order.orderNumber,order.revision]);
   const state=async n=>(await call("erp_order_handoff_status_v1",[[String(n)]]))[n];
   const snapshot=async()=> (await db.query("SELECT jsonb_agg(to_jsonb(o) ORDER BY id) AS rows FROM orders o")).rows[0].rows;
   const before=await snapshot();
   assert.deepEqual((await list("accounts","accounts")).orders.map(o=>o.orderNumber),["173"]);
   await db.exec(v2); await db.exec(v2);
+  await db.exec(v3); await db.exec(v3);
+  // Every exact read must match the existing authoritative list projection,
+  // including missing, rejected, archived, old historical and current orders.
+  for(const [actor,mode] of [["accounts","accounts"],["warehouse","warehouse"],["viewer","accounts"]]) {
+    const visible=await list(actor,mode);
+    for(let n=170;n<=182;n++){
+      const result=await exact(actor,mode,n);
+      assert.deepEqual(result.orders,visible.orders.filter(o=>o.orderNumber===String(n)));
+      assert.equal(result.canAct,visible.canAct);
+      assert.equal(result.nextCursor,null);
+    }
+  }
+  await assert.rejects(exact("warehouse","accounts",181),/page access required/);
+  await assert.rejects(exact("accounts","accounts","181 OR 1=1"),/Invalid order number/);
+  await assert.rejects(exact("accounts","accounts","000181"),/Invalid order number/);
   assert.deepEqual(await snapshot(),before);
   const approved=(await list("accounts","accounts","approved")).orders;
   assert.deepEqual(approved.map(o=>o.orderNumber),["181","180","175"]);
@@ -82,13 +99,16 @@ test("historical delivery is visible read-only in both departments; live workflo
   await assert.rejects(db.exec("UPDATE orders SET status='Shipped' WHERE order_number=173"),/Ready for Pickup/);
   assert.equal((await decide("accounts","accounts",pending)).order.state,"preparing");
   const preparing=(await list("warehouse","warehouse","preparing")).orders[0];
+  assert.deepEqual((await exact("warehouse","warehouse",173)).orders,[preparing]);
   assert.equal((await decide("warehouse","warehouse",preparing)).order.state,"ready");
+  assert.equal((await exact("warehouse","warehouse",173)).orders[0].state,"ready");
   await db.exec("UPDATE orders SET status='Shipped',quantity_received_by_operations=3,quantity_remaining=0 WHERE order_number=173");
   await db.exec("UPDATE orders SET status='Arrived' WHERE order_number=173");
   assert.equal(await state(173),"collected");
   const current=(await list("warehouse","warehouse","collected")).orders.find(o=>o.orderNumber==="173");
   assert.ok(current.collectedAt); assert.ok(current.accountsAt); assert.ok(current.warehouseAt);
   assert.equal(current.historicalDelivery,undefined);
+  assert.deepEqual((await exact("warehouse","warehouse",173)).orders,[current]);
   // Paging must include completions from both before and after the cutover,
   // with each order shown exactly once.
   await db.exec(`INSERT INTO orders(order_number,order_type,team_member_id,team_member_name,product_name,unit_price,quantity_requested,quantity_received_by_operations,quantity_remaining,status,sv_approval,issue_description)
@@ -99,6 +119,8 @@ test("historical delivery is visible read-only in both departments; live workflo
   await db.exec(`ALTER TABLE orders DISABLE TRIGGER erp_order_handoff_receive_guard;
     UPDATE orders SET issue_description=NULL WHERE order_number BETWEEN 200 AND 232;
     ALTER TABLE orders ENABLE TRIGGER erp_order_handoff_receive_guard;`);
+  // No pagination or broad text search is involved, including for an old number.
+  assert.equal((await exact("warehouse","warehouse",180)).orders[0].historicalDelivery,true);
   const page1=await list("warehouse","warehouse","collected");
   assert.equal(page1.orders.length,30); assert.ok(page1.nextCursor);
   const page2=await list("warehouse","warehouse","collected","",page1.nextCursor);
@@ -107,6 +129,8 @@ test("historical delivery is visible read-only in both departments; live workflo
   assert.equal(page2.nextCursor,null);
   await db.exec("SET ROLE authenticated");
   await assert.rejects(db.query("SELECT public.erp_order_handoff_list_v1('accounts','accounts','approved','',NULL)"),/permission denied/);
+  await assert.rejects(db.query("SELECT public.erp_order_handoff_exact_v1('accounts','accounts','181')"),/permission denied/);
   await db.exec("RESET ROLE");
+  assert.equal((await db.query("SELECT has_function_privilege('service_role','public.erp_order_handoff_exact_v1(text,text,text)','EXECUTE') AS allowed")).rows[0].allowed,true);
  }finally{await db.close();}
 });

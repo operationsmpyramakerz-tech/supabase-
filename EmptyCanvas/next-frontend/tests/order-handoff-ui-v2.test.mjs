@@ -61,6 +61,6 @@ test("handoff workspaces have only the named status tabs and use their first tab
   // The private exact-order lookup still searches all eligible states, so
   // approved/collected detail, history and exports continue to work.
   for(const mode of ["accounts","warehouse"]){
-    assert.match(read(`lib/${mode}-order-details-server.js`),/tab: "all", query: `ORD-\$\{number\}`/);
+    assert.match(read(`lib/${mode}-order-details-server.js`),new RegExp(`loadExactHandoffOrder\\(actor, "${mode}", number\\)`));
   }
 });

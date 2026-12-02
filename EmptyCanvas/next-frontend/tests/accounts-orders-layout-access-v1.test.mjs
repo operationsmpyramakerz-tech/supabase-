@@ -77,7 +77,7 @@ function snapshotFixture({orders=[order], sourceRows=rows, changed=false, rpcCha
     validHistoryNumber, safeHandoffComponentUrl, enrichHandoffOrderItems,
     enrichOrderDetailGrouping: async items => items.map(item => ({ ...item, productUrl: item.productUrl || "https://example.test/catalog/"+item.productId, unitPrice: 999 })),
     process:{env:{}},
-    loadHandoffOrders:async(actor,mode,options)=>{assert.equal(actor,"verified-member");assert.equal(mode,"accounts");params.push(copy(options));listReads++;return {orders:copy(changed&&listReads>1?[{...order,revision:"b".repeat(32)}]:orders),canAct:true};},
+    loadExactHandoffOrder:async(actor,mode,number)=>{assert.equal(actor,"verified-member");assert.equal(mode,"accounts");params.push(number);listReads++;return {orders:copy(changed&&listReads>1?[{...order,revision:"b".repeat(32)}]:orders),canAct:true};},
     select:async(table,query)=>{assert.equal(table,"orders");assert.equal(query.order_number,"eq.185");selects++;return copy(sourceRows);},
     rpc:async(name,args)=>{assert.equal(name,"erp_order_history_read_v1");rpcReads++;rpcArgs=copy(args);return rpcChanged?{changed:true}:{events:[]};}
   });
@@ -90,7 +90,7 @@ test("exact eligible order lookup never trusts arbitrary IDs, includes persisted
   assert.equal(snapshot.order.items[1].idCode,"A02");
   assert.equal(snapshot.order.items[1].unitPrice,39);
   assert.equal(snapshot.order.items[1].url,"https://example.test/catalog/12");
-  assert.equal(f.stats().params[0].cursor,"186");
+  assert.deepEqual(f.stats().params,["185","185"]);
   const out=snapshotFixture({orders:[{...order,orderNumber:"1850"}]});
   await assert.rejects(out.f.loadAccountsOrderSnapshot("verified-member","185"),{status:404});
   assert.equal(out.stats().selects,0);

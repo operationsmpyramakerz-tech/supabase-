@@ -1,6 +1,6 @@
 import "server-only";
 import { rpc, select } from "./supabase-rest";
-import { loadHandoffOrders, warehouseOrderProjection } from "./order-handoff-server";
+import { loadExactHandoffOrder, warehouseOrderProjection } from "./order-handoff-server";
 import { validHistoryNumber } from "./order-history-policy.mjs";
 import { enrichOrderDetailGrouping } from "./order-details-data";
 import { enrichHandoffOrderItems, safeHandoffComponentUrl } from "./handoff-order-component-metadata.mjs";
@@ -9,13 +9,11 @@ const text = value => String(value ?? "").trim();
 const normal = value => text(value).toLowerCase().replace(/[^a-z]/g, "");
 function fail(message, status) { const error = new Error(message); error.status = status; throw error; }
 
-// The SQL list is the authoritative eligibility check for the Warehouse queue,
-// including historically delivered orders. Cursor n+1 makes an exact order
-// lookup independent of later orders that happen to contain "ORD-n".
+// The exact service-only lookup preserves queue eligibility, including
+// historically delivered orders. The server helper handles older schemas.
 async function eligibleOrder(actor, number) {
   if (!validHistoryNumber(number)) fail("Invalid order number.", 400);
-  const cursor = Number(number) < 9999999999 ? String(Number(number) + 1) : null;
-  const result = await loadHandoffOrders(actor, "warehouse", { tab: "all", query: `ORD-${number}`, cursor });
+  const result = await loadExactHandoffOrder(actor, "warehouse", number);
   const order = result.orders.find(item => String(item.orderNumber) === String(number));
   if (!order || !["preparing","ready","collected"].includes(order.state)) fail("Order is not available in Warehouse Orders.", 404);
   return { ...warehouseOrderProjection(order), canAct: result.canAct === true };

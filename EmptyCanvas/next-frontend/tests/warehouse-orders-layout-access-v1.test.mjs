@@ -76,7 +76,7 @@ function snapshotFixture({orders=[order],sourceRows=rows,changed=false,historyCh
     validHistoryNumber, safeHandoffComponentUrl, enrichHandoffOrderItems,
     enrichOrderDetailGrouping: async items => items.map(item => ({ ...item, productUrl: item.productUrl || "https://example.test/catalog/"+item.productId, unitPrice: 999 })),
     process:{env:{}},warehouseOrderProjection:makeServer().f.warehouseOrderProjection,
-    loadHandoffOrders:async(actor,mode,opts)=>{assert.equal(actor,"member");assert.equal(mode,"warehouse");assert.equal(opts.cursor,"182");reads++;return {orders:copy(changed&&reads>1?[{...order,state:"ready"}]:orders),canAct:true};},
+    loadExactHandoffOrder:async(actor,mode,number)=>{assert.equal(actor,"member");assert.equal(mode,"warehouse");assert.equal(number,"181");reads++;return {orders:copy(changed&&reads>1?[{...order,state:"ready"}]:orders),canAct:true};},
     select:async(table,q)=>{assert.equal(table,"orders");assert.equal(q.order_number,"eq.181");selects++;return copy(sourceRows);},
     rpc:async(name,args)=>{assert.equal(name,"erp_order_history_read_v1");assert.deepEqual(copy(args.p_identity),[{id:"1",owner:"owner"},{id:"2",owner:"owner"}]);historyCalls++;return historyChanged?{changed:true}:{events:[{id:"a",action:"accounts_approved",actor:"Example",at:"2026-12-02T08:00:00Z",unitPrice:89}],truncated:false};}
   });
