@@ -4,6 +4,7 @@ import { getDirectAccountGate } from "../../../../../lib/products-auth";
 import { directPageMutationAccess } from "../../../../../lib/order-action-auth";
 import { featureGate } from "../../../../../lib/feature-permissions-server";
 import { assertOrderIdsInScope } from "../../../../../lib/order-data-scope";
+import { captureOperationsHistoryTargets, recordOperationsHistory } from "../../../../../lib/order-history-server";
 import {
   createOperationsRepeatOrder,
   markOperationsArrived,
@@ -101,6 +102,7 @@ export async function POST(request) {
     if (action === "mark-arrived") {
       await assertOrderIdsInScope(gate.account, "orders.operations.upload_receipt", body?.orderIds);
     }
+    const historyTargets = await captureOperationsHistoryTargets(action, body?.ids ?? body?.orderIds);
     let result = null;
     if (action === "approval") {
       result = await updateOperationsApproval({
@@ -181,6 +183,7 @@ export async function POST(request) {
     }
 
     if (result) {
+      await recordOperationsHistory(gate.account, historyTargets, action, result);
       if (["approval", "mark-shipped", "receive-remaining", "mark-arrived"].includes(action) && result?.ok !== false && result?.success !== false) {
         after(() => dispatchQueuedNotifications({ limit: 6 }).catch((error) =>
           console.warn("[notifications] Order event delivery deferred:", error?.message)));

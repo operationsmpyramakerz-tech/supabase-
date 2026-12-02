@@ -3,6 +3,7 @@ import { dispatchQueuedNotifications } from "../../../../../lib/notification-eve
 import { getDirectAccountGate } from "../../../../../lib/products-auth";
 import { featureGate } from "../../../../../lib/feature-permissions-server";
 import { assertOrderIdsInScope } from "../../../../../lib/order-data-scope";
+import { captureOperationsHistoryTargets, recordOperationsHistory } from "../../../../../lib/order-history-server";
 import {
   logMaintenanceDirect,
   markMaintenanceArrivedDirect,
@@ -60,6 +61,7 @@ export async function POST(request) {
 
   try {
     await assertOrderIdsInScope(gate.account, permissionByAction[action], body?.orderIds);
+    const historyTargets = await captureOperationsHistoryTargets(action, body?.orderIds);
     let result = null;
     if (["archive", "delete", "edit-init"].includes(action)) {
       result = await performMaintenanceOrdersProtectedAction({
@@ -95,6 +97,7 @@ export async function POST(request) {
       });
     }
     if (result) {
+      await recordOperationsHistory(gate.account, historyTargets, action, result);
       if (["log-maintenance", "mark-arrived"].includes(action) && result?.ok !== false && result?.success !== false) {
         after(() => dispatchQueuedNotifications({ limit: 5 }).catch((error) =>
           console.warn("[notifications] Maintenance delivery deferred:", error?.message)));
