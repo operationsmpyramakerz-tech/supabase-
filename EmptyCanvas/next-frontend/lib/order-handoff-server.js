@@ -35,6 +35,26 @@ export async function loadHandoffOrders(actor, mode, { tab = "all", query = "", 
   return payload;
 }
 
+// Browse lists with a separate cursor contract. Keep the old list RPC for
+// the exact-read compatibility fallback and for rolling deployments only.
+async function loadHandoffListPage(actor, mode, { tab = "all", query = "", cursor = null } = {}) {
+  const tabs = mode === "accounts" ? ["all", "pending_accounts", "approved"] : ["all", "preparing", "ready", "collected"];
+  if (!tabs.includes(tab) || String(query).length > 120 || (cursor !== null && !/^[1-9]\d{0,9}$/.test(String(cursor)))) error("Invalid order filter.", 400);
+  try {
+    const payload = await rpc("erp_order_handoff_page_v2", {
+      p_member: actor, p_mode: mode, p_tab: tab, p_query: String(query), p_cursor: cursor === null ? null : Number(cursor),
+    }, { profileName: "orders.handoff.list-page" });
+    if (!Array.isArray(payload?.orders)) error("The order handoff schema is unavailable.", 503);
+    if (payload.nextCursor != null && (!/^[1-9]\d{0,9}$/.test(String(payload.nextCursor)) ||
+        (cursor !== null && Number(payload.nextCursor) >= Number(cursor)))) error("Invalid order page cursor.", 503);
+    return payload;
+  } catch (failure) {
+    // During a rolling deploy only, the previous RPC remains usable.
+    if (failure?.status !== 404 || failure?.details?.code !== "PGRST202") throw failure;
+    return loadHandoffOrders(actor, mode, { tab, query, cursor });
+  }
+}
+
 // A detail lookup must not project every earlier eligible order just to find
 // one number. Keep the existing list/search RPC untouched. Only fall back for
 // a missing migration, never a denied or otherwise failed authorization.
@@ -118,13 +138,22 @@ export async function loadHandoffWorkspace(account, actor, mode, options = {}) {
   // or component text. Filter only the visible card fields on paginated rows.
   const query = String(options.query || "").trim();
   if (query.length > 120) error("Invalid order filter.", 400);
-  const payload = await loadHandoffOrders(actor, mode, {
-    ...options, query: permissions.view_details ? query : "",
-  });
-  const visibleOrders = mode === "warehouse" ? payload.orders.map(warehouseOrderProjection) : payload.orders;
-  const orders = permissions.view_details ? visibleOrders : visibleOrders
-    .filter(order => !query || `ORD-${order.orderNumber} ${order.owner || ""}`.toLowerCase().includes(query.toLowerCase()))
-    .map(({ orderNumber, owner, type, state }) => ({ orderNumber, owner, type, state }));
+  // Skip a bounded number of empty candidate windows, so a sparse status or
+  // visible-card search does not show a premature Empty state. Keep the
+  // continuation cursor even when the scan budget runs out.
+  let cursor = options.cursor ?? null;
+  let payload, orders;
+  for (let page = 0; page < 3; page++) {
+    payload = await loadHandoffListPage(actor, mode, {
+      ...options, cursor, query: permissions.view_details ? query : "",
+    });
+    const visibleOrders = mode === "warehouse" ? payload.orders.map(warehouseOrderProjection) : payload.orders;
+    orders = permissions.view_details ? visibleOrders : visibleOrders
+      .filter(order => !query || `ORD-${order.orderNumber} ${order.owner || ""}`.toLowerCase().includes(query.toLowerCase()))
+      .map(({ orderNumber, owner, type, state }) => ({ orderNumber, owner, type, state }));
+    if (orders.length || !payload.nextCursor || (cursor !== null && Number(payload.nextCursor) >= Number(cursor))) break;
+    cursor = payload.nextCursor;
+  }
   const permittedAction = mode === "accounts" ? permissions.approve : permissions.mark_ready;
   return { ...payload, orders, permissions, canAct: payload.canAct === true && permittedAction && permissions.view_details };
 }

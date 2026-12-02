@@ -49,7 +49,7 @@ function useHeaderSearch(query, setQuery) {
 const titleFor = (order, mode) => handoffDisplayLabel(order.state, mode);
 async function readResponse(response) {
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Request failed.");
+  if (!response.ok) throw Object.assign(new Error(data.error || "Request failed."), { status: response.status });
   return data;
 }
 export default function OrderHandoffClient({ mode, initial }) {
@@ -85,6 +85,11 @@ export default function OrderHandoffClient({ mode, initial }) {
   const [notice,setNotice]=useState("");
   const [loading,setLoading]=useState(false);
   const [displayedTab,setDisplayedTab]=useState(defaultTab);
+  const [displayedFilter,setDisplayedFilter]=useState(JSON.stringify([defaultTab,""]));
+  const [paginationError,setPaginationError]=useState("");
+  const listPending=useRef(false);
+  const currentFilter=JSON.stringify([tab,query.trim()]);
+  const hasMore=next!=null && displayedFilter===currentFilter;
   // Do not animate the previous tab’s cards into the newly selected tab.
   const displayedOrders=displayedTab === tab ? orders : [];
   const [busy,setBusy]=useState(false);
@@ -102,21 +107,30 @@ export default function OrderHandoffClient({ mode, initial }) {
   },[tab,query]);
 
   async function refresh({ nextTab=tab, nextQuery=query, cursor=null, append=false }={}) {
+    const filter=JSON.stringify([nextTab,nextQuery.trim()]);
+    if (append && (listPending.current || displayedFilter!==filter || !cursor || String(cursor)!==String(next))) return;
     const version=++listVersion.current;
-    loadedFilter.current=JSON.stringify([nextTab,nextQuery.trim()]);
-    setLoading(true); setError("");
+    listPending.current=true;
+    loadedFilter.current=filter;
+    setLoading(true); setError(""); setPaginationError("");
     try {
       const p=new URLSearchParams({mode,tab:nextTab,q:nextQuery});
       if(cursor) p.set("cursor",String(cursor));
       const data=await readResponse(await fetch(`/next/api/orders/handoff?${p}`, {credentials:"include",cache:"no-store"}));
       if(version!==listVersion.current)return;
-      setOrders(old=>append?[...old,...data.orders.filter(x=>!old.some(y=>y.orderNumber===x.orderNumber))]:data.orders);
+      if(!Array.isArray(data.orders) || (append && data.nextCursor!=null && Number(data.nextCursor)>=Number(cursor))) throw new Error("Invalid order page.");
+      setOrders(old=>append?[...new Map([...old,...data.orders].map(order=>[String(order.orderNumber),order])).values()]:data.orders);
       setDisplayedTab(nextTab);
+      setDisplayedFilter(filter);
       setNext(data.nextCursor||null);setCanAct(data.canAct===true);
       setPermissions(data.permissions||{});
       if(data.permissions?.view_details !== true) cancelDetails();
-    } catch(e) { if(version===listVersion.current){setError(e.message);setDisplayedTab(nextTab);setOrders([]);setNext(null);setCanAct(false);setPermissions({});cancelDetails();} }
-    finally {if(version===listVersion.current)setLoading(false);}
+    } catch(e) {
+      if(version===listVersion.current) {
+        if(append && e.status!==401 && e.status!==403) setPaginationError(e.message || "Failed to load more orders.");
+        else {setError(e.message);setDisplayedTab(nextTab);setDisplayedFilter(filter);setOrders([]);setNext(null);setCanAct(false);setPermissions({});cancelDetails();}
+      }
+    } finally {if(version===listVersion.current){listPending.current=false;setLoading(false);}}
   }
   async function approve(order) {
     if(busy)return;
@@ -178,9 +192,12 @@ export default function OrderHandoffClient({ mode, initial }) {
           </div>
         </article>)}
         {!displayedOrders.length && loading ? <OrdersListLoading/> : null}
-        {!displayedOrders.length && !loading && !error ? <OrdersEmptyState/> : null}
+        {!displayedOrders.length && !loading && !error && !hasMore ? <OrdersEmptyState/> : null}
       </div>
-      {next ? <div className="orders-workspace-load-more"><button type="button" className="ro-action-btn ro-action-btn--light" disabled={loading} onClick={()=>refresh({cursor:next,append:true})}>{loading?"Loading…":"Load more orders"}</button></div> : null}
+      {hasMore && paginationError ? <p role="alert" className="oh-error">{paginationError}</p> : null}
+      {hasMore ? <div className="orders-workspace-load-more">
+        <button type="button" className="ro-action-btn ro-action-btn--light" disabled={loading} onClick={()=>refresh({cursor:next,append:true})}>{loading?"Loading…":"Load more orders"}</button>
+      </div> : null}
     </section>
     <UnifiedOrderCreatorPopover state={creator} onClose={()=>setCreator(null)}/>
     {selected && mode==="accounts" && canOpen ? <AccountsOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve}/> :
