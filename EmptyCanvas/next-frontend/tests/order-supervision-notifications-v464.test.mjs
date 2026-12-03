@@ -103,7 +103,7 @@ test('a returned order sends one transactional owner email, without requiring su
    in_app_done:true,push_done:true,title:'ORD-194 returned for revision',body:'Your order was returned for revision. Reason: test reason for revision. Open My Orders, edit this order, and submit it again for approval.',url:'/next/orders/request-products?tab=under-supervision&q=ORD-194'});
  const {ctx,calls}=harness({supervision:[event],allowed:false,channels:{in_app:false,push:false,email:false}});
  await ctx.dispatchQueuedNotifications({supervisionOnly:true});
- assert.equal(calls.email.length,1);assert.equal(calls.email[0].url,event.url);assert.deepEqual(calls.email[0].orderRevision,{orderNumber:'194'});
+ assert.equal(calls.email.length,1);assert.equal(calls.email[0].url,event.url);assert.deepEqual(calls.email[0].orderRevision,{orderNumber:'194',revisionRequestId:'12'});
  assert.equal(calls.saved.length,0);assert.equal(calls.push.length,0);
  assert.equal(calls.patch.at(-1).body.status,'delivered');
  const stale=harness({supervision:[{...event,status:'pending',email_done:false}],current:false});

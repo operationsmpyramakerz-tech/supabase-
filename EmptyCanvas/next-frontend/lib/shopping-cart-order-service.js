@@ -27,6 +27,7 @@ import { resolveOrderScope } from "./order-data-scope";
 import { canViewMyOrderRow, legacyMyOrderOwnerMatches } from "./my-orders-owner-visibility.mjs";
 import { isCompleteOrderSelection } from "./order-action-selection.mjs";
 import { readOrderRevisionAccess } from "./order-revision-access";
+import { parseOrderRevisionLink } from "./order-revision-link.mjs";
 
 // An edit is a working draft, not a short-lived undo operation. Each submit
 // still requires current authentication, action permissions and exact row scope.
@@ -437,6 +438,48 @@ export async function initializeCurrentOrderEditDirect({
     revisionEdit: revision.canEdit === true,
     editToken,
   };
+}
+
+// Email deep links are deliberately revision-only. The ordinary edit path
+// remains unchanged; even a member with regular edit rights cannot reuse an
+// expired/consumed link or use it for another approval cycle.
+export async function initializeReturnedOrderRevisionDirect({ account = {}, link = {} } = {}) {
+  const target = parseOrderRevisionLink(link);
+  if (!target) throw directError("Invalid order revision link.", 400);
+  if (!isSupabaseConfigured()) return null;
+  const owner = accountMemberId(account);
+  const unavailable = () => directError("This order is no longer available for revision by your account.", 403);
+  if (!owner) throw unavailable();
+
+  const selected = await select(orderTable(), {
+    select: "id,order_number,team_member_id,order_type,status",
+    order_number: `eq.${target.orderNumber}`,
+    team_member_id: `eq.${owner}`,
+    order: "id.asc",
+    limit: "501",
+  });
+  if (!Array.isArray(selected) || !selected.length || selected.length > 500) throw unavailable();
+  const rows = selected.filter(row => !["archive", "archived"].includes(String(row.status ?? "").trim().toLowerCase()));
+  const ids = rows.map(row => text(row.id));
+  if (!ids.length || new Set(ids).size !== ids.length || rows.some(row =>
+    text(row.team_member_id) !== owner || text(row.order_number) !== target.orderNumber
+    || rawOrderType(row) !== target.orderType || !/^\d+$/.test(text(row.id)))) throw unavailable();
+
+  // The existing SQL RPC verifies the full set of live components, ownership,
+  // the current returned cycle, pending status and the required view grants.
+  const access = await readOrderRevisionAccess(account, ids);
+  if (!access.canEdit || access.requestId !== target.revision || access.orderNumber !== target.orderNumber) throw unavailable();
+
+  const result = await initializeCurrentOrderEditDirect({ account, orderIds: ids });
+  if (!result?.revisionEdit || result.orderType !== target.orderType) throw unavailable();
+  const signed = verifySignedPayload(result.editToken, "edit-order", account);
+  // A return may be consumed or replaced between the two checks. Never pass a
+  // regular edit token or a token for a later revision back to this link.
+  if (signed.revisionRequestId !== target.revision || text(signed.orderNumber) !== target.orderNumber
+    || signed.orderType !== target.orderType || signed.revisionBaseline !== access.revision) throw unavailable();
+  const suppliedIds = new Set(result.products.map(item => text(item.orderRowId)));
+  if (result.count !== ids.length || suppliedIds.size !== ids.length || ids.some(id => !suppliedIds.has(id))) throw unavailable();
+  return result;
 }
 
 async function createNewOrderDirect({ account = {}, products = [], orderType = "", priorityLevel = "", requestedDeliveryDate = null } = {}) {

@@ -14,7 +14,7 @@ const body = reason => `Your order was returned for revision. Reason: ${reason}.
 const example = (overrides = {}) => ({
   name: "Abdullah", title: "ORD-194 returned for revision", body: body("test reason for revision"),
   url: "/next/orders/request-products?tab=under-supervision&q=ORD-194",
-  orderRevision: { orderNumber: "194" }, category: "Orders", ...overrides,
+  orderRevision: { orderNumber: "194", revisionRequestId: "12" }, category: "Orders", ...overrides,
 });
 function harness(env = {}) {
   const sent = [];
@@ -35,37 +35,38 @@ test("approved revision design has the exact order header, reason, green action 
   assert.match(h, /erp-revision-cart-bottom\.png/);
   assert.match(h, /erp-revision-lock\.png/);
   assert.match(h, /ORD-194/);
-  assert.match(h, /Request Products/);
+  assert.doesNotMatch(h, /Request Products/);
+  assert.match(h, /width="50%" valign="middle"[\s\S]*?font-weight:800[\s\S]*?<strong>OPERATIONS ERP<\/strong>[\s\S]*?width="50%" valign="middle"/);
   assert.match(h, /Returned for revision/);
   assert.match(h, /Hello Abdullah,/);
   assert.match(h, /REASON FOR REVISION/);
   assert.match(h, /test reason for revision/);
   assert.match(h, /background:#07843e/);
   assert.match(h, /Revise Order/);
-  assert.match(h, /https:\/\/erp\.example\.test\/next\/orders\/request-products\?tab=under-supervision&amp;q=ORD-194/);
+  assert.match(h, /https:\/\/erp\.example\.test\/next\/orders\/revise\?order=ORD-194&amp;type=request-products&amp;revision=12/);
   assert.match(h, /Edit access is enabled for this order only\. After submitting, it returns to Under Supervision\./);
   assert.doesNotMatch(h, />ORDER TYPE<|>STATUS<|Revision required|Open in Pyramakerz ERP|erp-invite/);
-  assert.equal((h.match(/Request Products/g) || []).length, 1);
+  assert.equal((h.match(/Request Products/g) || []).length, 0);
   assert.doesNotMatch(h, /<svg|<script|position:absolute/);
-  assert.match(email.text, /Revise Order: https:\/\/erp\.example\.test\/next\/orders\/request-products\?tab=under-supervision&q=ORD-194/);
+  assert.match(email.text, /Revise Order: https:\/\/erp\.example\.test\/next\/orders\/revise\?order=ORD-194&type=request-products&revision=12/);
   for (const img of orderRevisionEmailAssetNames) {
     assert.ok(h.includes(`https://erp.example.test/next/email-assets/order-revision/v1/${img}`));
   }
 });
-test("type label and exact order link follow the three existing Current Orders routes", () => {
+test("all three types link to the corresponding revision edit entry without a visible type subtitle", () => {
   const { context } = harness({ ERP_PUBLIC_APP_URL: "https://staging.example.test/next/login" });
   for (const [slug, label] of [["request-products","Request Products"],["withdraw-products","Withdraw Products"],["request-maintenance","Request Maintenance"]]) {
-    const email = context.renderOrderRevisionEmail(example({ orderRevision:{orderNumber:305},url:`/next/orders/${slug}?tab=under-supervision&q=ORD-305` }));
-    assert.match(email.html, new RegExp(label));
+    const email = context.renderOrderRevisionEmail(example({ orderRevision:{orderNumber:305,revisionRequestId:"19"},url:`/next/orders/${slug}?tab=under-supervision&q=ORD-305` }));
+    assert.doesNotMatch(email.html, new RegExp(label));
     assert.equal(email.subject, "ORD-305 returned for revision");
-    assert.ok(email.text.includes(`https://staging.example.test/next/orders/${slug}?tab=under-supervision&q=ORD-305`));
+    assert.ok(email.text.includes(`https://staging.example.test/next/orders/revise?order=ORD-305&type=${slug}&revision=19`));
   }
 });
 test("the established invitation-domain fallback keeps the CTA and images present even without ERP_PUBLIC_URL", () => {
   const { context } = harness({ ERP_PUBLIC_URL:"http://invalid.example", ERP_PUBLIC_APP_URL:"https://name:secret@invalid.example" });
   const email = context.renderOrderRevisionEmail(example());
   assert.match(email.html, /https:\/\/operation\.propyramakerz\.com\/next\/images/);
-  assert.match(email.text, /https:\/\/operation\.propyramakerz\.com\/next\/orders\/request-products\?tab=under-supervision&q=ORD-194/);
+  assert.match(email.text, /https:\/\/operation\.propyramakerz\.com\/next\/orders\/revise\?order=ORD-194&type=request-products&revision=12/);
   assert.doesNotMatch(email.html, /invalid\.example|name:secret/);
 });
 test("user strings are escaped, multiline and punctuation are preserved, and untrusted links cannot become a revision CTA", () => {
@@ -79,7 +80,9 @@ test("user strings are escaped, multiline and punctuation are preserved, and unt
   for (const url of ["https://evil.example/next/orders/request-products?tab=under-supervision&q=ORD-194", "//evil.example/next/orders/request-products?tab=under-supervision&q=ORD-194", "/next/orders/request-products?tab=under-supervision&q=ORD-999", "/next/orders/request-products?tab=approved&q=ORD-194", "/next/orders-review?q=ORD-194"]) {
     assert.equal(context.renderOrderRevisionEmail(example({url})), null);
   }
-  assert.equal(context.renderOrderRevisionEmail(example({orderRevision:{orderNumber:"<bad>"}})), null);
+  assert.equal(context.renderOrderRevisionEmail(example({orderRevision:{orderNumber:"<bad>",revisionRequestId:"12"}})), null);
+  assert.equal(context.renderOrderRevisionEmail(example({orderRevision:{orderNumber:"194"}})), null);
+  assert.equal(context.renderOrderRevisionEmail(example({orderRevision:{orderNumber:"194",revisionRequestId:"12&x=bad"}})), null);
 });
 test("shared sender delivers revision email only for explicit event metadata; ordinary and malformed events retain generic template", async () => {
   const { context, sent } = harness();

@@ -34,6 +34,8 @@ function configuredOrigin() {
 function revisionDetails({ orderRevision, url, body }) {
   const number = String(orderRevision?.orderNumber ?? "").trim();
   if (!/^[1-9][0-9]{0,9}$/.test(number)) return null;
+  const revisionId = String(orderRevision?.revisionRequestId ?? "").trim();
+  if (!/^[1-9][0-9]{0,18}$/.test(revisionId)) return null;
   const order = `ORD-${number}`;
   // Only the exact order-specific Current Orders route stored by the SQL
   // revision trigger may become a CTA. Never trust arbitrary links in mail.
@@ -44,9 +46,11 @@ function revisionDetails({ orderRevision, url, body }) {
   const supplied = new URL(relative, origin);
   if (supplied.origin !== origin || supplied.pathname !== `/next/orders/${path[1]}`
       || supplied.searchParams.get("q") !== order || supplied.searchParams.get("tab") !== "under-supervision") return null;
-  const target = new URL(supplied.pathname, origin);
-  target.searchParams.set("tab", "under-supervision");
-  target.searchParams.set("q", order);
+  // Link to the edit entry, bound to the exact returned approval cycle.
+  const target = new URL("/next/orders/revise", origin);
+  target.searchParams.set("order", order);
+  target.searchParams.set("type", path[1]);
+  target.searchParams.set("revision", revisionId);
   const message = String(body || "").trim();
   // The current revision migration stores the exact reason inside this stable
   // message envelope. Remove only that envelope; preserve user punctuation.
@@ -62,7 +66,7 @@ export function renderOrderRevisionEmail(message = {}) {
   const details = revisionDetails(message);
   if (!details) return null; // Malformed events retain the generic safe email.
   const greeting = String(message.name || "Team Member").trim().slice(0, 100) || "Team Member";
-  const { order, type, reason, target, imageBase, iconBase } = details;
+  const { order, reason, target, imageBase, iconBase } = details;
   const safeName = escapeHtml(greeting);
   const safeReason = escapeHtml(reason).replace(/\r\n|\r|\n/g, "<br>");
   const safeTarget = escapeHtml(target);
@@ -80,9 +84,13 @@ export function renderOrderRevisionEmail(message = {}) {
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #dce1e8;border-radius:24px;border-collapse:separate;">
 <tr><td align="center" style="padding:19px 18px 14px;">
 <img src="${image("Logo%20horizontal.png")}" width="180" alt="Pyramakerz" style="display:block;width:180px;max-width:100%;height:auto;border:0;color:#ff7414;font-weight:800;font-size:25px;">
-<div style="padding-top:4px;font-size:10.5px;font-weight:700;letter-spacing:2.8px;color:#465064;">OPERATIONS ERP</div>
 </td></tr>
-<tr><td style="padding:0 18px;"><div style="height:1px;background:#dce1e8;line-height:1px;font-size:1px;">&nbsp;</div></td></tr>
+<tr><td style="padding:0 18px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
+<tr><td width="50%" valign="middle"><div style="height:1px;background:#dce1e8;line-height:1px;font-size:1px;">&nbsp;</div></td>
+<td align="center" valign="middle" nowrap="nowrap" style="padding:0 11px;white-space:nowrap;font-size:12px;line-height:16px;font-weight:800;letter-spacing:2.4px;color:#111827;"><strong>OPERATIONS ERP</strong></td>
+<td width="50%" valign="middle"><div style="height:1px;background:#dce1e8;line-height:1px;font-size:1px;">&nbsp;</div></td></tr>
+</table></td></tr>
 <tr><td align="center" style="padding:19px 18px 0;line-height:0;font-size:0;">
 <img src="${icon("erp-revision-cart-top.png")}" width="86" height="43" alt="" style="display:block;width:86px;height:43px;border:0;margin:0 auto;">
 </td></tr>
@@ -93,7 +101,6 @@ export function renderOrderRevisionEmail(message = {}) {
 </td><td width="50%" style="border-top:1px solid #d8dde5;border-top-right-radius:16px;font-size:0;line-height:0;">&nbsp;</td></tr>
 <tr><td colspan="3" align="center" style="padding:10px 12px 14px;">
 <div style="font-size:37px;line-height:1.1;font-weight:800;letter-spacing:-1.15px;color:#10151d;word-break:break-word;">${escapeHtml(order)}</div>
-<div style="font-size:16px;line-height:1.35;color:#626976;padding-top:4px;">${escapeHtml(type)}</div>
 <div style="padding-top:9px;"><span style="display:inline-block;background:#ffebcf;color:#95460b;border-radius:24px;padding:7px 14px;font-size:14px;font-weight:700;line-height:1.2;">Returned for revision</span></div>
 </td></tr>
 </table>
@@ -128,7 +135,7 @@ export function renderOrderRevisionEmail(message = {}) {
 </table></td></tr></table>
 </body></html>`;
   const text = [
-    `Hello ${greeting},`, "", `${order} — ${type}`, "Returned for revision", "",
+    `Hello ${greeting},`, "", order, "Returned for revision", "",
     "Your order was returned by your supervisor. Please review the reason below.", "",
     "REASON FOR REVISION", reason, "", `Revise Order: ${target}`, "",
     "Edit access is enabled for this order only. After submitting, it returns to Under Supervision.",
