@@ -756,7 +756,20 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
         onQuantitySave={saveQuantity}
         onDecision={beginDecision}
         onBulkDecision={beginBulkDecision}
-        onSignedChange={(status) => { closeReviewDetails(); showNotice(status === "pending" ? "Approval recorded. Waiting for remaining approvals." : status === "approved" ? "Order approved with signature." : status === "returned" ? "Order returned for revision." : "Order rejected."); refreshOrders().catch(error=>showNotice(error?.message||"Refresh the orders list.")); }}
+        onSignedChange={(status) => {
+          // The server has already committed this decision. Remove the
+          // complete order (including compact summary and component rows)
+          // immediately, even if the subsequent list refresh fails.
+          if (status === "returned" && selectedKey) {
+            const returnedKey = selectedKey;
+            setOrders(current => current.filter((item, index) => groupKey(item, index) !== returnedKey));
+            detailsLoaderRef.current.clear();
+            setDetailGroups(current => { const next = new Map(current); next.delete(returnedKey); return next; });
+          }
+          closeReviewDetails();
+          showNotice(status === "pending" ? "Approval recorded. Waiting for remaining approvals." : status === "approved" ? "Order approved with signature." : status === "returned" ? "Order returned for revision." : "Order rejected.");
+          refreshOrders().catch(error=>showNotice(error?.message||"Refresh the orders list."));
+        }}
         onPasswordAction={beginPasswordAction}
         onReason={setReasonView}
         onExport={exportOrder}

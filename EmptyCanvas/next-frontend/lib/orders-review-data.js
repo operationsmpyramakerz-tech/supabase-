@@ -1,5 +1,6 @@
 import "server-only";
 import { loadInitialReviewPageForTab } from "./review-order-pages.mjs";
+import { returnedReviewOrderNumbers } from "./orders-review-returned-filter";
 import { archiveWithHistory } from "./order-archive-history";
 import { isTrustedLegacyAdmin } from "./admin-identity-policy.mjs";
 import { performance } from "node:perf_hooks";
@@ -633,7 +634,7 @@ export async function loadOrdersReviewPage({
       loadRows: (numbers, loadSignal) => rowsByNumbers(numbers, loadSignal, localSearchFallback, { tab: cleanTab, visible }),
       profileName: "orders.review.summary-window",
       signal,
-      consumeRows: ({ numbers, rows }) => {
+      consumeRows: async ({ numbers, rows }) => {
         const allowedRows = rows.filter((row) => {
           if (row?._summaryCard) return true;
           if (!visibleToReviewer(row, visible)) return false;
@@ -649,16 +650,27 @@ export async function loadOrdersReviewPage({
         });
 
         const groups = groupRows(allowedRows, localSearchFallback);
+        // Check only groups that would otherwise be displayed. The approval
+        // cycle, not sv_approval/status, determines whether a returned order
+        // belongs in the reviewer queue. Do this before consuming the page
+        // limit, including searches, archive and all summary fallback paths.
+        const eligible = new Map();
+        for (const orderNumber of numbers) {
+          const items = groups.get(orderNumber) || [];
+          if (!items.length) continue;
+          if (cleanType && cleanType !== "all" && orderTypeKey(items[0]?.orderType || "") !== cleanType) continue;
+          if (needle && !groupSearchText(items).includes(needle)) continue;
+          eligible.set(orderNumber, items);
+        }
+        const returned = await returnedReviewOrderNumbers({ account, groups: eligible, signal });
         let processedCandidates = 0;
         let matchedGroups = 0;
 
         for (const orderNumber of numbers) {
           processedCandidates += 1;
           nextCursor = orderNumber;
-          const items = groups.get(orderNumber) || [];
-          if (!items.length) continue;
-          if (cleanType && cleanType !== "all" && orderTypeKey(items[0]?.orderType || "") !== cleanType) continue;
-          if (needle && !groupSearchText(items).includes(needle)) continue;
+          const items = eligible.get(orderNumber);
+          if (!items || returned.has(orderNumber)) continue;
           outputGroups.push({ orderNumber, items });
           matchedGroups += 1;
           if (outputGroups.length >= safeLimit) break;
