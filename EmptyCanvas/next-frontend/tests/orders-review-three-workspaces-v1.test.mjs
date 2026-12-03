@@ -42,7 +42,7 @@ test("untyped notification deep links remain in old all-types fallback", () => {
   const page = source("../app/orders-review/page.jsx");
   assert.match(page, /!\/\^ORD-\\d\+\$\/i\.test\(rawOrder\)/);
   assert.match(page, /reviewLegacyDestination\(params\)/);
-  assert.match(page, /loadOrdersReviewInitialPage\(\{ account: sessionGate\.account \}\)/);
+  assert.match(page, /loadOrdersReviewInitialPage\(\{ account: sessionGate\.account, tab: params\.tab, query: rawOrder \}\)/);
 });
 
 test("server filters first page, paging follows immutable type, existing permissions remain", () => {
@@ -53,10 +53,10 @@ test("server filters first page, paging follows immutable type, existing permiss
   const appShell = source("../components/AppShell.jsx");
   const persistent = source("../components/PersistentAppShell.jsx");
 
-  assert.match(wrapper, /loadOrdersReviewInitialPage\(\{ account: sessionGate\.account, type \}\)/);
+  assert.match(wrapper, /loadOrdersReviewInitialPage\(\{ account: sessionGate\.account, type, tab: params\.tab, query: rawOrder \}\)/);
   assert.match(wrapper, /featureGate\(gate, "orders\.review\.view"\)/);
-  assert.match(data, /loadOrdersReviewInitialPage\(\{ account, limit = PAGE_LIMIT, type = "all" \}/);
-  assert.match(data, /loadOrdersReviewPage\(\{ account, tab: "all", type, query: ""/);
+  assert.match(data, /loadOrdersReviewInitialPage\(\{ account, limit = PAGE_LIMIT, type = "all", tab, query = "" \}/);
+  assert.match(data, /loadOrdersReviewPage\(\{ account, tab: selectedTab, type, query, cursor: null, limit \}/);
   assert.match(ui, /useState\(workspaceType \|\| "all"\)/);
   assert.match(ui, /filterType: type/);
   assert.match(ui, /sortOnly=\{!!workspaceType\}/);

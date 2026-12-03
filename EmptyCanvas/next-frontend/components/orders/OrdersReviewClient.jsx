@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { REVIEW_TABS, DEFAULT_REVIEW_TAB } from "../../lib/review-order-pages.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 import dynamic from "next/dynamic";
 import ClassicOrderIcon from "./ClassicOrderIcon";
@@ -23,14 +24,6 @@ const OrdersReviewHeavyModals = dynamic(loadOrdersReviewHeavyModals, { ssr: fals
 // Direct route handlers live under the configured /next basePath. Keep the
 // explicit prefix so client requests stay inside the standalone Next deployment.
 const DIRECT_API_BASE = "/next/api";
-
-const REVIEW_TABS = [
-  { key: "all", label: "All", icon: "layers" },
-  { key: "not-started", label: "Not Started", icon: "pause-circle" },
-  { key: "approved", label: "Approved", icon: "check-circle" },
-  { key: "rejected", label: "Rejected", icon: "x-circle" },
-  { key: "archive", label: "Archive", icon: "archive" },
-];
 
 const PASSWORD_ACTIONS = {
   archive: {
@@ -327,17 +320,17 @@ function ProgressTrack({ value }) {
   })}</div>;
 }
 
-export default function OrdersReviewClient({ initialOrders = [], initialPageInfo = null, bootstrapWarnings = [], account, workspaceType = "" }) {
+export default function OrdersReviewClient({ initialOrders = [], initialPageInfo = null, initialTab = DEFAULT_REVIEW_TAB, initialQuery = "", bootstrapWarnings = [], account, workspaceType = "" }) {
   const canReview = (action) => featureAllowed(account, `orders.review.${action}`);
   const permissions = Object.fromEntries(["view_details", "history", "approve", "bulk_approve", "quantity", "archive", "unarchive", "update_approval"].map(action => [action, canReview(action)]));
   const [orders, setOrders] = useState(Array.isArray(initialOrders) ? initialOrders : []);
   const [pageInfo, setPageInfo] = useState(initialPageInfo || { hasMore: false, nextCursor: null, limit: 36 });
   const [listLoading, setListLoading] = useState(false);
-  const [tab, setTab] = useState("all");
+  const [tab, setTab] = useState(initialTab);
   const tabListMotion = useOrderTabListMotion(tab, REVIEW_TABS);
   // Canonical pages stay scoped to one type; legacy deep links remain untyped.
   const [type, setType] = useState(workspaceType || "all");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const sortMode = "latest";
   const [selectedKey, setSelectedKey] = useState("");
   const [busyIds, setBusyIds] = useState(new Set());
@@ -365,7 +358,7 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
   const creatorProfileCache = useRef(new Map());
   const listRequestRef = useRef(0);
   const listAbortRef = useRef(null);
-  const initialFilterKeyRef = useRef(`all|${workspaceType || "all"}|`);
+  const initialFilterKeyRef = useRef(`${initialTab}|${workspaceType || "all"}|${initialQuery.trim()}`);
 
   // Warm the modal code after the list is interactive. Never request an
   // order's private details merely because its card was rendered or touched.
@@ -383,11 +376,11 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
     const requestedType = params.get("type");
     if (!workspaceType && requestedType) setType(requestedType);
     const requestedQuery = params.get("q");
-    if (requestedQuery) setQuery(requestedQuery);
+    if (requestedQuery) setQuery(requestedQuery.trim());
   }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (tab === "all") params.delete("tab"); else params.set("tab", tab);
+    if (tab === DEFAULT_REVIEW_TAB && !query.trim()) params.delete("tab"); else params.set("tab", tab);
     if (workspaceType || type === "all") params.delete("type"); else params.set("type", type);
     if (workspaceType) { params.delete("filterType"); params.delete("orderTypeKey"); }
     if (!query.trim()) params.delete("q"); else params.set("q", query.trim());
@@ -427,7 +420,6 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
   const selectedSummary = useMemo(() => allGroups.find((group) => group.key === selectedKey) || null, [allGroups, selectedKey]);
   const selected = selectedKey ? (detailGroups.get(selectedKey) || null) : null;
   const statusRows = useMemo(() => {
-    if (tab === "all") return orders.filter((item) => !isArchived(item));
     if (tab === "archive") return orders.filter(isArchived);
     return orders.filter((item) => !isArchived(item) && approvalKey(item?.approval ?? item?.svApproval ?? item?.sv_approval) === tab);
   }, [orders, tab]);
@@ -746,7 +738,7 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
       <ConnectedOrderStatusTabs tabs={REVIEW_TABS} active={tab} onChange={setTab} label="Orders Review status" />
     </OperationsTabMotion>
 
-    <section className="orders-review-list-surface" id="sv-orders"><div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`} id="sv-list">{visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderReviewCard group={group} activeTab={tab} onOpen={openReviewDetails} onPrefetch={prefetchReviewDetails} onCreator={openCreatorProfile} canOpen={permissions.view_details} key={group.key}/>) : listLoading ? <OrdersListLoading orderType={type} /> : <OrdersEmptyState filtered={tab !== "all" || type !== "all" || !!query.trim()} context={"orders"} onReset={() => { setTab("all"); if (!workspaceType) setType("all"); setQuery(""); }} />}</div>{pageInfo?.hasMore ? <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}><button type="button" className="ro-action-btn ro-action-btn--light" disabled={listLoading} onClick={() => fetchReviewPage({ reset: false }).catch((error) => showNotice(error?.message || "Failed to load more orders."))}>{listLoading ? "Loading…" : "Load more orders"}</button></div> : null}</section>
+    <section className="orders-review-list-surface" id="sv-orders"><div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`} id="sv-list">{visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderReviewCard group={group} activeTab={tab} onOpen={openReviewDetails} onPrefetch={prefetchReviewDetails} onCreator={openCreatorProfile} canOpen={permissions.view_details} key={group.key}/>) : listLoading ? <OrdersListLoading orderType={type} /> : <OrdersEmptyState filtered={tab !== DEFAULT_REVIEW_TAB || (!workspaceType && type !== "all") || !!query.trim()} context={"orders"} onReset={() => { setTab(DEFAULT_REVIEW_TAB); if (!workspaceType) setType("all"); setQuery(""); }} />}</div>{pageInfo?.hasMore ? <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}><button type="button" className="ro-action-btn ro-action-btn--light" disabled={listLoading} onClick={() => fetchReviewPage({ reset: false }).catch((error) => showNotice(error?.message || "Failed to load more orders."))}>{listLoading ? "Loading…" : "Load more orders"}</button></div> : null}</section>
 
     {selectedKey && !selected && !detailError ? <OrderDetailsLoadingOverlay group={selectedSummary} onCancel={closeReviewDetails} variant="review" /> : null}
     {(selected || detailError || passwordState || rejectionState || editorState || reasonView || creatorState) ? (

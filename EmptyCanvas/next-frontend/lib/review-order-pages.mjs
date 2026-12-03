@@ -1,3 +1,29 @@
+// Shared visible review tabs and initial-page selection for every review workspace.
+export const REVIEW_TABS = Object.freeze([
+  { key: "not-started", label: "Not Started", icon: "pause-circle" },
+  { key: "approved", label: "Approved", icon: "check-circle" },
+  { key: "rejected", label: "Rejected", icon: "x-circle" },
+  { key: "archive", label: "Archive", icon: "archive" },
+]);
+export const DEFAULT_REVIEW_TAB = REVIEW_TABS[0].key;
+
+// Exact order notification/bookmark links without a selected status can point
+// to an order that has already moved out of Not Started. Keep these links
+// working without reintroducing the All tab or widening reviewer access.
+export async function loadInitialReviewPageForTab(loadPage, { tab, query = "" } = {}) {
+  const explicitTab = REVIEW_TABS.find(item => item.key === tab)?.key;
+  const initialTab = explicitTab || DEFAULT_REVIEW_TAB;
+  const first = await loadPage(initialTab);
+  if (!first) return first;
+  if (!explicitTab && /^ORD-\d+$/i.test(query) && !first.items?.length) {
+    for (const { key } of REVIEW_TABS.slice(1)) {
+      const page = await loadPage(key);
+      if (page?.items?.length) return { ...page, initialTab: key };
+    }
+  }
+  return { ...first, initialTab };
+}
+
 // Orders Review workspaces: one existing supervisor workflow, three type-scoped pages.
 export const REVIEW_ORDER_PAGES = Object.freeze([
   Object.freeze({ key: "request-products", type: "requestproducts", label: "Request Products", icon: "shopping-cart", route: "/next/orders-review/request-products" }),

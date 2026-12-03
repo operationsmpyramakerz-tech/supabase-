@@ -44,7 +44,7 @@ export default async function OrdersReviewPage({ workspace, searchParams } = {})
 
   const [gate, directResult] = await Promise.all([
     getDirectAccountGateFromSessionContext(sessionGate, ["Orders Review"]).then(gate => featureGate(gate, "orders.review.view")),
-    loadOrdersReviewInitialPage({ account: sessionGate.account, type })
+    loadOrdersReviewInitialPage({ account: sessionGate.account, type, tab: params.tab, query: rawOrder })
       .then((payload) => ({ payload, error: null }))
       .catch((error) => ({ payload: null, error })),
   ]);
@@ -82,6 +82,8 @@ export default async function OrdersReviewPage({ workspace, searchParams } = {})
         workspaceType={type}
         initialOrders={orders}
         initialPageInfo={pageInfo}
+        initialTab={activePayload.initialTab}
+        initialQuery={rawOrder}
         bootstrapWarnings={[]}
         account={gate.account}
       />

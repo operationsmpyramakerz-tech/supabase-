@@ -1,4 +1,5 @@
 import "server-only";
+import { loadInitialReviewPageForTab } from "./review-order-pages.mjs";
 import { archiveWithHistory } from "./order-archive-history";
 import { isTrustedLegacyAdmin } from "./admin-identity-policy.mjs";
 import { performance } from "node:perf_hooks";
@@ -693,9 +694,12 @@ export async function loadOrdersReviewPage({
   };
 }
 
-export async function loadOrdersReviewInitialPage({ account, limit = PAGE_LIMIT, type = "all" } = {}) {
+export async function loadOrdersReviewInitialPage({ account, limit = PAGE_LIMIT, type = "all", tab, query = "" } = {}) {
   return await measurePerformance("page-data", "orders.review.initial", async () =>
-    await loadOrdersReviewPage({ account, tab: "all", type, query: "", cursor: null, limit }),
+    await loadInitialReviewPageForTab(
+      (selectedTab) => loadOrdersReviewPage({ account, tab: selectedTab, type, query, cursor: null, limit }),
+      { tab, query },
+    ),
   );
 }
 
