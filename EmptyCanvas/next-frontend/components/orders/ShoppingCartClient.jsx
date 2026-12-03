@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { confirmDelete } from "../../lib/client-confirm";
 import dynamic from "next/dynamic";
 import { navigateWithinApp } from "../../lib/client-navigation";
+import { myOrderPageForType } from "../../lib/my-order-pages.mjs";
 import { ShoppingCartPrioritySelect } from "./ShoppingCartMetaControls";
 import { parseCartQuantityInput, stepCartQuantityInput } from "../../lib/shopping-cart-quantity-input.mjs";
 import { cartProductResource } from "../../lib/shopping-cart-product-resource.mjs";
@@ -736,8 +737,9 @@ export default function ShoppingCartClient({
   const allowComponents = maintenance || permissions.components !== false;
   const allowKits = !maintenance && permissions.kits !== false;
   const itemCount = cart.length;
+  const canEditSubmit = permissions.edit_submit === true || activeEditTransfer?.revisionEdit === true;
   const canAddNewComponent = !maintenance && !withdraw && key(selectedType) === "requestproducts" && allowComponents
-    && (!editMode || (permissions.edit_submit === true && !!activeEditTransfer));
+    && (!editMode || (canEditSubmit && !!activeEditTransfer));
 
   useEffect(() => {
     const heading = selectedType
@@ -1123,7 +1125,7 @@ export default function ShoppingCartClient({
     await persistDraft([]);
   };
 
-  const canSubmit = editMode ? permissions.edit_submit === true : permissions.submit === true;
+  const canSubmit = editMode ? canEditSubmit : permissions.submit === true;
   const checkout = async () => {
     if (!canSubmit || (editMode && !activeEditTransfer)) return false;
     const cartMissing = !cart.length;
@@ -1191,7 +1193,11 @@ export default function ShoppingCartClient({
           title: "Order updated",
           message: response?.message || "The order was saved successfully.",
         });
-        window.setTimeout(() => { navigateWithinApp("/next/orders"); }, 850);
+        const revisionPage = response?.revisionResubmitted === true ? myOrderPageForType(response.orderType) : null;
+        const destination = revisionPage && response?.orderId
+          ? `${revisionPage.route}?tab=under-supervision&q=${encodeURIComponent(response.orderId)}`
+          : "/next/orders";
+        window.setTimeout(() => { navigateWithinApp(destination); }, 850);
       } else {
         setNotice(null);
         setSubmittedOrder({
@@ -1409,6 +1415,7 @@ export default function ShoppingCartClient({
         onClose={() => setAdditionEditor(null)}
         onSave={saveAddition}
         uploadEndpoint={`/next/api/orders/shopping-cart/request-image${editMode ? "?edit=1" : ""}`}
+        uploadTicketHeaders={editMode && activeEditTransfer?.revisionEdit === true ? { "X-Order-Edit-Token": text(activeEditTransfer.editToken) } : undefined}
       /> : null}
 
       {picker ? (

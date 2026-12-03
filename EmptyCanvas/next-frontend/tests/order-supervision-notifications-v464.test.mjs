@@ -16,7 +16,7 @@ function harness({supervision = [sample()], legacy = [], current = true, allowed
     supabaseRequest:async(path, opts)=>{
       if(path.includes('erp_claim_order_supervision')) {calls.claims.push(['supervision',opts.body.p_limit]);if(missing)throw Object.assign(new Error('missing'),{status:404});return supervision;}
       if(path.includes('claim_erp_notification_events')) {calls.claims.push(['legacy',opts.body.p_limit]);return legacy;}
-      if(path.includes('erp_order_supervision_notice_current')) {calls.checks.push(opts.body);return current;}
+      if(path.includes('erp_order_supervision_notice_current')||path.includes('erp_order_revision_notice_current')) {calls.checks.push(opts.body);return current;}
       if(opts.method==='PATCH'){calls.patch.push({path,body:array(opts.body)});return null;}
       throw new Error('unexpected call '+path);
     },canReceiveOrderReviewNotice:async id=>{if(failEligibility)throw new Error('database unavailable');return allowed;},
@@ -96,4 +96,17 @@ test('server enforces Orders Review page and feature grants before sending; crea
 test('exact-order notifications remount Orders Review query state when navigating within the same page',()=>{
   const page = read('app/orders-review/page.jsx');
   assert.match(page,/params\.q/);assert.match(page,/key=\{reviewLinkKey\}/);
+});
+
+test('a returned order sends one transactional owner email, without requiring supervisor access or changing other channel preferences',async()=>{
+ const event=sample({id:'order-revision:12',revision_request_id:'12',recipient_id:'55',owner_id:'55',
+   in_app_done:true,push_done:true,title:'ORD-194 returned for revision',url:'/next/orders/request-products?tab=under-supervision&q=ORD-194'});
+ const {ctx,calls}=harness({supervision:[event],allowed:false,channels:{in_app:false,push:false,email:false}});
+ await ctx.dispatchQueuedNotifications({supervisionOnly:true});
+ assert.equal(calls.email.length,1);assert.equal(calls.email[0].url,event.url);
+ assert.equal(calls.saved.length,0);assert.equal(calls.push.length,0);
+ assert.equal(calls.patch.at(-1).body.status,'delivered');
+ const stale=harness({supervision:[{...event,status:'pending',email_done:false}],current:false});
+ await stale.ctx.dispatchQueuedNotifications({supervisionOnly:true});
+ assert.equal(stale.calls.email.length,0);
 });

@@ -1,4 +1,5 @@
-import {NextResponse} from "next/server";
+import {NextResponse,after} from "next/server";
+import {dispatchQueuedNotifications} from "../../../../lib/notification-event-worker";
 import {getDirectAccountGate} from "../../../../lib/products-auth";
 import {reviewSignAction} from "../../../../lib/orders-review-sign";
 import {reviewSignError,readReviewSignRequest} from "../../../../lib/orders-review-sign-policy.mjs";
@@ -23,6 +24,10 @@ export async function POST(request){
  try{
   const account=await session();
   const body=await readReviewSignRequest(request);
-  return respond(await reviewSignAction(account,body,body?.operation??"invalid"));
+  const result=await reviewSignAction(account,body,body?.operation??"invalid");
+  if(body?.operation==="decide"&&result.status==="returned")after(async()=>{
+    await dispatchQueuedNotifications({limit:10,supervisionOnly:true}).catch(()=>{});
+  });
+  return respond(result);
  }catch(error){return failed(error);}
 }

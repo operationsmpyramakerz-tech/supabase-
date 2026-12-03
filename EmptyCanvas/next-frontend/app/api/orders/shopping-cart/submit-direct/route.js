@@ -6,7 +6,7 @@ import { orderActionGate } from "../../../../../lib/current-shopping-action-perm
 import { shoppingSourceAllowed } from "../../../../../lib/feature-permissions-registry";
 import { assertShoppingCartSources } from "../../../../../lib/shopping-cart-source-policy.mjs";
 import { getKit } from "../../../../../lib/proposal-kit-service";
-import { submitShoppingCartOrderDirect } from "../../../../../lib/shopping-cart-order-service";
+import { authorizeReturnedOrderRevisionToken, submitReturnedOrderRevisionDirect, submitShoppingCartOrderDirect } from "../../../../../lib/shopping-cart-order-service";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -25,16 +25,17 @@ function noStore(payload, init = {}) {
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const key = body?.editMode === true ? "orders.shopping.edit_submit" : "orders.shopping.submit";
-  const gate = orderActionGate(await getLegacyAccountGate(["Create New Order"]), key);
+  const sessionGate = await getLegacyAccountGate(["Create New Order"]);
+  const gate = body?.editMode === true ? sessionGate : orderActionGate(sessionGate, key);
   if (!gate.ok) {
     return noStore({ success: false, message: gate.error || "Authentication required." }, { status: gate.status || 503 });
   }
-  if (body?.editMode === true) {
-    const editPermission = orderActionGate(gate, "orders.my.edit");
-    if (!editPermission.ok) return noStore({ success: false, message: editPermission.error }, { status: editPermission.status || 403 });
-  }
-
   try {
+    const revision = body?.editMode === true ? await authorizeReturnedOrderRevisionToken(gate.account, body?.editToken) : null;
+    if (body?.editMode === true && !revision) {
+      const editPermission = orderActionGate(orderActionGate(gate, key), "orders.my.edit");
+      if (!editPermission.ok) return noStore({ success: false, message: editPermission.error }, { status: editPermission.status || 403 });
+    }
     await assertShoppingCartSources({
       orderType: body?.orderType,
       products: body?.products,
@@ -42,7 +43,7 @@ export async function POST(request) {
       allowKits: shoppingSourceAllowed(gate.account, "kits"),
       getKit: id => getKit(id, gate.account),
     });
-    const result = await submitShoppingCartOrderDirect({
+    const result = await (revision ? submitReturnedOrderRevisionDirect : submitShoppingCartOrderDirect)({
       account: gate.account,
       products: body?.products,
       orderType: body?.orderType,

@@ -118,6 +118,10 @@ test('Current Orders direct action flow retains only ordinary delete confirmatio
   assert.match(client,/actionInFlight\.current/);
   for (const route of ['current/edit-direct','current/mutations-direct','current/update-received-direct','shopping-cart/submit-direct','shopping-cart/undo-direct','shopping-cart/request-image']) {
     const src=read(`app/api/orders/${route}/route.js`);
-    assert.match(src,/orderActionGate\(/); assert.doesNotMatch(src,/adminPassword/);
+    if (route === "current/edit-direct") {
+      assert.match(src,/initializeCurrentOrderEditDirect\(/);
+      assert.match(read("lib/shopping-cart-order-service.js"),/revision.returned \? !revision.canEdit : !orderActionAllowed\(account, "orders.my.edit"\)/);
+    } else assert.match(src,/orderActionGate\(/);
+    assert.doesNotMatch(src,/adminPassword/);
   }
 });

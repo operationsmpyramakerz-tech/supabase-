@@ -16,7 +16,7 @@ function serverContext(catalog, rows, pendingRequests = []){
  const ctx={text,directError, crypto, Date, EDIT_TOKEN_TTL_MS:86400000, valueFor:(row,keys)=>keys.map(key=>row[key]).find(v=>v!==undefined)??null,
   numberOrNull:v=>v==null?null:Number(v),canonicalOrderType:text, orderTypeKey:v=>text(v).toLowerCase().replace(/[^a-z0-9]/g,''),
   cleanIds:ids=>[...new Set(ids)],isSupabaseConfigured:()=>true,orderActionAllowed:()=>true,
-  verifyOwnedRows:async()=>rows,getProductsList:async()=>catalog,accountMemberId:()=> '12',accountUsername:()=> 'Lab',signPayload:p=>p,
+  readOrderRevisionAccess:async()=>({returned:false,canEdit:false}),verifyOwnedRows:async()=>rows,getProductsList:async()=>catalog,accountMemberId:()=> '12',accountUsername:()=> 'Lab',signPayload:p=>p,
   isCustomCartItem,validateProductAddition,findProductAdditionRequestsForOrderRows:async ids=>new Map(pendingRequests.filter(row=>ids.includes(row.order_row_id)).map(row=>[row.order_row_id,row])),
   ensureProductAdditionRequestsTable:async()=>{}, createProductAdditionRequests:async(items,created,actor,orderNumber)=>requests.push({items,created,actor,orderNumber}),
   cancelProductAdditionRequestsForOrderRows:async()=>{}, deleteByIds:async(_t,ids)=>deleted.push(...ids),
@@ -144,7 +144,7 @@ test('reopening pending catalog rows preserves identity, name, qty and catalog r
 });
 test('Add New renders in both empty and populated edit cart; image uploads require edit grants rather than new submit',()=>{
  assert.equal((client.match(/\{canAddNewComponent \? \(/g)||[]).length,2);
- assert.match(client,/const canAddNewComponent =[^;]*permissions\.edit_submit === true && !!activeEditTransfer/);
+ assert.match(client,/const canAddNewComponent =[^;]*canEditSubmit && !!activeEditTransfer/);
  assert.match(client,/if \(!canAddNewComponent \|\| additionEditor\?\.item\?\.orderRowId\)/);
  assert.match(client,/uploadEndpoint=\{`\/next\/api\/orders\/shopping-cart\/request-image\$\{editMode \? "\?edit=1" : ""\}`\}/);
  const route=read('app/api/orders/shopping-cart/request-image/route.js');
@@ -160,7 +160,7 @@ test('image upload endpoint enforces both edit permissions independently of the 
   orderActionGate:(gate,key)=>!gate.ok?gate:grants.has(key)?gate:{...gate,ok:false,status:403,error:key},shoppingSourceAllowed:()=>components,
   createProductImageUploadTicket:async()=>{uploads++;return {publicUrl:'https://test.example/item.webp'};}};
  vm.runInNewContext(part(route,'export async function POST(', '\n}')+'\n}',ctx);
- const req=edit=>({url:`https://erp.example/next/api/orders/shopping-cart/request-image${edit?'?edit=1':''}`,json:async()=>({filename:'x.webp',mime:'image/webp',size:100})});
+ const req=edit=>({headers:new Headers(),url:`https://erp.example/next/api/orders/shopping-cart/request-image${edit?'?edit=1':''}`,json:async()=>({filename:'x.webp',mime:'image/webp',size:100})});
  grants=new Set(['orders.shopping.edit_submit','orders.my.edit']);
  assert.equal((await ctx.POST(req(true))).status,200);assert.equal((await ctx.POST(req(false))).status,403);
  grants.delete('orders.my.edit');assert.equal((await ctx.POST(req(true))).status,403);

@@ -72,7 +72,7 @@ function AdditionSelect({ label, name, value, options, onChange, icon, placehold
   </div>;
 }
 
-export default function ProductAdditionForm({ initial = {}, units = [], tags = [], review = false, canUploadImage = true, onSave, onClose, uploadEndpoint = "/next/api/orders/shopping-cart/request-image" }) {
+export default function ProductAdditionForm({ initial = {}, units = [], tags = [], review = false, canUploadImage = true, onSave, onClose, uploadEndpoint = "/next/api/orders/shopping-cart/request-image", uploadTicketHeaders }) {
   const [form, setForm] = useState(() => ({
     name: initial.name || "", idCode: initial.idCode || initial.id_code || "",
     unitPrice: initial.unitPrice ?? initial.unit_price ?? "",
@@ -107,7 +107,7 @@ export default function ProductAdditionForm({ initial = {}, units = [], tags = [
     if (!preview) { setError("Product Image is required."); return; }
     setBusy(true);
     try {
-      const finalImageUrl = image?.blob ? await uploadPreparedProductImage(image, uploadEndpoint) : form.imageUrl;
+      const finalImageUrl = image?.blob ? await uploadPreparedProductImage(image, uploadEndpoint, uploadTicketHeaders) : form.imageUrl;
       const validated = validateProductAddition({ ...form, imageUrl: finalImageUrl });
       await onSave(validated);
     } catch (exception) { setError(exception?.message || "Could not save the requested component."); }

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getDirectAccountGate } from "../../../../../lib/products-auth";
-import { orderActionGate } from "../../../../../lib/current-shopping-action-permissions.mjs";
 import { initializeCurrentOrderEditDirect } from "../../../../../lib/shopping-cart-order-service";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +21,6 @@ export async function POST(request) {
   if (!gate.ok) {
     return noStore({ error: gate.error || "Authentication required." }, { status: gate.status || 503 });
   }
-
-  const permission = orderActionGate(gate, "orders.my.edit");
-  if (!permission.ok) return noStore({ error: permission.error }, { status: permission.status || 403 });
 
   try {
     const result = await initializeCurrentOrderEditDirect({

@@ -94,11 +94,12 @@ export async function prepareProductImage(file) {
   }
 }
 
-export async function uploadPreparedProductImage(image, ticketEndpoint = "/next/api/products/image-upload") {
+export async function uploadPreparedProductImage(image, ticketEndpoint = "/next/api/products/image-upload", ticketHeaders) {
   if (!image?.blob || !image?.size) return "";
 
   const ticket = await requestJson(ticketEndpoint, {
     method: "POST",
+    headers: ticketHeaders,
     body: JSON.stringify({
       filename: image.name || "product-image.webp",
       mime: image.type || "image/webp",

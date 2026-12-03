@@ -418,6 +418,7 @@ function writeEditTransfer(data, group) {
       priorityLevel,
       requestedDeliveryDate,
       editToken: text(data?.editToken),
+      revisionEdit: data?.revisionEdit === true,
       source: text(data?.source) || "current-orders-next",
       ts: Date.now(),
     });
@@ -756,7 +757,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
       const detail = await loadOrderAndModalWithMetrics({
         page: "My Orders",
         attemptId,
-        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt }),
+        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt, fresh: group.status === "under-supervision" }),
         loadModal: loadCurrentOrdersHeavyModals,
       });
       if (requestId !== openRequestRef.current) return;
@@ -788,7 +789,8 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
   }
 
   function beginAction(action, group) {
-    if (actionInFlight.current || !ACTIONS[action] || permissions?.[action] !== true || !orderCardAllows(scopePolicy, action, group)) return;
+    const revisionEdit = action === "edit" && group?.items?.length > 0 && group.items.every(item => item.revisionEdit === true);
+    if (actionInFlight.current || !ACTIONS[action] || (!revisionEdit && (permissions?.[action] !== true || !orderCardAllows(scopePolicy, action, group)))) return;
     setActionError("");
     if (action === "delete") {
       setDeleteConfirm({ group });
@@ -944,7 +946,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
           onReason={setReasonView}
           onExport={exportOrder}
           permissions={selected ? Object.fromEntries(Object.entries(permissions || {}).map(([action, permitted]) =>
-            [action, permitted && orderCardAllows(scopePolicy, action, selected)])) : permissions}
+            [action, (action === "edit" && selected.items?.length > 0 && selected.items.every(item => item.revisionEdit === true)) || (permitted && orderCardAllows(scopePolicy, action, selected))])) : permissions}
           actionError={actionError}
           deleteConfirm={deleteConfirm}
           onCancelDelete={() => { if (!busy) { setDeleteConfirm(null); setActionError(""); } }}

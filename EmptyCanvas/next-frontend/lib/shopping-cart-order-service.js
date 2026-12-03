@@ -6,6 +6,7 @@ import { sessionSigningSecret } from "./session-signing-secret.mjs";
 
 import {
   deleteByIds,
+  rpc,
   insert,
   insertMany,
   isSupabaseConfigured,
@@ -25,6 +26,7 @@ import { invalidateLegacyOperationsCaches } from "./operations-orders-data";
 import { resolveOrderScope } from "./order-data-scope";
 import { canViewMyOrderRow, legacyMyOrderOwnerMatches } from "./my-orders-owner-visibility.mjs";
 import { isCompleteOrderSelection } from "./order-action-selection.mjs";
+import { readOrderRevisionAccess } from "./order-revision-access";
 
 // An edit is a working draft, not a short-lived undo operation. Each submit
 // still requires current authentication, action permissions and exact row scope.
@@ -359,16 +361,22 @@ export async function initializeCurrentOrderEditDirect({
   orderIds = [],
 } = {}) {
   if (!isSupabaseConfigured()) return null;
-  if (!orderActionAllowed(account, "orders.my.edit")) throw directError("Permission orders.my.edit is not allowed.", 403);
-
   const ids = cleanIds(orderIds);
   if (!ids.length || ids.length > 500) throw directError("Invalid order component count.", 400);
   if (!ids.every((id) => /^\d+$/.test(id))) return null;
 
+  const revision = await readOrderRevisionAccess(account, ids);
+  if (revision.returned ? !revision.canEdit : !orderActionAllowed(account, "orders.my.edit")) {
+    throw directError("This order is not available for editing by your account.", 403);
+  }
   const [rows, products] = await Promise.all([
-    verifyOwnedRows(ids, account),
+    revision.canEdit ? loadRawOrderRowsByIds(ids) : verifyOwnedRows(ids, account),
     getProductsList({ fresh: true }),
   ]);
+  if (revision.canEdit && (rows.length !== ids.length || rows.some(row =>
+    text(row.team_member_id) !== accountMemberId(account) || text(row.order_number) !== revision.orderNumber))) {
+    throw directError("Order components changed. Reopen the order.", 409);
+  }
   const maps = productMaps(products);
   const pending = await pendingRequestsForRows(rows);
   const draft = [];
@@ -413,6 +421,7 @@ export async function initializeCurrentOrderEditDirect({
     orderNumber: Number.isFinite(orderNumber) ? orderNumber : null,
     orderType: canonicalOrderType(orderType),
     snapshot: orderEditSnapshot(rows),
+    ...(revision.canEdit ? { revisionRequestId: revision.requestId, revisionBaseline: revision.revision } : {}),
     exp: Date.now() + EDIT_TOKEN_TTL_MS,
   });
 
@@ -425,6 +434,7 @@ export async function initializeCurrentOrderEditDirect({
     priorityLevel,
     requestedDeliveryDate,
     products: draft,
+    revisionEdit: revision.canEdit === true,
     editToken,
   };
 }
@@ -533,6 +543,97 @@ async function createNewOrderDirect({ account = {}, products = [], orderType = "
       orderId: item.orderId,
     })),
   };
+}
+
+// Validate the server-signed edit token against the exact live approval cycle.
+// Ordinary edit tokens issued before return must be reopened; a revision token
+// is never converted to a permanent/ordinary edit after its cycle is consumed.
+export async function authorizeReturnedOrderRevisionToken(account, editToken) {
+  const signed = verifySignedPayload(editToken, "edit-order", account);
+  const ids = cleanIds(signed?.ids);
+  if (!ids.length || ids.length > 500 || !ids.every(id => /^\d+$/.test(id))) throw directError("Reopen the order before editing.", 400);
+  const access = await readOrderRevisionAccess(account, ids);
+  if (!signed.revisionRequestId) {
+    if (access.returned) throw directError("This order was returned for revision. Reopen it before editing.", 409);
+    return null;
+  }
+  if (!access.canEdit || access.requestId !== signed.revisionRequestId || access.revision !== signed.revisionBaseline) {
+    throw directError("This revision session is no longer available. Reopen the order.", 409);
+  }
+  return { signed, ids, access };
+}
+
+export async function submitReturnedOrderRevisionDirect({
+  account, products, orderType, priorityLevel, requestedDeliveryDate, editToken, removedOrderRowIds,
+} = {}) {
+  const authorized = await authorizeReturnedOrderRevisionToken(account, editToken);
+  if (!authorized) throw directError("A returned order edit session is required.", 403);
+  const { signed, ids, access } = authorized;
+  const rows = await loadRawOrderRowsByIds(ids);
+  assertEditSnapshot(signed, rows);
+  validateEditRowSelection(ids, Array.isArray(products) ? products : [], removedOrderRowIds);
+  const originalType = canonicalOrderType(signed.orderType);
+  const finalType = canonicalOrderType(orderType || originalType);
+  if (orderTypeKey(finalType) !== orderTypeKey(originalType)) throw directError("The order type cannot be changed in edit mode.", 409);
+  let metadata = { priorityLevel: null, requestedDeliveryDate: null };
+  if (orderTypeKey(finalType) !== "requestmaintenance") {
+    try { metadata = requireOrderRequestMetadata({ priorityLevel, requestedDeliveryDate }); }
+    catch (error) { throw directError(error.message, 400); }
+  }
+  const cleanProducts = cleanSubmittedProducts(products, finalType);
+  const maps = productMaps(await getProductsList({ fresh: true }));
+  const pending = await pendingRequestsForRows(rows);
+  const originals = new Map(rows.map(row => [text(row.id), row]));
+  for (const [rowId, request] of pending) {
+    const item = cleanProducts.find(entry => entry.orderRowId === rowId);
+    const original = pendingCartItem(originals.get(rowId), request);
+    if (!item || item.id !== original.id || !item.customProduct || item.quantity !== original.quantity ||
+        Object.keys(original.customProduct).some(key => item.customProduct[key] !== original.customProduct[key])) {
+      throw directError("A pending catalog component cannot be changed or removed here. Wait for catalog review and reopen the order.", 409);
+    }
+  }
+  const additions = cleanProducts.filter(item => item.customProduct && !item.orderRowId);
+  if (new Set(additions.map(item => item.id)).size !== additions.length) throw directError("Duplicate new component request.", 400);
+  if (additions.length) await ensureProductAdditionRequestsTable();
+  const changes = cleanProducts.map(item => {
+    const patch = {
+      reason: item.reason || null,
+      ...(orderTypeKey(finalType) !== "requestmaintenance" ? {
+        priority_level: metadata.priorityLevel, requested_delivery_date: metadata.requestedDeliveryDate,
+      } : {}),
+    };
+    if (item.customProduct) {
+      if (item.orderRowId) {
+        if (!pending.has(item.orderRowId)) throw directError("A component changed during catalog review. Reopen the order.", 409);
+        return { rowId: item.orderRowId, patch };
+      }
+      const custom = item.customProduct;
+      return {
+        rowId: null,
+        patch: { ...patch, product_name: custom.name, product_url: custom.url, unit_price: custom.unitPrice,
+          product_tag: custom.tag, kit_tag: null, quantity_requested: item.quantity, issue_description: null },
+        customRequest: { name: custom.name, id_code: custom.idCode || null, unit_price: custom.unitPrice,
+          unit: custom.unit || null, tag: custom.tag || null, url: custom.url || null, image_url: custom.imageUrl || null, quantity: item.quantity },
+      };
+    }
+    const product = maps.byId.get(item.id);
+    if (!product) throw directError("One or more selected products no longer exist.", 400);
+    return { rowId: item.orderRowId || null, patch: { ...patch, product_id: item.id, product_name: text(product.name) || item.id,
+      product_url: text(product.url) || null, unit_price: Number.isFinite(Number(product.unitPrice)) ? Number(product.unitPrice) : null,
+      quantity_requested: item.quantity, issue_description: item.issueDescription || null } };
+  });
+  // The SQL revalidates the exact owner, complete row set, current cycle and
+  // baseline after locking the source, then commits all rows and resubmits.
+  const result = await rpc("erp_order_revision_submit_v1", {
+    p_actor: accountMemberId(account), p_actor_name: accountUsername(account).slice(0, 160),
+    p_ids: ids, p_request: signed.revisionRequestId, p_revision: signed.revisionBaseline,
+    p_changes: changes, p_removed: removedOrderRowIds.map(text),
+  });
+  if (result?.ok !== true) throw directError("The order or its approval cycle changed. Reopen the order before submitting.", 409);
+  await invalidateLegacyOperationsCaches(account).catch(() => {});
+  return { success: true, revisionResubmitted: true, message: "Order revised and submitted for approval. Temporary edit access has closed.",
+    source: "supabase-direct", orderId: `ORD-${access.orderNumber}`, orderNumber: Number(access.orderNumber), orderType: finalType,
+    nextStatusStep: "Waiting for approval", orderItems: result.orderItems || [] };
 }
 
 async function updateExistingOrderDirect({ account = {}, products = [], orderType = "", priorityLevel = "", requestedDeliveryDate = null, editToken = "", removedOrderRowIds } = {}) {

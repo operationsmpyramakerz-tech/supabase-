@@ -67,13 +67,14 @@ async function auditEvent(event, channel, outcome, reason = "", provider = "") {
 async function deliver(event) {
   const memberId = safe(event.recipient_id, 120);
   if (!memberId || !event.id) throw new Error("Invalid notification event recipient");
+  const returnedOrderEmail = event._supervisionQueue === true && Boolean(event.revision_request_id);
   if (event._supervisionQueue === true) {
-    const current = await supabaseRequest("/rpc/erp_order_supervision_notice_current_v464", {
+    const current = await supabaseRequest(returnedOrderEmail ? "/rpc/erp_order_revision_notice_current_v1" : "/rpc/erp_order_supervision_notice_current_v464", {
       method: "POST", body: { p_id: event.id, p_lease_token: event.lease_token },
       profileName: "notifications.order-supervision.current",
     });
-    if (current !== true || !await canReceiveOrderReviewNotice(memberId)) {
-      const skipReason = "Order no longer awaiting approval or supervisor access revoked";
+    if (current !== true || (!returnedOrderEmail && !await canReceiveOrderReviewNotice(memberId))) {
+      const skipReason = returnedOrderEmail ? "Order revision is no longer active" : "Order no longer awaiting approval or supervisor access revoked";
       const outcomes = { ...(event.delivery_outcomes || {}) };
       for (const channel of ["in_app", "push", "email"]) if (!event[`${channel}_done`]) {
         outcomes[channel] = { outcome: "skipped", detail: skipReason, provider: "", attemptedAt: new Date().toISOString() };
@@ -154,7 +155,7 @@ async function deliver(event) {
       // cannot lose the email or enqueue it twice (event_id is unique).
       await enqueueDigestEvent(event);
       await audit("email", "queued", "digest scheduled", "digest");
-    } else if (allowsChannel(settings, type, "email")) {
+    } else if (returnedOrderEmail || allowsChannel(settings, type, "email")) {
       const rows = await select(process.env.SUPABASE_TEAM_MEMBERS_TABLE || "team_members", {
         select: "id,name,email", id: `eq.${memberId}`, limit: "1",
       }, { profileName: "notifications.events.recipient" });

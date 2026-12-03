@@ -85,5 +85,5 @@ test('client, server page and submit endpoint wire permissions end-to-end', () =
   assert.match(picker,/allowComponents && allowKits/);
   assert.match(picker,/!allowComponents && allowKits \? "kit"/);
   const api=source('../app/api/orders/shopping-cart/submit-direct/route.js');
-  assert.ok(api.indexOf('await assertShoppingCartSources') < api.indexOf('await submitShoppingCartOrderDirect'));
+  assert.ok(api.indexOf('await assertShoppingCartSources') < api.indexOf('await (revision ? submitReturnedOrderRevisionDirect : submitShoppingCartOrderDirect)'));
 });

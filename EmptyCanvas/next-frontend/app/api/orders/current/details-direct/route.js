@@ -5,6 +5,7 @@ import { featureGate } from "../../../../../lib/feature-permissions-server";
 import { featureAllowed } from "../../../../../lib/feature-permissions-registry";
 import { hideOrderReceiptFiles } from "../../../../../lib/order-receipt-visibility.mjs";
 import { loadCurrentOrderDetails } from "../../../../../lib/current-orders-data";
+import { readOrderRevisionAccess } from "../../../../../lib/order-revision-access";
 import { assertOrderIdsInScope } from "../../../../../lib/order-data-scope";
 
 export const dynamic = "force-dynamic";
@@ -65,8 +66,11 @@ export async function POST(request) {
   const stages = {};
   try {
     await assertOrderIdsInScope(gate.account, "orders.my.view_details", orderIds);
-    const items = await loadCurrentOrderDetails({ account: gate.account, orderIds, timings: stages });
-    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles(items, featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
+    const [items, revision] = await Promise.all([
+      loadCurrentOrderDetails({ account: gate.account, orderIds, timings: stages }),
+      readOrderRevisionAccess(gate.account, orderIds).catch(() => null),
+    ]);
+    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles(items.map(item => ({ ...item, revisionEdit: revision?.canEdit === true })), featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
     return noStore({ error: "Current Orders direct Supabase data is unavailable." }, { status: 503, headers: timing(performance.now() - detailsStartedAt, stages) });
   } catch (error) {
     return noStore(
