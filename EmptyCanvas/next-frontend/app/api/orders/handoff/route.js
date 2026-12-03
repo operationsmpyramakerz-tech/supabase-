@@ -26,6 +26,6 @@ export async function POST(request) {
     const body = await readReviewSignRequest(request);
     const mode = body.mode;
     const { actor } = await handoffGate(mode, mode === "warehouse" ? "mark_ready" : "approve");
-    return respond(await decideHandoffOrder(actor, mode, body.orderNumber, body.revision));
+    return respond(await decideHandoffOrder(actor, mode, body.orderNumber, body.revision, body.quantities));
   } catch (error) { return failure(error); }
 }

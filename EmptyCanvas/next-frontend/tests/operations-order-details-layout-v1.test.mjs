@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { operationsDeliveredTransferQuantity } from "../lib/operations-delivered-transfer.mjs";
+import { operationsPickupQuantity } from "../lib/order-handoff-policy.mjs";
 import { orderApprovalPdfInput } from "../lib/order-approval-pdf-policy.mjs";
 
 const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8");
@@ -11,10 +12,10 @@ const sheet = read("components/orders/OperationsOrderSheet.jsx");
 const css = read("components/orders/OperationsOrderLayout.module.css");
 const route = read("app/api/orders/requested/approval-summary/route.js");
 const slice = (a, b) => modal.slice(modal.indexOf(a), modal.indexOf(b));
-const { displayedOperationsQuantity, displayedOperationsTotal } = new Function("operationsDeliveredTransferQuantity",
+const { displayedOperationsQuantity, displayedOperationsTotal } = new Function("operationsDeliveredTransferQuantity","operationsPickupQuantity",
   slice("function text(value)", "function splitNames(value)") +
   slice("function displayedOperationsQuantity(", "// A read-only summary") +
-  "\nreturn {displayedOperationsQuantity, displayedOperationsTotal};")(operationsDeliveredTransferQuantity);
+  "\nreturn {displayedOperationsQuantity, displayedOperationsTotal};")(operationsDeliveredTransferQuantity,operationsPickupQuantity);
 const item = { quantityRequested: 20, quantityEditedBySupervisor: 14, quantityReceived: 6, quantityRemaining: 8, quantityReceivedEdited: true, unitPrice: 39, status: "Arrived" };
 
 test("All/approved keep requested or supervisor-edited cost, while received/delivered/remaining use the quantity shown", () => {

@@ -1,5 +1,5 @@
 "use client";
-import { orderHandoffState, canStartOperationsReceipt, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
+import { operationsPickupQuantity, orderHandoffState, canStartOperationsReceipt, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsPickupRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { operationsDeliveredTransferQuantity } from "../../lib/operations-delivered-transfer.mjs";
@@ -353,7 +353,7 @@ function itemsForOperationsTab(items, tab) {
   const source = Array.isArray(items) ? items : [];
   if (tab === "pickup" || tab === "remaining") return source.filter(item => operationsPickupRowMatches({
     stage: statusIndex(item?.status), decision: itemDecision(item),
-    remaining: item?.quantityRemaining ?? remainingQuantity(item),
+    remaining: operationsPickupQuantity(item,item?.quantityRemaining ?? remainingQuantity(item)),
   }));
   if (tab === "received") return source.filter((item) => statusIndex(item?.status) === 3 && (isMaintenance(item?.orderType) || Math.abs(receivedQuantity(item)) > 1e-9));
   if (tab === "delivered") return source.filter((item) => statusIndex(item?.status) === 4 && operationsDeliveredTransferQuantity(item) > 1e-9);
@@ -505,7 +505,7 @@ function Progress({ stage }) {
 function displayedOperationsQuantity(item, tab) {
   const received = receivedQuantity(item);
   const receivedWasEdited = Boolean(item?.quantityReceivedEdited ?? item?.quantity_received_edited) || Math.abs(received) > 1e-9;
-  if (tab === "pickup" || tab === "remaining") return item?.quantityRemaining ?? remainingQuantity(item);
+  if (tab === "pickup" || tab === "remaining") return operationsPickupQuantity(item,item?.quantityRemaining ?? remainingQuantity(item));
   if (tab === "delivered") return operationsDeliveredTransferQuantity(item);
   if ((tab === "received" || tab === "archive") && receivedWasEdited) return received;
   return baseQuantity(item);
@@ -630,19 +630,20 @@ function OrderModal({ group, orderDialog, tab, busy, onClose, onAction, onExport
   const delivered = group.stage === 4;
   const shipping = group.stage === 3;
 
-  const handoffState = group.hasApproved ? orderHandoffState(group) : "";
+  const handoffState = group.hasApproved && (group.stage<=2 || tab==="pickup") ? orderHandoffState(group) : "";
   // Existing explicitly exempt legacy/proposal orders remain receivable in All,
   // but never qualify for the strict warehouse Pickup queue.
   const exemptReceipt = tab === "all" && group.stage === 2 && group.hasApproved &&
     ["legacy", "not_applicable"].includes(group.items?.find(item => item?.handoffState)?.handoffState);
   const canReceive = !maintenance && canStartOperationsReceipt(group) && (
     (tab === "pickup" && groupMatchesTab(group, "pickup") && group.items.some(item =>
-      operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: itemDecision(item), remaining: item?.quantityRemaining ?? remainingQuantity(item) })
+      operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: itemDecision(item), remaining: operationsPickupQuantity(item,item?.quantityRemaining ?? remainingQuantity(item)) })
       && (statusIndex(item?.status) < 4 || orderTypeKey(group.orderType) === "requestproducts"))) || exemptReceipt
   );
+  const deliveryEligible = item => !item.completeBeforeDelivery || Math.abs(remainingQuantity(item))<=1e-9;
   const canDeliver = tab === "received" && (maintenance || orderTypeKey(group.orderType) !== "requestproducts"
-    ? shipping
-    : (shipping || group.hasShipping) && group.items.some((item) => statusIndex(item?.status) === 3 && Math.abs(receivedQuantity(item)) > 1e-9));
+    ? shipping && (maintenance || group.items.some(item=>statusIndex(item?.status)===3 && deliveryEligible(item)))
+    : (shipping || group.hasShipping) && group.items.some((item) => statusIndex(item?.status) === 3 && Math.abs(receivedQuantity(item)) > 1e-9 && deliveryEligible(item)));
   const completedDelivery = tab === "delivered" && delivered && !group.hasRemaining;
   const canCreateDelivery = completedDelivery && orderTypeKey(group.orderType) === "withdrawproducts";
   const showDownload = !(maintenance && tab === "approved");
@@ -818,17 +819,18 @@ function OrderModal({ group, orderDialog, tab, busy, onClose, onAction, onExport
   // any earlier deliveries and Stocktaking links. For legacy mixed-stage
   // groups, advance still-approved rows first; never send them to that RPC.
   const initialPickupItems = outstandingItems.filter(item => statusIndex(item?.status) < 3);
-  const pickupActionItems = initialPickupItems.length ? initialPickupItems
+  const managedPickup = outstandingItems.some(item=>item.managedPreparation);
+  const pickupActionItems = managedPickup ? outstandingItems : initialPickupItems.length ? initialPickupItems
     : outstandingItems.filter(item => statusIndex(item?.status) === 3 || orderTypeKey(group.orderType) === "requestproducts");
   const receiveActionGroup = (tab === "pickup" || exemptReceipt) ? {
     ...group,
-    actionScope: group.stage >= 3 && initialPickupItems.length === 0 && orderTypeKey(group.orderType) === "requestproducts"
+    actionScope: managedPickup ? "prepared-receipt" : group.stage >= 3 && initialPickupItems.length === 0 && orderTypeKey(group.orderType) === "requestproducts"
       ? "remaining-batch" : undefined,
     items: pickupActionItems,
     orderIds: [...new Set(pickupActionItems.map(item => text(item?.id)).filter(Boolean))],
   } : group;
   const shippingActionItems = tab === "received"
-    ? tabItems.filter((item) => statusIndex(item?.status) === 3 && (maintenance || Math.abs(receivedQuantity(item)) > 1e-9))
+    ? tabItems.filter((item) => statusIndex(item?.status) === 3 && (maintenance || Math.abs(receivedQuantity(item)) > 1e-9) && deliveryEligible(item))
     : [];
   const shippingActionGroup = {
     ...group,
@@ -1003,6 +1005,7 @@ function OrderModal({ group, orderDialog, tab, busy, onClose, onAction, onExport
           /></div>}
           {!maintenance ? <div className={layout.grandTotal} aria-label="Grand total for all components in this view"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div> : null}
           {!isEditing && !archived && allApproved ? <OperationsApprovalSummary key={group.key} group={group} canReadCertificate={permissions.export === true} /> : null}
+          {tab==="received" && !isEditing && group.items.some(item=>item.completeBeforeDelivery && Math.abs(remainingQuantity(item))>1e-9 && statusIndex(item?.status)===3) ? <div role="status" style={{padding:"10px 12px",borderRadius:12,background:"#FFF0D8",color:"#9A3412",fontSize:12}}>Finish receiving each incomplete component before delivering it. Complete components can be delivered separately.</div>:null}
           {!maintenance && handoffState && !isEditing ? <div role="status" style={{ borderRadius:14, padding:"13px 16px", margin:"8px 0", fontWeight:700, background:handoffState === "ready" ? "#D1FAE5" : "#FFF0D8", color:handoffState === "ready" ? "#065F46" : "#9A3412" }}>{HANDOFF_LABELS[handoffState] || "Handoff pending"}</div> : null}
           {!maintenance ? workflowActions : null}
           {isEditing ? (
@@ -1831,12 +1834,12 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
       item?.reason,
     ].map(lower).some((value) => value.includes(searchNeedle));
   });
-  const receivableItems = group.items.filter((item) => Math.abs(remainingQuantity(item)) > 1e-9);
+  const receivableItems = group.items.filter((item) => Math.abs(operationsPickupQuantity(item,remainingQuantity(item))) > 1e-9);
   const isLegacyLinkedCandidate = (item) => (
     group?.actionScope === "remaining-batch"
     && /(arrived|delivered|received)/i.test(text(item?.status))
     && Math.abs(receivedQuantity(item)) <= 1e-9
-    && Math.abs(remainingQuantity(item)) > 1e-9
+    && Math.abs(operationsPickupQuantity(item,remainingQuantity(item))) > 1e-9
   );
   const selectedLegacyCandidates = receivableItems.filter((item) => {
     const id = text(item?.id);
@@ -1846,17 +1849,17 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
   const needsLegacyReview = selectedLegacyCandidates.length > 0;
   const hasReceiveQuantity = receivableItems.some((item) => {
     const id = text(item?.id);
-    const maxNow = Math.abs(remainingQuantity(item));
+    const maxNow = Math.abs(operationsPickupQuantity(item,remainingQuantity(item)));
     return Math.min(maxNow, Math.max(0, finite(quantities[id]))) > 1e-9;
   });
   const allReceiveQuantitiesSelected = receivableItems.length > 0 && receivableItems.every((item) => {
     const id = text(item?.id);
-    const maxNow = Math.abs(remainingQuantity(item));
+    const maxNow = Math.abs(operationsPickupQuantity(item,remainingQuantity(item)));
     return Math.min(maxNow, Math.max(0, finite(quantities[id]))) >= maxNow - 1e-9;
   });
   const setItemReceiveAll = (item, checked) => {
     const id = text(item?.id);
-    const maxNow = Math.abs(remainingQuantity(item));
+    const maxNow = Math.abs(operationsPickupQuantity(item,remainingQuantity(item)));
     if (!id || maxNow <= 1e-9) return;
     setQuantities((current) => ({ ...current, [id]: checked ? formatQuantity(maxNow) : "" }));
   };
@@ -1865,7 +1868,7 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
       const next = { ...current };
       group.items.forEach((item) => {
         const id = text(item?.id);
-        const maxNow = Math.abs(remainingQuantity(item));
+        const maxNow = Math.abs(operationsPickupQuantity(item,remainingQuantity(item)));
         if (!id || maxNow <= 1e-9) return;
         next[id] = checked ? formatQuantity(maxNow) : "";
       });
@@ -1876,7 +1879,7 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
     <form className="co-submodal-dialog next-operations-receive-dialog" role="dialog" aria-modal="true" aria-labelledby="operations-receive-title" onSubmit={(event) => { event.preventDefault(); onSubmit({ receiptNumber, issueDescription, quantities, legacyLinkConfirmed: needsLegacyReview && legacyLinkConfirmed }); }}>
       <div className="co-submodal-header next-operations-receive-header">
         <div className="req-edit-icon"><ClassicOrderIcon name="truck" /></div>
-        <div><div className="co-submodal-title" id="operations-receive-title">Receive components</div><div className="co-submodal-sub">Confirm the receipt details and the quantity received now.</div></div>
+        <div><div className="co-submodal-title" id="operations-receive-title">Receive components</div><div className="co-submodal-sub">{group.actionScope==="prepared-receipt"?"Receive only the quantities prepared by Warehouse.":"Confirm the receipt details and the quantity received now."}</div></div>
       </div>
       <div className="co-submodal-body next-operations-receive-body">
         <div className="next-operations-receive-fields">
@@ -1912,7 +1915,7 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
             const base = baseQuantity(item);
             const received = receivedQuantity(item);
             const remaining = remainingQuantity(item);
-            const maxNow = Math.abs(remaining);
+            const maxNow = Math.abs(operationsPickupQuantity(item,remaining));
             const receiveNow = Math.min(maxNow, Math.max(0, finite(quantities[id])));
             const sign = base < 0 ? -1 : 1;
             const previewReceived = roundQty(received + (sign * receiveNow));
@@ -1925,7 +1928,7 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
               </label>
               <span className="next-operations-receive-info"><span className="next-operations-receive-name">{text(item?.productName) || "Product"}</span><span className="next-operations-receive-sub">Received {formatQuantity(previewReceived)} <b>·</b> Remaining {formatQuantity(previewRemaining)}</span></span>
               <span className="next-operations-receive-qty-controls">
-                <span className="next-operations-receive-input-wrap next-operations-receive-input-wrap--readonly"><span>Qty</span><input className="co-submodal-input next-operations-receive-input" type="text" value={formatQuantity(Math.abs(remaining))} readOnly tabIndex={-1} aria-label={`Remaining quantity for ${text(item?.productName) || "component"}`}/></span>
+                <span className="next-operations-receive-input-wrap next-operations-receive-input-wrap--readonly"><span>Qty</span><input className="co-submodal-input next-operations-receive-input" type="text" value={formatQuantity(maxNow)} readOnly tabIndex={-1} aria-label={`Available quantity for ${text(item?.productName) || "component"}`}/></span>
                 <span className="next-operations-receive-input-wrap"><span>Received now</span><input className="co-submodal-input next-operations-receive-input" type="number" min="0" max={maxNow || undefined} step="any" inputMode="decimal" value={quantities[id] ?? ""} onChange={(event) => setQuantities((current) => ({ ...current, [id]: event.target.value }))} placeholder="0" aria-label={`Quantity received now for ${text(item?.productName) || "component"}`}/></span>
               </span>
             </div>;

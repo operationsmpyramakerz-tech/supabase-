@@ -10,6 +10,7 @@ import WarehouseOrderDetail from "./WarehouseOrderDetail";
 import OrdersEmptyState from "./OrdersEmptyState";
 import OrdersListLoading from "./OrdersListLoading";
 import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
+import { warehouseTabOrder } from "../../lib/warehouse-preparation-policy.mjs";
 import { HANDOFF_WORKSPACE_TABS, handoffDisplayState, handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
 
 const tabsFor = mode => HANDOFF_WORKSPACE_TABS[mode];
@@ -132,12 +133,12 @@ export default function OrderHandoffClient({ mode, initial }) {
       }
     } finally {if(version===listVersion.current){listPending.current=false;setLoading(false);}}
   }
-  async function approve(order) {
+  async function approve(order, quantities) {
     if(busy)return;
     setBusy(true);setModalError("");
     try {
-      await readResponse(await fetch("/next/api/orders/handoff",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision})}));
-      setSelected(null);setNotice(mode==="accounts"?"Approved — sent to Warehouse.":"Ready for Pickup — visible to Operations.");
+      await readResponse(await fetch("/next/api/orders/handoff",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities}:{})})}));
+      setSelected(null);setNotice(mode==="accounts"?"Approved — sent to Warehouse.":"Selected quantities prepared — visible to Operations.");
       await refresh();
     } catch(e){setModalError(e.message);}
     finally {setBusy(false);}
@@ -160,7 +161,9 @@ export default function OrderHandoffClient({ mode, initial }) {
       setCanAct(data.canAct===true && data.permissions?.[actionPermission]===true);
       if(data.permissions?.view_details!==true) { cancelDetails(); return; }
       if(String(data.order?.orderNumber)!==String(order.orderNumber) || !Array.isArray(data.order?.items)) throw new Error("Could not load order details.");
-      setSelected(data.order);
+      const detail=mode==="warehouse"?warehouseTabOrder(data.order,tab):data.order;
+      if(mode==="warehouse" && data.order.managedPreparation && !detail.items.length) throw new Error("This order has moved to another tab. Refresh the list.");
+      setSelected(detail);
     } catch(e) {
       if(version===detailVersion.current) { setSelected(null); setError(e.message); }
     } finally {

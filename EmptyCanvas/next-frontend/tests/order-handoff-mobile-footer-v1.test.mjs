@@ -19,12 +19,14 @@ test("authorized approval/ready controls are in a non-shrinking footer outside t
   const css = read("public/css/order-handoff-v1.css");
   assert.match(modal, /<div className="co-modal-scroll-region">[\s\S]*?<\/div>\s*<\/>\}\s*<\/div>\s*\{!loading && \(canDecide \|\| error\) \? <footer className="oh-action-footer">/);
   const footer = modal.split('<footer className="oh-action-footer">')[1].split("</footer>")[0];
-  assert.match(footer, /canDecide \? confirming \?/);
+  assert.match(footer, /canDecide \? confirming && accounts \?/);
   assert.match(footer, /disabled=\{busy\} onClick=\{\(\) => onConfirm\(order\)\}/);
   assert.match(footer, /"Approve" : "Mark as Ready for Pickup"/);
+  assert.match(modal, /<WarehousePreparationForm order=\{order\}/);
+  assert.match(css, /padding-bottom:\s*calc\(20px \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(modal, /const canDecide = !loading && canAct &&/);
   assert.match(css, /\.handoff-detail-dialog > \.oh-action-footer\s*\{[^}]*flex:\s*0 0 auto !important;/);
   assert.match(css, /\.oh-action-footer button\s*\{[^}]*min-height:\s*44px/);
-  assert.match(css, /padding-bottom:\s*calc\(36px \+ env\(safe-area-inset-bottom, 0px\)\) !important/);
-  assert.match(read("components/orders/OrderHandoffPage.jsx"),/order-handoff-v1\.css\?v=operations-parity-v9-action-footer/);
+  assert.match(css, /padding-bottom:\s*calc\(40px \+ env\(safe-area-inset-bottom, 0px\)\) !important/);
+  assert.match(read("components/orders/OrderHandoffPage.jsx"),/order-handoff-v1\.css\?v=warehouse-preparation-v10-safe-footer/);
 });

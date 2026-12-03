@@ -33,7 +33,10 @@ export function operationsMatchesTab(group = {}, tab = "all") {
     case "delivered": return step === 4;
     case "remaining": return outstanding;
     case "received": return step < 5 && (step === 3 || Boolean(group.hasShipping)) && (Boolean(group.maintenance) || Boolean(group.hasShipping) || Boolean(group.hasReceived));
-    case "pickup": return !group.maintenance && group.hasPickupRows !== false &&
+    case "pickup":
+      if (group.items?.some(item=>item.managedPreparation)) return !group.maintenance && step<5 &&
+        group.hasPickupRows !== false && orderHandoffState(group)==="ready" && group.items.some(item=>Number(item.warehouseReadyQty)>0);
+      return !group.maintenance && group.hasPickupRows !== false &&
       (outstanding || (step <= 2 && Boolean(group.hasApproved) && orderHandoffState(group) === "ready"));
     case "approved": return step <= 2 && Boolean(group.hasApproved) && Boolean(group.maintenance);
     case "rejected": return false; // historical decisions remain visible in All/Archive only

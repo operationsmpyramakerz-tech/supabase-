@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {warehouseTabOrder,preparationQuantities} from "../lib/warehouse-preparation-policy.mjs";
+import {operationsPickupQuantity,canStartOperationsReceipt} from "../lib/order-handoff-policy.mjs";
+import {operationsMatchesTab} from "../lib/operations-remaining-status.mjs";
+const order={managedPreparation:true,state:"ready",items:[
+ {id:"1",name:"Motor",qty:10,toPrepareQty:6,readyQty:1,preparedQty:4,collectedQty:3},
+ {id:"2",name:"Cable",qty:5,toPrepareQty:3,readyQty:2,preparedQty:2,collectedQty:0}
+]};
+test("each warehouse tab displays its own component quantities, without changing source identity",()=>{
+ assert.deepEqual(warehouseTabOrder(order,"preparing").items.map(i=>[i.id,i.qty]),[["1",6],["2",3]]);
+ assert.deepEqual(warehouseTabOrder(order,"ready").items.map(i=>[i.id,i.qty]),[["1",1],["2",2]]);
+ assert.deepEqual(warehouseTabOrder(order,"collected").items.map(i=>[i.id,i.qty]),[["1",3]]);
+ assert.equal(order.items[0].qty,10);
+});
+test("draft preparation starts empty and rejects invalid/over-limit input",()=>{
+ assert.equal(Object.keys(preparationQuantities(order.items,{})).length,0);
+ assert.deepEqual({...preparationQuantities(order.items,{"1":"2","2":""})},{"1":2});
+ for(const x of ["-1","6.1","1.1234567","Infinity","NaN"])assert.equal(preparationQuantities(order.items,{"1":x}),null);
+});
+test("managed pickup honors readiness even after a first receipt; legacy behavior stays unchanged",()=>{
+ for(const stage of [2,3,4]){
+  const group={stage,hasApproved:true,hasRemaining:true,hasPickupRows:true,orderType:"Request Products",items:[{managedPreparation:true,handoffState:"ready",warehouseReadyQty:1}]};
+  assert.equal(canStartOperationsReceipt(group),true);
+  assert.equal(operationsMatchesTab(group,"pickup"),true);
+  for(const state of ["preparing","collected","invalid","unavailable"]){
+   const blocked={...group,items:[{...group.items[0],handoffState:state,warehouseReadyQty:0}]};
+   assert.equal(canStartOperationsReceipt(blocked),false);
+   assert.equal(operationsMatchesTab(blocked,"pickup"),false);
+  }
+ }
+ assert.equal(operationsPickupQuantity({managedPreparation:true,warehouseReadyQty:2},-5),-2);
+ assert.equal(operationsPickupQuantity({managedPreparation:true,warehouseReadyQty:0},5),0);
+ assert.equal(operationsPickupQuantity({},5),5);
+});

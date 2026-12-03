@@ -130,6 +130,8 @@ export async function POST(request) {
         receiptNumber: body?.receiptNumber,
         issueDescription: body?.issueDescription,
         legacyLinkConfirmed: body?.legacyLinkConfirmed === true,
+        preparedReceipt: body?.preparedReceipt === true,
+        handoffRevision: body?.handoffRevision,
       });
     } else if (action === "mark-arrived") {
       result = await markOperationsArrived({

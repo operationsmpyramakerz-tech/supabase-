@@ -1,5 +1,5 @@
 "use client";
-import { orderHandoffState, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
+import { operationsPickupQuantity, orderHandoffState, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
 import { operationsArrivedItemVisible, operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType, operationsPickupRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
@@ -378,7 +378,7 @@ function itemsForOperationsTab(items, tab) {
   const source = Array.isArray(items) ? items : [];
   if (tab === "pickup" || tab === "remaining") return source.filter(item => operationsPickupRowMatches({
     stage: statusIndex(item?.status), decision: itemDecision(item),
-    remaining: item?.quantityRemaining ?? remainingQuantity(item),
+    remaining: operationsPickupQuantity(item,item?.quantityRemaining ?? remainingQuantity(item)),
   }));
   if (tab === "received") return source.filter((item) => statusIndex(item?.status) === 3 && (isMaintenance(item?.orderType) || Math.abs(receivedQuantity(item)) > 1e-9));
   if (tab === "delivered") return source.filter((item) => operationsArrivedItemVisible({
@@ -563,7 +563,7 @@ function StatusPill({ group, tab = "", className = "co-status-btn" }) {
     const colors = STATUS_COLORS.approved;
     return <span className={className} style={{ "--tag-bg": colors.bg, "--tag-fg": colors.fg, "--tag-border": colors.bd }}>Ready for Pickup</span>;
   }
-  const handoff = group.hasApproved ? orderHandoffState(group) : "";
+  const handoff = group.hasApproved && group.stage <= 2 ? orderHandoffState(group) : "";
   if (handoff) {
     const colors = handoff === "ready" || handoff === "collected" ? STATUS_COLORS.approved : handoff === "preparing" ? STATUS_COLORS.received : STATUS_COLORS["under-supervision"];
     return <span className={className} style={{ "--tag-bg": colors.bg, "--tag-fg": colors.fg, "--tag-border": colors.bd }}>{HANDOFF_LABELS[handoff] || "Handoff pending"}</span>;
@@ -1106,11 +1106,12 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
         await completeAction("Order approved by operations.", isMaintenance(type) ? "approved" : "all");
       } else if (action === "receive") {
         const quantities = {};
-        const receiveAnotherBatch = group.actionScope === "remaining-batch";
+        const preparedReceipt = group.actionScope === "prepared-receipt";
+        const receiveAnotherBatch = preparedReceipt || group.actionScope === "remaining-batch";
         let hasReceiveQuantity = false;
         group.items.forEach((item) => {
           const id = text(item?.id);
-          const receiveNow = Math.min(Math.abs(remainingQuantity(item)), Math.max(0, finite(payload?.quantities?.[id])));
+          const receiveNow = Math.min(Math.abs(operationsPickupQuantity(item,remainingQuantity(item))), Math.max(0, finite(payload?.quantities?.[id])));
           if (receiveNow > 1e-9) hasReceiveQuantity = true;
           if (receiveAnotherBatch) {
             quantities[id] = roundQty(receiveNow);
@@ -1129,6 +1130,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
           issueDescription: text(payload?.issueDescription) || null,
           quantities,
           ...(receiveAnotherBatch ? { legacyLinkConfirmed: payload?.legacyLinkConfirmed === true } : {}),
+          ...(preparedReceipt ? {preparedReceipt:true,handoffRevision:group.items[0]?.handoffRevision} : {}),
         });
         loadingSuccessMessage = "Components were received by operations.";
         await completeAction("Components were received by operations.", "received");

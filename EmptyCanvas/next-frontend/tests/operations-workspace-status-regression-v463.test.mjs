@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import {operationsPickupQuantity} from '../lib/order-handoff-policy.mjs';
 import * as status from '../lib/operations-remaining-status.mjs';
 import * as filters from '../lib/operations-status-filter.mjs';
 import { operationsWorkspaceType } from '../lib/operations-order-pages.mjs';
@@ -13,7 +14,7 @@ const logic = read('lib/order-search-hotpath.js').replace(/^import .*;\s*$/gm,''
 const paging = read('lib/order-pagination.js').replace(/^import .*;\s*$/gm,'').replace(/\bexport /g,'');
 const server = data.slice(data.indexOf('const PAGE_LIMIT'),data.indexOf('export async function loadOperationsOrdersInitialPage')).replace(/\bexport /g,'');
 const client = read('components/orders/OperationsOrdersClient.jsx');
-const ui = vm.runInNewContext(`${client.slice(client.indexOf('function text('),client.indexOf('function splitOrderDisplayQuantity'))}\n({buildGroups, groupsForTab, itemsForOperationsTab})`, {...status});
+const ui = vm.runInNewContext(`${client.slice(client.indexOf('function text('),client.indexOf('function splitOrderDisplayQuantity'))}\n({buildGroups, groupsForTab, itemsForOperationsTab})`, {...status,operationsPickupQuantity});
 const row=(n,id,type='Request Products',state='Under Supervision',approval=null,extra={})=>({id:String(id),order_number:n,order_type:type,status:state,sv_approval:approval,quantity_requested:1,quantity_progress:1,quantity_received_by_operations:0,quantity_remaining:1,team_member_id:'owner',team_member_name:'School',notion_created_time:'2026-11-17T10:00:00Z',...extra});
 const sample = [
   row(151,1510,'Request Maintenance'),
@@ -51,7 +52,7 @@ function harness(rows=sample,{rpc=true, scope={scope:'all',visibleIds:[]}, hando
     if(params.or?.includes('status.ilike')) {const tokens=[...params.or.matchAll(/status\.ilike\.\*([^*]+)\*/g)].map(m=>m[1]);found=found.filter(r=>tokens.some(t=>r.status.toLowerCase().includes(t)));}
     return found.sort((a,b)=>b.order_number-a.order_number).slice(Number(params.offset)||0,(Number(params.offset)||0)+(Number(params.limit)||1000));
   };
-  const env={...status,...filters,operationsWorkspaceType,performance:{now:()=>0},recordPerformanceSample:()=>{},process:{env:{}},select,
+  const env={...status,operationsPickupQuantity,...filters,operationsWorkspaceType,performance:{now:()=>0},recordPerformanceSample:()=>{},process:{env:{}},select,
     attachHandoffStates:async items=>{handoffCalls.push(items.map(i=>i.orderIdNumber)); return items.map(i=>({...i,handoffState:handoffs[i.orderIdNumber] || 'unavailable'}));},
     isSupabaseConfigured:()=>true,resolveOrderScope:async()=>scope,visibleOrderRow:(r,s)=>ownerInOrderScope(r,s.scope,s.visibleIds),
     canUseOrderCandidateRpc:()=>rpc,loadOrderCandidateNumbersRpc:async opts=>{calls.push(opts);return candidates(opts.cursor,opts.wanted,opts.orderType);},noteOrderCandidateRpcError:()=>{},

@@ -79,9 +79,18 @@ export async function loadExactHandoffOrder(actor, mode, number) {
   }
 }
 
-export async function decideHandoffOrder(actor, mode, number, revision) {
+export async function decideHandoffOrder(actor, mode, number, revision, quantities) {
   if (!/^[1-9]\d{0,9}$/.test(String(number)) || !/^[a-f0-9]{32}$/.test(String(revision))) error("Invalid order or revision.", 400);
-  const result = await rpc("erp_order_handoff_decide_v1", {
+  let result;
+  if (mode === "warehouse") {
+    if (!quantities || typeof quantities !== "object" || Array.isArray(quantities) ||
+        !Object.keys(quantities).length || Object.keys(quantities).length > 500 ||
+        Object.entries(quantities).some(([id, qty]) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
+          typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > 1e9)) error("Select valid component quantities to prepare.", 400);
+    result = await rpc("erp_order_handoff_prepare_v1", {
+      p_member: actor, p_number: String(number), p_revision: revision, p_quantities: quantities,
+    }, { profileName: "orders.handoff.prepare" });
+  } else result = await rpc("erp_order_handoff_decide_v1", {
     p_member: actor, p_mode: mode, p_number: String(number), p_revision: revision,
   }, { profileName: "orders.handoff.decide" });
   if (result?.ok !== true) error(result?.error || "Unable to update order handoff.", 409);
@@ -98,14 +107,27 @@ export async function attachHandoffStates(items) {
   const states = {};
   try {
     for (let i = 0; i < numbers.length; i += 500) {
-      const result = await rpc("erp_order_handoff_status_v1", { p_numbers: numbers.slice(i, i + 500) }, { profileName: "orders.handoff.states" });
+      const args = { p_numbers: numbers.slice(i, i + 500) };
+      let result;
+      try { result = await rpc("erp_order_handoff_pickup_v2", args, { profileName: "orders.handoff.pickup" }); }
+      catch (failure) {
+        if (failure?.status !== 404 || failure?.details?.code !== "PGRST202") throw failure;
+        result = await rpc("erp_order_handoff_status_v1", args, { profileName: "orders.handoff.states" });
+      }
       if (result && typeof result === "object" && !Array.isArray(result)) Object.assign(states, result);
     }
   } catch {
     // Fail closed in the UI. Existing shipping/delivered orders and
     // maintenance continue to use their former controls.
   }
-  return items.map(item => relevant(item) ? { ...item, handoffState: states[String(item.orderIdNumber)] || "unavailable" } : item);
+  return items.map(item => {
+    if (!relevant(item)) return item;
+    const state = states[String(item.orderIdNumber)];
+    return { ...item, handoffState: typeof state === "string" ? state : state?.state || "unavailable",
+      ...(state?.managed === true ? { managedPreparation: true, handoffRevision: state.revision,
+        warehouseReadyQty: Number(state.readyById?.[String(item.id)] || 0),
+        completeBeforeDelivery: state.completeBeforeDelivery === true } : {}) };
+  });
 }
 
 // Both handoff workspaces keep independent feature grants and the SQL Page
@@ -124,10 +146,10 @@ export function warehouseOrderPermissions(account) {
 // keep that guarantee even if the upstream payload gains additional fields.
 export function warehouseOrderProjection(order) {
   const { orderNumber, owner, type, state, created, delivery, reason, priority, revision,
-    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery } = order;
+    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery, managedPreparation, preparationTabs } = order;
   return { orderNumber, owner, type, state, created, delivery, reason, priority, revision,
-    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery,
-    items: Array.isArray(order.items) ? order.items.map(({ id, name, qty, url }) => ({ id, name, qty, url })) : [] };
+    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery, managedPreparation, preparationTabs,
+    items: Array.isArray(order.items) ? order.items.map(({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty }) => ({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty })) : [] };
 }
 
 export async function loadHandoffWorkspace(account, actor, mode, options = {}) {

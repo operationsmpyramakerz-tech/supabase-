@@ -68,13 +68,13 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-confir
 }
 @media(max-width:768px) {
   body.order-modal-fit-screen.operations-orders-page.order-handoff-page .next-classic-orders-parity.handoff-detail-portal .co-modal-overlay.is-open.handoff-detail-overlay {
-    padding-bottom: 0 !important;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
   }
   body.order-modal-fit-screen.operations-orders-page.order-handoff-page .next-classic-orders-parity.handoff-detail-portal .co-modal-overlay.handoff-detail-overlay > .co-modal-dialog.handoff-detail-dialog {
     border-radius: 28px 28px 0 0 !important;
     /* White sheet continues to the physical edge; keep buttons an extra
        16px above the former clearance and account for gesture navigation. */
-    padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 
@@ -93,4 +93,33 @@ body.order-handoff-page .handoff-detail-dialog .handoff-component-link-note {
   color: #737984;
   font-size: 11px;
   overflow-wrap: anywhere;
+}
+
+/* The visible viewport and non-shrinking footer keep both green actions above
+   the Android system gesture region, including when the keyboard is open. */
+.oh-preparation-form {display:flex;flex-direction:column;min-height:0;flex:1 1 auto;gap:12px;overflow:hidden}
+.oh-preparation-heading {display:flex;align-items:center;gap:12px;padding:10px 0;flex:0 0 auto}
+.oh-preparation-heading strong,.oh-preparation-heading small {display:block}
+.oh-preparation-heading strong {font-size:18px;color:#111827}
+.oh-preparation-heading small {font-size:12px;color:#64748b;margin-top:3px}
+.oh-preparation-icon {display:grid;place-items:center;background:#dcfce7;color:#15803d;border-radius:14px;width:44px;height:44px;flex:0 0 44px}
+.oh-preparation-icon svg {width:24px;height:24px}
+.oh-preparation-scroll {overflow:auto;min-height:0;flex:1 1 auto;display:grid;gap:10px;padding-bottom:8px}
+.oh-preparation-search {width:100%;min-height:44px;box-sizing:border-box}
+.oh-preparation-summary {display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:#374151}
+.oh-preparation-summary label {display:flex;align-items:center;gap:6px}
+.oh-preparation-list {display:grid;gap:8px}
+.oh-preparation-row {display:grid;grid-template-columns:28px minmax(0,1fr) 88px;align-items:center;gap:9px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:12px 9px}
+.oh-preparation-check input,.oh-preparation-summary input {width:20px;height:20px;accent-color:#15803d}
+.oh-preparation-name strong,.oh-preparation-name small {display:block;overflow-wrap:anywhere}
+.oh-preparation-name small,.oh-preparation-balance {color:#6b7280;font-size:11px}
+.oh-preparation-qty {display:grid;gap:4px;font-size:10px;font-weight:700;color:#64748b}
+.oh-preparation-qty input {min-width:0;width:100%;box-sizing:border-box;border:1px solid #d1d5db;border-radius:10px;text-align:center;padding:9px 4px;font-size:16px}
+.oh-preparation-actions {flex:0 0 auto}
+.oh-preparation-actions>div {display:grid;grid-template-columns:1fr 1.65fr;gap:10px}
+.oh-preparation-actions button {min-height:48px}
+.oh-cancel {border:1px solid #e5e7eb;border-radius:12px;background:#f3f4f6;color:#111827;font-weight:750}
+@media(max-width:768px) {
+ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-preparation-form {max-height:100%}
+ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog:has(.oh-preparation-form) {height:min(100%,620px)!important}
 }

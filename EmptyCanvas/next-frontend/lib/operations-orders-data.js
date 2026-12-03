@@ -3,6 +3,7 @@ import "server-only";
 import { deleteAuthorizedOrder } from "./order-authorized-delete";
 import { recordOperationsHistory } from "./order-history-server";
 import { archiveWithHistory } from "./order-archive-history";
+import { operationsPickupQuantity } from "./order-handoff-policy.mjs";
 import { attachHandoffStates } from "./order-handoff-server";
 import { normalizeOperationsStatuses, operationsMatchesStatuses } from "./operations-status-filter.mjs";
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsActiveOrderRows, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType, operationsPickupRowMatches } from "./operations-remaining-status.mjs";
@@ -420,7 +421,7 @@ function groupMatchesTab(items = [], tab = "all") {
   const meta = groupMeta(items);
   // A summary marker is not evidence of warehouse readiness.
   if (cleanTab === "pickup") {
-    const hasPickupRows = items.some(item => operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: decision(item), remaining: item?.quantityRemaining }));
+    const hasPickupRows = items.some(item => operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: decision(item), remaining: operationsPickupQuantity(item,item?.quantityRemaining) }));
     return operationsMatchesTab({ ...meta, hasRemaining: hasPickupRows, hasPickupRows }, cleanTab);
   }
   if (cleanTab === "rejected") return false;
@@ -804,7 +805,7 @@ export async function loadOperationsOrdersPage({
           if (tab === "pickup") {
             const meta = groupMeta(items);
             if (meta.stage >= 5 || meta.maintenance || !workspace || (meta.stage <= 2 && !meta.hasApproved)) continue;
-            if (!items.some(item => operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: decision(item), remaining: item?.quantityRemaining }))) continue;
+            if (!items.some(item => operationsPickupRowMatches({ stage: statusIndex(item?.status), decision: decision(item), remaining: operationsPickupQuantity(item,item?.quantityRemaining) }))) continue;
           } else if (selectedStatuses.length ? !operationsMatchesStatuses(groupMeta(items, true), selectedStatuses) : !groupMatchesTab(items, tab)) continue;
           verified.set(orderNumber, items);
         }
@@ -1415,6 +1416,8 @@ export async function receiveOperationsRemainingBatch({
   receiptNumber = null,
   issueDescription = "",
   legacyLinkConfirmed = false,
+  preparedReceipt = false,
+  handoffRevision = null,
 } = {}) {
   const access = ensureOperationsMutationAccess(account || {});
   if (access === null) return null;
@@ -1424,6 +1427,28 @@ export async function receiveOperationsRemainingBatch({
     throw directOperationsMutationError("One or more order components were not found. Refresh and retry.", 409);
   }
   const source = quantities && typeof quantities === "object" && !Array.isArray(quantities) ? quantities : {};
+  if (preparedReceipt) {
+    const numbers = [...new Set(loaded.rows.map(row=>String(row.order_number)))];
+    if (numbers.length!==1 || !/^[1-9]\d{0,9}$/.test(numbers[0]) || !/^[a-f0-9]{32}$/.test(String(handoffRevision||""))) {
+      throw directOperationsMutationError("Refresh and select one prepared order.",409);
+    }
+    const known = new Set(loaded.clean);
+    const positive = Object.fromEntries(Object.entries(source).filter(([,qty])=>Number(qty)>0));
+    if (!Object.keys(positive).length || Object.entries(source).some(([id,qty])=>!known.has(id) || typeof qty!=="number" || !Number.isFinite(qty) || qty<0)) {
+      throw directOperationsMutationError("Select valid quantities for the authorized components.",400);
+    }
+    let result;
+    try {
+      result=await supabaseRequest("/rpc/erp_order_handoff_receive_v2", {
+        method:"POST",timeoutMs:45000,profileName:"orders.operations.receive-prepared",
+        body:{p_number:numbers[0],p_quantities:positive,p_received_by:text(account?.username||account?.name)||"Operations",
+          p_receipt_number:receiptNumber||null,p_issue_description:issueDescription||null,p_revision:handoffRevision},
+      });
+    } catch(error) { throw directOperationsMutationError(text(error?.message)||"Unable to receive prepared components.",Number(error?.status)||409); }
+    if(result?.success!==true) throw directOperationsMutationError("Unable to receive prepared components.",409);
+    await invalidateLegacyOperationsCaches(account||{});
+    return {...result,source:"supabase-direct"};
+  }
   const knownIds = new Set(loaded.clean);
   const receiveNow = {};
   for (const [id, raw] of Object.entries(source)) {

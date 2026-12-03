@@ -93,6 +93,6 @@ test('database split remains atomic, retains original stock source, and starts a
   assert.match(route, /"receive-remaining": "orders\.operations\.ship"/);
   assert.match(route, /assertOrderIdsInScope\(gate\.account, actionPermission/);
   assert.match(client, /receiveAnotherBatch \? "receive-remaining" : "mark-shipped"/);
-  assert.match(modal, /actionScope: group.stage >= 3 && initialPickupItems.length === 0 && orderTypeKey\(group.orderType\) === "requestproducts"\s*\? "remaining-batch" : undefined/);
+  assert.match(modal, /actionScope: managedPickup \? "prepared-receipt" : group.stage >= 3 && initialPickupItems.length === 0 && orderTypeKey\(group.orderType\) === "requestproducts"\s*\? "remaining-batch" : undefined/);
   assert.match(modal, /shippingActionGroup/);
 });
