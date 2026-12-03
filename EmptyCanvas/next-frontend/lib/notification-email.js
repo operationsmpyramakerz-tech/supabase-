@@ -1,6 +1,7 @@
 import "server-only";
 
 import { smtpConfigured, sendNotificationViaSmtp, smtpFailureReason } from "./notification-smtp";
+import { renderOrderRevisionEmail } from "./order-revision-email-template";
 
 // Shared transport and safe responsive HTML templates for ERP notifications.
 function htmlEscape(input) {
@@ -83,7 +84,8 @@ async function sendRenderedEmail({ to, id, email } = {}) {
 
 
 export async function sendNotificationEmail({ to, id, ...message } = {}) {
-  return sendRenderedEmail({ to, id, email: renderNotificationEmail(message) });
+  const revision = message.orderRevision ? renderOrderRevisionEmail(message) : null;
+  return sendRenderedEmail({ to, id, email: revision || renderNotificationEmail(message) });
 }
 
 export function renderNotificationDigestEmail({ name, frequency = "daily", items = [] } = {}) {

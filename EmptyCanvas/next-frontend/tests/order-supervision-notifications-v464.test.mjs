@@ -34,7 +34,7 @@ test('new supervision queue routes one notification to the assigned recipient wi
   const {ctx,calls}=harness();const result=await ctx.dispatchQueuedNotifications({supervisionOnly:true});
   assert.equal(result.delivered,1);assert.equal(calls.saved.length,1);assert.equal(calls.push.length,1);assert.equal(calls.email.length,1);
   assert.equal(calls.saved[0][0],'123');assert.equal(calls.saved[0][1].url,'/next/orders-review?q=ORD-153');assert.match(calls.saved[0][1].body,/Lab 1 submitted ORD-153/);
-  assert.equal(calls.push[0][1].url,calls.saved[0][1].url);assert.equal(calls.email[0].url,calls.saved[0][1].url);
+  assert.equal(calls.push[0][1].url,calls.saved[0][1].url);assert.equal(calls.email[0].url,calls.saved[0][1].url);assert.equal(calls.email[0].orderRevision,undefined);
   assert.deepEqual(array(calls.claims),[['supervision',6]]);assert.ok(calls.patch.every(p=>p.path.startsWith('/erp_order_supervision_notification_events?')));assert.ok(calls.patch.every(p=>p.path.includes('lease_token=eq.lease1')));
   assert.equal(calls.patch.at(-1).body.status,'delivered');assert.equal(calls.legacyAudit.length,0);
 });
@@ -99,11 +99,11 @@ test('exact-order notifications remount Orders Review query state when navigatin
 });
 
 test('a returned order sends one transactional owner email, without requiring supervisor access or changing other channel preferences',async()=>{
- const event=sample({id:'order-revision:12',revision_request_id:'12',recipient_id:'55',owner_id:'55',
-   in_app_done:true,push_done:true,title:'ORD-194 returned for revision',url:'/next/orders/request-products?tab=under-supervision&q=ORD-194'});
+ const event=sample({id:'order-revision:12',revision_request_id:'12',recipient_id:'55',owner_id:'55',order_number:'194',
+   in_app_done:true,push_done:true,title:'ORD-194 returned for revision',body:'Your order was returned for revision. Reason: test reason for revision. Open My Orders, edit this order, and submit it again for approval.',url:'/next/orders/request-products?tab=under-supervision&q=ORD-194'});
  const {ctx,calls}=harness({supervision:[event],allowed:false,channels:{in_app:false,push:false,email:false}});
  await ctx.dispatchQueuedNotifications({supervisionOnly:true});
- assert.equal(calls.email.length,1);assert.equal(calls.email[0].url,event.url);
+ assert.equal(calls.email.length,1);assert.equal(calls.email[0].url,event.url);assert.deepEqual(calls.email[0].orderRevision,{orderNumber:'194'});
  assert.equal(calls.saved.length,0);assert.equal(calls.push.length,0);
  assert.equal(calls.patch.at(-1).body.status,'delivered');
  const stale=harness({supervision:[{...event,status:'pending',email_done:false}],current:false});

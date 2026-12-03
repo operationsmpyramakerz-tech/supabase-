@@ -168,6 +168,7 @@ async function deliver(event) {
             id: `erp-event-${event.id}-${memberId}`,
             title: notif.title, body: notif.body, url: notif.url,
             category: type.charAt(0).toUpperCase() + type.slice(1),
+            ...(returnedOrderEmail ? { orderRevision: { orderNumber: event.order_number } } : {}),
           });
         } catch {
           await audit("email", "retrying", "email send failed");
