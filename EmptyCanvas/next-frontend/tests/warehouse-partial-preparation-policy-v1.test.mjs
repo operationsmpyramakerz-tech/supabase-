@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {warehouseTabOrder,preparationQuantities} from "../lib/warehouse-preparation-policy.mjs";
 import {operationsPickupQuantity,canStartOperationsReceipt} from "../lib/order-handoff-policy.mjs";
 import {operationsMatchesTab} from "../lib/operations-remaining-status.mjs";
@@ -32,4 +33,15 @@ test("managed pickup honors readiness even after a first receipt; legacy behavio
  assert.equal(operationsPickupQuantity({managedPreparation:true,warehouseReadyQty:2},-5),-2);
  assert.equal(operationsPickupQuantity({managedPreparation:true,warehouseReadyQty:0},5),0);
  assert.equal(operationsPickupQuantity({},5),5);
+});
+
+test("details show only the tab quantity; Required uses the remaining balance",()=>{
+ const detail=readFileSync(new URL("../components/orders/HandoffOrderDetail.jsx",import.meta.url),"utf8");
+ const form=readFileSync(new URL("../components/orders/WarehousePreparationForm.jsx",import.meta.url),"utf8");
+ assert.doesNotMatch(detail,/oh-preparation-balance|To prepare \{Number\(item\.toPrepareQty\)/);
+ assert.match(detail,/<span>QTY<\/span><strong>\{Math\.abs\(Number\(item\.qty\)\|\|0\)\}/);
+ assert.match(form,/const limit = Number\(item\.toPrepareQty\)/);
+ assert.match(form,/<span>Required<\/span><strong>\{fmt\(limit\)\}<\/strong>/);
+ assert.match(form,/min="0" max=\{limit\}/);
+ assert.doesNotMatch(form,/item\.requestedQty/);
 });

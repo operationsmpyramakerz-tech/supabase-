@@ -47,7 +47,6 @@ export default function WarehousePreparationForm({ order, busy, error, onCancel,
       </div>
       <div className="oh-preparation-list">{filtered.map(item => {
         const limit = Number(item.toPrepareQty);
-        const requested = item.requestedQty == null || item.requestedQty === "" ? limit : Number(item.requestedQty);
         const url = safeHandoffComponentUrl(item.url);
         const code = String(item.idCode ?? "").trim();
         const checked = Number(draft[item.id]) > 0;
@@ -70,8 +69,8 @@ export default function WarehousePreparationForm({ order, busy, error, onCancel,
             <small className="oh-preparation-code">Code: {code || "—"}</small>
           </div>
           <div className="oh-preparation-qty">
-            <div className="oh-preparation-required" title={limit < requested ? `${fmt(limit)} still to prepare` : undefined}>
-              <span>Required</span><strong>{fmt(Number.isFinite(requested) ? Math.abs(requested) : limit)}</strong>
+            <div className="oh-preparation-required">
+              <span>Required</span><strong>{fmt(limit)}</strong>
             </div>
             <label className="oh-preparation-available" data-invalid={Number(draft[item.id]) > limit || Number(draft[item.id]) < 0}>
               <span>Available</span>

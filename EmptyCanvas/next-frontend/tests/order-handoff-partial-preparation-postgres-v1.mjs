@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {warehouseTabOrder} from "../lib/warehouse-preparation-policy.mjs";
 const {PGlite}=await import(process.env.PGLITE_TEST_MODULE||"@electric-sql/pglite");
 const read=name=>readFileSync(new URL("../sql/"+name,import.meta.url),"utf8");
 test("partial warehouse quantities, overlapping tabs, atomic bounded receipts, and legacy compatibility",async()=>{
@@ -56,8 +57,16 @@ test("partial warehouse quantities, overlapping tabs, atomic bounded receipts, a
   await assert.rejects(prepare(143,order.revision,{[motor]:1},"viewer"),/Edit access required/);
   for(const qty of [{[motor]:11},{[motor]:-1},{"3":1},{"5":1},{[motor]:1,[cable]:6}]) assert.equal((await prepare(143,order.revision,qty)).ok,false);
   assert.equal((await status(143)).managed,false);
-  assert.equal((await prepare(143,order.revision,{[motor]:4,[cable]:2})).ok,true);
+  assert.equal((await prepare(143,order.revision,{[motor]:4})).ok,true);
   assert.equal((await prepare(143,order.revision,{[motor]:1})).ok,false);
+  // The actual DB response is sliced by the same function used to open the
+  // Warehouse detail. Unselected components must not appear in Ready.
+  order=await exact("warehouse",143);
+  assert.deepEqual(warehouseTabOrder(order,"preparing").items.map(i=>[i.id,i.qty]),[[motor,6],[cable,5]]);
+  assert.deepEqual(warehouseTabOrder(order,"ready").items.map(i=>[i.id,i.qty]),[[motor,4]]);
+  assert.equal(warehouseTabOrder(order,"collected").items.length,0);
+  assert.ok(await has("preparing",143));assert.ok(await has("ready",143));
+  assert.equal((await prepare(143,order.revision,{[cable]:2})).ok,true);
   assert.ok(await has("preparing",143));assert.ok(await has("ready",143));assert.equal(await has("collected",143),false);
   assert.equal((await page("warehouse","preparing")).orders.find(o=>o.orderNumber==="143").state,"preparing");
   order=await exact("warehouse",143);
@@ -84,8 +93,15 @@ test("partial warehouse quantities, overlapping tabs, atomic bounded receipts, a
   const oldPart=order.items.find(i=>i.id===motor),nextPart=order.items.find(i=>i.id===nextId);
   assert.deepEqual([oldPart.requestedQty,oldPart.readyQty,oldPart.collectedQty],[3,0,3]);
   assert.deepEqual([nextPart.requestedQty,nextPart.toPrepareQty,nextPart.readyQty,nextPart.collectedQty],[7,6,0,1]);
-  await prepare(143,order.revision,{[nextId]:6,[cable]:3});
+  assert.equal((await prepare(143,order.revision,{[cable]:3})).ok,true);
   order=await exact("warehouse",143);
+  assert.deepEqual(warehouseTabOrder(order,"preparing").items.map(i=>[i.id,i.qty]),[[nextId,6]]);
+  assert.deepEqual(warehouseTabOrder(order,"ready").items.map(i=>[i.id,i.qty]),[[cable,5]]);
+  assert.equal((await prepare(143,order.revision,{[nextId]:6})).ok,true);
+  order=await exact("warehouse",143);
+  assert.equal(warehouseTabOrder(order,"preparing").items.length,0);
+  assert.equal(await has("preparing",143),false);assert.ok(await has("ready",143));
+  assert.deepEqual(warehouseTabOrder(order,"ready").items.map(i=>[i.id,i.qty]),[[cable,5],[nextId,6]]);
   await receive(143,order.revision,{[nextId]:6,[cable]:5});
   assert.equal((await status(143)).state,"collected");
   assert.equal(await has("ready",143),false);assert.equal(await has("preparing",143),false);assert.ok(await has("collected",143));

@@ -126,7 +126,6 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
               onClick={() => setMissingLinkId(previous => previous === item.id ? null : item.id)}><ClassicOrderIcon name="external-link"/></button>}
         </div>
         <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div>
-        {!accounts && order.managedPreparation ? <small className="oh-preparation-balance">To prepare {Number(item.toPrepareQty)||0} · Ready {Number(item.readyQty)||0} · Collected {Number(item.collectedQty)||0}</small> : null}
         {!url && missingLinkId === item.id ? <small className="handoff-component-link-note" role="status">No link is saved for this component.</small> : null}
       </div>
       <div className={layout.quantity}><span>QTY</span><strong>{Math.abs(Number(item.qty)||0)}</strong></div>
