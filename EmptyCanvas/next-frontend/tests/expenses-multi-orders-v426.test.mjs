@@ -25,7 +25,7 @@ test("order row ID validation is still bounded and deduplicated", () => {
   assert.deepEqual(expenseOrderReferenceIds({ orderIds: ["101", "102", "103", "102"] }), ["101", "102", "103"]);
   assert.throws(() => expenseOrderReferenceIds({ orderIds: ["101;DROP"] }), (error) => error.status === 400);
 });
-test("cash out saves draft-selected order relations and uses server verified labels", () => {
+test("cash out saves complete server-verified order relations and labels", () => {
   const dialogs = read("../components/expenses/ExpensesDialogs.jsx");
   const server = read("../lib/expense-order-access.js");
   const storage = read("../lib/expenses-data.js");
@@ -36,7 +36,10 @@ test("cash out saves draft-selected order relations and uses server verified lab
   assert.match(dialogs, /createdByName/);
   assert.match(server, /verifiedExpenseOrderGroups\(rows, requestedKeys\)/);
   assert.match(server, /if \(scopes !== null && !rowsAllowed\(group, scopes\)\)/);
-  assert.match(server, /if \(expected\.size !== ids\.length/);
+  assert.match(server, /ids\.some\(\(id, index\) => !expected\.has\(id\)/);
+  assert.match(server, /orderIds: \[\.\.\.expected\.keys\(\)\]/);
+  assert.match(storage, /orders_raw: verifiedOrder \? verifiedOrder\.orderIds\.join/);
+  assert.match(storage, /metadata\.orders_raw = verified \? verified\.orderIds\.join/);
   assert.match(server, /enrichOrderNames/);
   assert.match(storage, /orders_names: verifiedOrder \? verifiedOrder\.orderLabel/);
 });

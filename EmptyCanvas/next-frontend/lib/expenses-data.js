@@ -1074,7 +1074,7 @@ export async function createExpenseCashOut(account = {}, payload = {}) {
     kilometer: isOwnCar ? kilometers : null,
     screenshot,
     orders_names: verifiedOrder ? verifiedOrder.orderLabel : "Other reason",
-    orders_raw: verifiedOrder ? payload.orderIds.map(text).filter(Boolean).join(",") : null,
+    orders_raw: verifiedOrder ? verifiedOrder.orderIds.join(",") : null,
   }));
   invalidateExpenseDataCaches();
   return { success: true, message: "Cash out saved successfully", item: serializeExpense(row || {}), source: "supabase-next" };
@@ -1181,7 +1181,7 @@ export async function updateExpenseForAdmin(expenseId, payload = {}, account = {
     if (!verified && !reason) throw expenseError("Write the expense reason.", 400);
     reason = verified ? verified.orderLabel : reason;
     metadata.orders_names = verified ? verified.orderLabel : "Other reason";
-    metadata.orders_raw = verified ? selection.orderIds.map(text).filter(Boolean).join(",") : null;
+    metadata.orders_raw = verified ? verified.orderIds.join(",") : null;
     // Legacy URL columns are optional; clear only columns actually present.
     for (const key of ["orders_urls", "orders_url"]) if (Object.hasOwn(current, key)) metadata[key] = null;
   }

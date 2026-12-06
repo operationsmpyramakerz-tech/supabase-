@@ -62,18 +62,40 @@ export async function assertExpenseOrderReferences(account, payload = {}) {
   const labels = verifiedExpenseOrderGroups(rows, requestedKeys);
   const numbers = labels.map((label) => label.slice(4));
 
-  // Validate the ENTIRE set of selected order groups. A browser must not be
-  // able to link just one visible component of an otherwise private order.
-  const group = await select(String(process.env.SUPABASE_ORDERS_TABLE || "orders"), {
-    select: "*", order_number: `in.(${numbers.join(",")})`, limit: "5001",
-  }, { profileName: "expenses.verify-linked-order-group" });
-  if (!Array.isArray(group) || !group.length || group.length >= 5001) deny("Order group could not be fully verified.", 503);
-  const expected = new Set(group.map((row) => String(row?.id || "").trim()));
-  if (expected.size !== ids.length || ids.some((id) => !expected.has(id))) {
-    deny("Select all verified components of the order.", 400);
+  // Picker IDs are approved component anchors, not a complete order snapshot.
+  // Warehouse/receipt splits can also add rows after the picker was loaded.
+  // Resolve the full current groups on the server; never authorize a partial
+  // group or trust client-supplied order numbers without verified anchors.
+  const maxReferences = 200; // Same limit as the expense/public-share relation format.
+  const group = [];
+  const expected = new Map();
+  const selectedNumbers = new Set(numbers);
+  while (true) {
+    const page = await select(String(process.env.SUPABASE_ORDERS_TABLE || "orders"), {
+      select: "*", order_number: `in.(${numbers.join(",")})`,
+      order: "id.asc", offset: String(group.length), limit: String(maxReferences + 1 - group.length),
+    }, { profileName: "expenses.verify-linked-order-group" });
+    if (!Array.isArray(page)) deny("Order group could not be fully verified.", 503);
+    if (!page.length) break;
+    for (const row of page) {
+      const id = String(row?.id || "").trim();
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || expected.has(id) || !selectedNumbers.has(String(row?.order_number ?? "").trim())) {
+        deny("Order group could not be fully verified.", 503);
+      }
+      expected.set(id, row);
+      group.push(row);
+      if (group.length > maxReferences) {
+        deny("Select fewer orders for this expense (maximum 200 linked components).", 400);
+      }
+    }
+    // Even a short page might be capped by PostgREST. Continue until empty.
+  }
+  if (ids.some((id, index) => !expected.has(id) ||
+      String(expected.get(id).order_number).trim() !== String(rows[index].order_number).trim())) {
+    deny("Selected orders changed. Refresh the order selection and try again.", 409);
   }
   if (scopes !== null && !rowsAllowed(group, scopes)) deny("Order is outside your permitted data scope.");
-  return { orderLabel: labels.join(", "), orderLabels: labels };
+  return { orderLabel: labels.join(", "), orderLabels: labels, orderIds: [...expected.keys()] };
 }
 
 export async function scopeExpenseOrderOptions(account, options = []) {

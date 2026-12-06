@@ -50,7 +50,7 @@ function fixture(overrides={}) {
     expenseError:(message,status)=>Object.assign(new Error(message),{status}),
     selectById:async()=>row,expensesTable:()=> 'expenses',serializeExpense:r=>r,
     expenseDestinationOptions:async()=>[{id:'new',name:'New school'}],
-    assertExpenseOrderReferences:async(_account,payload)=>{calls.verified++;if(payload.orderIds.includes('denied'))throw Object.assign(new Error('Scope denied'),{status:403});return payload.orderIds.length?{orderLabel:'ORD-777'}:null;},
+    assertExpenseOrderReferences:async(_account,payload)=>{calls.verified++;if(payload.orderIds.includes('denied'))throw Object.assign(new Error('Scope denied'),{status:403});return payload.orderIds.length?{orderLabel:'ORD-777',orderIds:['row-777','row-777-split']}:null;},
     parseScreenshots:()=>row.shots, valueFor:()=>null, retainedExpenseReceipts,
     buildExpenseScreenshotText:async({screenshots})=>{if(screenshots.length)calls.uploads++;return screenshots.length?JSON.stringify([{url:'https://erp/new',name:'new.jpg'}]):null;},
     expenseScreenshotField:JSON.stringify,
@@ -68,7 +68,7 @@ test('ordinary edit leaves existing linked order IDs, destination, receipts and 
 });
 test('new destination and multi-order links persist canonical server values in one update',async()=>{
   const {update,payload,calls}=fixture(); await update('expense-1',{...payload,destinationUserId:'new',reason:'spoof',orderSelection:{orderIds:['row-777'],orderKeys:['ord:777']}},account());
-  const patch=calls.patches[0];assert.equal(patch.destination_user_id,'new');assert.equal(patch.destination_user_name,'New school');assert.equal(patch.reason,'ORD-777');assert.equal(patch.orders_names,'ORD-777');assert.equal(patch.orders_raw,'row-777');assert.equal(calls.verified,1);
+  const patch=calls.patches[0];assert.equal(patch.destination_user_id,'new');assert.equal(patch.destination_user_name,'New school');assert.equal(patch.reason,'ORD-777');assert.equal(patch.orders_names,'ORD-777');assert.equal(patch.orders_raw,'row-777,row-777-split');assert.equal(calls.verified,1);
 });
 test('switch to Other reason clears old relations and keeps manual note',async()=>{
   const {update,payload,calls}=fixture();await update('expense-1',{...payload,reason:'Site visit',orderSelection:{orderIds:[],orderKeys:[]}},account());

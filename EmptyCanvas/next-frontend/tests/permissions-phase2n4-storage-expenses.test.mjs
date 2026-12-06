@@ -38,7 +38,9 @@ test("Phase 2N4: scoped Expenses verify every order row using Member ID and neve
   assert.match(source, /if \(scopes === null\) return await enrichOrderNames\(options\)/);
   assert.match(source, /scopeExpenseOrderOptions/);
   assert.match(source, /candidateOptions\.filter/);
-  assert.match(source, /Select all verified components of the order/);
+  assert.match(source, /ids\.some\(\(id, index\) => !expected\.has\(id\)/);
+  assert.match(source, /!rowsAllowed\(group, scopes\)/);
+  assert.match(source, /orderIds: \[\.\.\.expected\.keys\(\)\]/);
   assert.match(source, /expenses\.verify-linked-order-group/);
 });
 
