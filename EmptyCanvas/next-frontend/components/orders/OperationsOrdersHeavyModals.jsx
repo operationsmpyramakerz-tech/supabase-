@@ -23,7 +23,7 @@ import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 
 const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: false });
 
-const DIRECT_API_BASE = "/next/api";
+import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 
 const OPERATIONS_EXPORT_COLUMNS = [
   ["idCode", "ID Code"],
@@ -518,34 +518,12 @@ function displayedOperationsTotal(item, tab) {
 // A read-only summary, never a second approval surface. Signature details are
 // returned only when the existing certificate/permission checks verify them.
 function OperationsApprovalSummary({ group, canReadCertificate }) {
-  const ids = JSON.stringify(group.orderIds || []);
-  const [certificate, setCertificate] = useState(null);
-  useEffect(() => {
-    setCertificate(null);
-    if (!canReadCertificate) return undefined;
-    const controller = new AbortController();
-    fetch(`${DIRECT_API_BASE}/orders/requested/approval-summary`, {
-      method: "POST", credentials: "include", cache: "no-store",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderIds: JSON.parse(ids) }),
-      signal: controller.signal,
-    }).then(async response => {
-      if (!response.ok) return null;
-      return response.json();
-    }).then(data => {
-      if (!controller.signal.aborted && data?.verified === true && data.orderId === group.orderIdLabel) {
-        setCertificate({ ids, orderId: data.orderId, signers: Array.isArray(data.signers) ? data.signers : [] });
-      }
-    }).catch(() => {}); // Legacy/missing certificates must not prevent opening an order.
-    return () => controller.abort();
-  }, [ids, group.orderIdLabel, canReadCertificate]);
-  const verified = canReadCertificate && certificate?.ids === ids && certificate?.orderId === group.orderIdLabel;
+  const signatures = useOrderApprovalSignatures({ scope: "operations", orderLabel: group.orderIdLabel,
+    orderIds: group.orderIds, enabled: canReadCertificate });
+  if (signatures.length) return <OrderApprovalSignatureCards signatures={signatures}/>;
   return <div className={layout.approvedCard} role="status">
     <span className={layout.approvedIcon} aria-hidden="true"><ClassicOrderIcon name="check" /></span>
-    <div className={layout.approvedCopy}>
-      <strong>{verified ? "Approved & Signed" : "Approved"}</strong>
-      {verified && certificate.signers.length ? <small>By {certificate.signers.join(", ")}</small> : null}
-    </div>
+    <div className={layout.approvedCopy}><strong>Approved</strong></div>
     <span className={layout.approvedLabel}>Approved</span>
   </div>;
 }

@@ -12,7 +12,7 @@ async function json(url,options={}){
  if(!response.ok||result.ok!==true)throw new Error(result.error||"Approval service is unavailable.");
  return result;
 }
-export default function OrderSignPanel({target,surface="review",cycleId,revisionKey="",onLegacy,onChange,compactFooter=false}){
+export default function OrderSignPanel({target,surface="review",cycleId,revisionKey="",onLegacy,onChange,compactFooter=false,hideApprovedSummary=false}){
  const [data,setData]=useState(null),[error,setError]=useState(""),[reload,setReload]=useState(0);
  const [choice,setChoice]=useState(""),[reason,setReason]=useState(""),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[signature,setSignature]=useState(null);
  const [actionError,setActionError]=useState("");
@@ -58,6 +58,7 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
   }catch(err){setActionError(err.message);}finally{setBusy(false);}
  }
  const r=data?.request;
+ if(hideApprovedSummary && (r?.effectiveStatus||r?.status)==="approved" && r?.verifiedCurrentApproval===true) return null;
  const documentDetails=!directConfirm&&r&&((data.canAct||data.canResubmit)&&<details className={styles.document} open>
       <summary>Review exact current order ({data.document.items.length} components)</summary>
       <div className={styles.items}>{data.document.items.map(item=><div className={styles.item} key={value(item.id)}>

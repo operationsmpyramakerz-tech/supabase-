@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import WarehousePreparationForm from "./WarehousePreparationForm";
+import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderPriorityBadge from "./OrderPriorityBadge";
 import OrderComponentSearch, { matchesOrderComponentSearch } from "./OrderComponentSearch";
@@ -63,6 +64,8 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const close = useRef(null);
   const canHistory = !loading && permissions?.history === true;
   const canExport = !loading && permissions?.export === true;
+  const approvalSignatures = useOrderApprovalSignatures({ scope: mode, orderLabel: `ORD-${order.orderNumber}`,
+    enabled: canExport && permissions?.view_details === true, refreshKey: order.revision });
   const currentStage = ["pending_accounts","preparing","ready","collected"].indexOf(order.state);
   const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
   const groups = useMemo(() => groupOrderItems(matchingItems, sortMode), [matchingItems, sortMode]);
@@ -167,9 +170,10 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           </div>
           <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div>
           {!accounts && order.state==="preparing" && !order.managedPreparation ? <div className="oh-error" role="status">Install the Warehouse preparation database update to select ready quantities.</div> : null}
-          {order.accountsAt ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
+          {order.accountsAt && !approvalSignatures.length ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
           {order.warehouseAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Last preparation" : "Ready for Pickup"}</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
           {order.collectedAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Collection recorded" : "Collected by Operations"}</strong><span>{date(order.collectedAt,true)}</span></div> : null}
+          <OrderApprovalSignatureCards signatures={approvalSignatures}/>
           </div>
           </>}
         </div>

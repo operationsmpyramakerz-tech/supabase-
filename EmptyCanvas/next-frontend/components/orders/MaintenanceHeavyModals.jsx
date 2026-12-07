@@ -1,4 +1,5 @@
 "use client";
+import OrderApprovalSignatures from "./OrderApprovalSignatures";
 
 import { useEffect, useRef, useState } from "react";
 import ClassicOrderIcon from "./ClassicOrderIcon";
@@ -321,6 +322,8 @@ export function MaintenanceDetailsModal({ group, busy, onClose, onLog, onSecondL
               <OrderComponentSearch value={componentSearch} onChange={setComponentSearch} ariaLabel="Search maintenance components or serial numbers" collapseOnToggle />
             </div>
             <MaintenanceComponentCards items={group.items} query={componentSearch} onClearSearch={() => setComponentSearch("")} />
+            {permissions.export !== false && group.state.key !== "archive"
+              ? <OrderApprovalSignatures scope="maintenance" orderLabel={group.orderIdLabel} orderIds={group.orderIds}/> : null}
           </div>
           </div>
         </div>

@@ -62,7 +62,8 @@ test("All Operations workflow controls, edit flow and maintenance cards remain a
   assert.match(modal,/onSaveEdit\(editChanges\)/);
   assert.match(modal,/onSelectEditCreator/);
   assert.match(modal,/canReadCertificate=\{permissions.export === true\}/);
-  assert.match(modal,/verified \? "Approved & Signed" : "Approved"/);
+  assert.match(modal,/if \(signatures.length\) return <OrderApprovalSignatureCards/);
+  assert.match(modal,/<strong>Approved<\/strong>/);
 });
 
 const raw = [{id:"1",order_number:"185",team_member_id:"owner-1",order_type:"Request Products",sv_approval:"Approved",status:"In Progress",quantity_requested:14,unit_price:39}];

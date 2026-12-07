@@ -1,4 +1,5 @@
 "use client";
+import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -278,12 +279,15 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
   }, [group, moreOpen, downloadOpen, historyOpen, canHistory, onClose]);
 
   useEffect(() => { setMoreOpen(false); setEditingQty(""); setDownloadOpen(false); setHistoryOpen(false); setSortMode("no-tag"); setComponentSearch(""); }, [group?.key, activeTab]);
+  const signRevisionKey = JSON.stringify((group?.items || []).map(item=>[item.id,item.quantityEdited,item.quantityRequested,item.reason,item.issueDescription]));
+  const approvalSignatures = useOrderApprovalSignatures({ scope: "review", orderLabel: group?.orderIdLabel,
+    orderIds: group?.orderIds || group?.items?.map(item => item.id),
+    enabled: !group?.archived && group?.approval === "approved", refreshKey: signRevisionKey });
   if (!group) return null;
 
   const archived = group.archived;
   const approval = group.approval;
   const signTarget = reviewSignTarget(group.orderType,group.orderIdLabel);
-  const signRevisionKey = JSON.stringify(group.items.map(item=>[item.id,item.quantityEdited,item.quantityRequested,item.reason,item.issueDescription]));
   const signKey = group.key + ":" + signRevisionKey;
   const legacy = !signTarget || legacyKey === signKey;
   const canAct = !archived && approval === "not-started" && activeTab === "not-started";
@@ -341,7 +345,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
           {canHistory && historyNumber ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Order history" title="History" aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}><HistoryIcon /></button> : null}
           {!maintenance ? <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag /> : null}
         </div>;
-  const approvalPanel = signTarget ? <OrderSignPanel key={group.key} target={signTarget} revisionKey={signRevisionKey} onLegacy={enabled=>setLegacyKey(enabled?signKey:"")} onChange={onSignedChange} compactFooter={redesigned}/> : null;
+  const approvalPanel = signTarget ? <OrderSignPanel key={group.key} target={signTarget} revisionKey={signRevisionKey} onLegacy={enabled=>setLegacyKey(enabled?signKey:"")} onChange={onSignedChange} compactFooter={redesigned} hideApprovedSummary={approvalSignatures.length > 0}/> : null;
 
   return <div ref={redesigned ? overlayRef : undefined} className={`co-modal-overlay is-open${redesigned ? " " + layout.reviewOverlay : ""}`} aria-hidden="false" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className={`co-modal-dialog next-review-order-modal${maintenance ? " next-maintenance-review-modal" : ""}${redesigned ? " " + layout.redesign : ""}`} role="dialog" aria-modal={historyOpen && canHistory ? undefined : true} aria-hidden={historyOpen && canHistory ? true : undefined} aria-label={`${group.orderIdLabel} review details`}>
@@ -390,6 +394,7 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
           </div>
           <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div>
         </>}
+        <OrderApprovalSignatureCards signatures={approvalSignatures}/>
       </div>
       </div>
       {redesigned ? approvalPanel : null}
