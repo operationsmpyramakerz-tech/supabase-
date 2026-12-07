@@ -10,7 +10,7 @@ const heavy = read("OperationsOrdersHeavyModals");
 test("loading and resolved details share the same permanent sheet and body lock", () => {
   assert.match(client, /\(selected \|\| openingGroup\) \? \(\s*<OperationsOrderSheet/);
   assert.match(client, /group=\{selected \|\| openingGroup\}/);
-  assert.match(client, /loading=\{!selected \|\| !HeavyModals \|\| !orderDialog\}/);
+  assert.match(client, /loading=\{!visibleOrder \|\| !HeavyModals \|\| !orderDialog\}/);
   assert.doesNotMatch(client, /OrderDetailsLoadingOverlay|dynamic\(loadOperationsOrdersHeavyModals/);
   assert.match(sheet, /document\.body\.classList\.add\("co-modal-open"\)/);
   assert.match(sheet, /document\.body\.classList\.remove\("co-modal-open"\)/);

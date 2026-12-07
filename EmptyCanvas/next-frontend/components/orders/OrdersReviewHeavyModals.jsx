@@ -1,5 +1,5 @@
 "use client";
-import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
+import { OrderApprovalSignatureCards } from "./OrderApprovalSignatures";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -210,7 +210,7 @@ function ReviewDetailsLoadState({ group, loading, error, onRetry, onClose }) {
   </div>;
 }
 
-function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave, onDecision, onBulkDecision, onPasswordAction, onReason, onExport, onSignedChange, permissions = {} }) {
+function ReviewDetailsModal({ group, approvalSignatures, activeTab, busyIds, onClose, onQuantitySave, onDecision, onBulkDecision, onPasswordAction, onReason, onExport, onSignedChange, permissions = {} }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [legacyKey, setLegacyKey] = useState("");
   const [editingQty, setEditingQty] = useState("");
@@ -280,9 +280,6 @@ function ReviewDetailsModal({ group, activeTab, busyIds, onClose, onQuantitySave
 
   useEffect(() => { setMoreOpen(false); setEditingQty(""); setDownloadOpen(false); setHistoryOpen(false); setSortMode("no-tag"); setComponentSearch(""); }, [group?.key, activeTab]);
   const signRevisionKey = JSON.stringify((group?.items || []).map(item=>[item.id,item.quantityEdited,item.quantityRequested,item.reason,item.issueDescription]));
-  const approvalSignatures = useOrderApprovalSignatures({ scope: "review", orderLabel: group?.orderIdLabel,
-    orderIds: group?.orderIds || group?.items?.map(item => item.id),
-    enabled: !group?.archived && group?.approval === "approved", refreshKey: signRevisionKey });
   if (!group) return null;
 
   const archived = group.archived;
@@ -499,6 +496,7 @@ function RejectedReasonModal({ reason, onClose }) {
 export default function OrdersReviewHeavyModals({
   selectedKey,
   selected,
+  approvalSignatures = [],
   selectedSummary,
   detailLoadingKey,
   detailError,
@@ -547,6 +545,7 @@ export default function OrdersReviewHeavyModals({
       ) : null}
       {selected ? <ReviewDetailsModal
         group={selected}
+        approvalSignatures={approvalSignatures}
         activeTab={tab}
         busyIds={busyIds}
         permissions={permissions}

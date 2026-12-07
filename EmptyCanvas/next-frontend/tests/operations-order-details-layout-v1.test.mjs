@@ -61,7 +61,7 @@ test("All Operations workflow controls, edit flow and maintenance cards remain a
   assert.match(modal,/MaintenanceComponentCards items=\{tabItems\}/);
   assert.match(modal,/onSaveEdit\(editChanges\)/);
   assert.match(modal,/onSelectEditCreator/);
-  assert.match(modal,/canReadCertificate=\{permissions.export === true\}/);
+  assert.match(client,/scope: "operations"[\s\S]*permissions.export === true[\s\S]*orderCardAllows\(scopePolicy, "export", signatureGroup\)/);
   assert.match(modal,/if \(signatures.length\) return <OrderApprovalSignatureCards/);
   assert.match(modal,/<strong>Approved<\/strong>/);
 });
@@ -109,7 +109,7 @@ test("Component rows never render status badges or Operations rejection controls
   assert.match(render, /className=\{layout.quantity\}/);
   assert.match(render, /role=\{isEditing \? "button" : undefined\}/);
   assert.match(modal, /<Progress stage=\{group.stage\} \/>/);
-  assert.match(modal, /<OperationsApprovalSummary key=\{group.key\}/);
+  assert.match(modal, /<OperationsApprovalSummary signatures=\{approvalSignatures\}/);
 });
 
 test("Pickup export uses the exact outstanding quantity and cost without changing other exports", async () => {

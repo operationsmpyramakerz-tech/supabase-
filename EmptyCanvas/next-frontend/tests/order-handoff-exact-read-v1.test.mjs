@@ -49,7 +49,8 @@ test("stable sheet opens before network response; loading contains no costs, lin
   const client=read("components/orders/OrderHandoffClient.jsx");
   const modal=read("components/orders/HandoffOrderDetail.jsx");
   const open=client.split("const openOrder = async order => {")[1].split("const changeTab")[0];
-  assert.ok(open.indexOf("setSelected({orderNumber:order.orderNumber,type:order.type,items:[]})")<open.indexOf("await fetch("));
+  const placeholder = open.indexOf("setSelected({orderNumber:order.orderNumber,type:order.type,revision:order.revision,items:[]})");
+  assert.ok(placeholder >= 0 && placeholder < open.indexOf("await fetch("));
   assert.match(open,/signal:controller.signal/);
   assert.match(open,/if\(version!==detailVersion.current\) return/);
   assert.match(open,/data.permissions\?\.view_details!==true/);
@@ -57,8 +58,8 @@ test("stable sheet opens before network response; loading contains no costs, lin
   assert.match(client,/function cancelDetails\(\)[\s\S]*?detailRequest.current\?\.abort\(\)[\s\S]*?setSelected\(null\)/);
   assert.match(client,/selected && mode==="accounts" && canOpen \? <AccountsOrderDetail key=\{selected.orderNumber\}.*loading=\{opening!==null\}/);
   assert.match(client,/selected && mode==="warehouse" && canOpen \? <WarehouseOrderDetail key=\{selected.orderNumber\}.*loading=\{opening!==null\}/);
-  assert.match(modal,/aria-busy=\{loading \|\| undefined\}/);
-  assert.match(modal,/<div className="co-modal-scroll-region">\s*\{loading \? <HandoffLoadingBody\/> : <>/);
+  assert.match(modal,/aria-busy=\{loadingContent \|\| undefined\}/);
+  assert.match(modal,/<div className="co-modal-scroll-region">\s*\{loadingContent \? <HandoffLoadingBody\/> : <>/);
   const skeleton=modal.split("function HandoffLoadingBody()")[1].split("export default function")[0];
   assert.doesNotMatch(skeleton,/money\(|unitPrice|Grand Total|Approve|Mark as Ready|href=|<button/);
   assert.match(modal,/const canDecide = !loading && canAct/);

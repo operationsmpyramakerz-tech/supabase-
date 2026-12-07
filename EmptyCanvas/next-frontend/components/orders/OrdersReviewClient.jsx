@@ -6,6 +6,7 @@ import { featureAllowed } from "../../lib/feature-permissions-registry";
 import dynamic from "next/dynamic";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
+import { useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 import { createOrderDetailsLoader } from "./orderDetailsLoader";
 import { cancelOrderOpenTimer, loadOrderAndModalWithMetrics, markOrderOpenStarted, reportOrderVisibleAfterPaint, warmOrderModalOnIdle } from "./orderOpeningPerformance";
 import OrderDetailsLoadingOverlay from "./OrderDetailsLoadingOverlay";
@@ -419,6 +420,18 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
   const allGroups = useMemo(() => buildGroups(orders), [orders]);
   const selectedSummary = useMemo(() => allGroups.find((group) => group.key === selectedKey) || null, [allGroups, selectedKey]);
   const selected = selectedKey ? (detailGroups.get(selectedKey) || null) : null;
+  // A compact Review row lacks the component revision fields. Do not
+  // start a certificate request that the full detail would invalidate.
+  const signatureGroup = selected || (selectedSummary?.items.some(item => item.summaryOnly) ? null : selectedSummary);
+  const signatureRevision = JSON.stringify((signatureGroup?.items || []).map(item =>
+    [item.id, item.quantityEdited, item.quantityRequested, item.reason, item.issueDescription]));
+  const { signatures, pending: signaturesPending } = useOrderApprovalSignatures({
+    scope: "review", orderLabel: signatureGroup?.orderIdLabel,
+    orderIds: signatureGroup?.orderIds || signatureGroup?.items?.map(item => item.id),
+    enabled: Boolean(permissions.view_details && !detailError && !signatureGroup?.archived && signatureGroup?.approval === "approved"),
+    refreshKey: signatureRevision,
+  });
+  const visibleOrder = signaturesPending ? null : selected;
   const statusRows = useMemo(() => {
     if (tab === "archive") return orders.filter(isArchived);
     return orders.filter((item) => !isArchived(item) && approvalKey(item?.approval ?? item?.svApproval ?? item?.sv_approval) === tab);
@@ -439,9 +452,9 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
   const sortedVisibleGroups = useMemo(() => sortOrderGroups(visibleGroups, sortMode), [visibleGroups, sortMode]);
 
   useEffect(() => {
-    if (!selected || detailLoadingKey) return undefined;
+    if (!visibleOrder || detailLoadingKey) return undefined;
     return reportOrderVisibleAfterPaint("Review");
-  }, [selected, detailLoadingKey]);
+  }, [visibleOrder, detailLoadingKey]);
 
   function showNotice(message) {
     setNotice(message);
@@ -740,11 +753,12 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
 
     <section className="orders-review-list-surface" id="sv-orders"><div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`} id="sv-list">{visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderReviewCard group={group} activeTab={tab} onOpen={openReviewDetails} onPrefetch={prefetchReviewDetails} onCreator={openCreatorProfile} canOpen={permissions.view_details} key={group.key}/>) : listLoading ? <OrdersListLoading orderType={type} /> : <OrdersEmptyState filtered={tab !== DEFAULT_REVIEW_TAB || (!workspaceType && type !== "all") || !!query.trim()} context={"orders"} onReset={() => { setTab(DEFAULT_REVIEW_TAB); if (!workspaceType) setType("all"); setQuery(""); }} />}</div>{pageInfo?.hasMore ? <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}><button type="button" className="ro-action-btn ro-action-btn--light" disabled={listLoading} onClick={() => fetchReviewPage({ reset: false }).catch((error) => showNotice(error?.message || "Failed to load more orders."))}>{listLoading ? "Loading…" : "Load more orders"}</button></div> : null}</section>
 
-    {selectedKey && !selected && !detailError ? <OrderDetailsLoadingOverlay group={selectedSummary} onCancel={closeReviewDetails} variant="review" /> : null}
+    {selectedKey && !visibleOrder && !detailError ? <OrderDetailsLoadingOverlay group={selected || selectedSummary} onCancel={closeReviewDetails} variant="review" /> : null}
     {(selected || detailError || passwordState || rejectionState || editorState || reasonView || creatorState) ? (
       <OrdersReviewHeavyModals
-        selectedKey={selectedKey}
-        selected={selected}
+        selectedKey={signaturesPending && !detailError ? "" : selectedKey}
+        selected={visibleOrder}
+        approvalSignatures={signatures}
         selectedSummary={selectedSummary}
         detailLoadingKey={detailLoadingKey}
         detailError={detailError}

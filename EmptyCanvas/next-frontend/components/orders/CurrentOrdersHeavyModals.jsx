@@ -1,5 +1,5 @@
 "use client";
-import OrderApprovalSignatures from "./OrderApprovalSignatures";
+import { OrderApprovalSignatureCards } from "./OrderApprovalSignatures";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -276,7 +276,7 @@ function ProgressTrack({ value }) {
   );
 }
 
-function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onExport, permissions, actionError }) {
+function OrderDetailsModal({ group, approvalSignatures, tab, busy, onClose, onAction, onReason, onExport, permissions, actionError }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [sortMode, setSortMode] = useState("no-tag");
   const [downloadOpen, setDownloadOpen] = useState(false);
@@ -485,8 +485,7 @@ function OrderDetailsModal({ group, tab, busy, onClose, onAction, onReason, onEx
             renderItem={renderItem}
           /></div>}
           {!maintenance ? <div className={layout.grandTotal} aria-label="Grand total for all components in this view"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div> : null}
-          {!archived && may("export") && group.items.some(item => approvalState(item?.svApproval ?? item?.sv_approval) === "approved")
-            ? <OrderApprovalSignatures scope="current" orderLabel={group.orderIdLabel} orderIds={group.orderIds}/> : null}
+          <OrderApprovalSignatureCards signatures={approvalSignatures}/>
         </div>
         </div>
         {historyOpen && canHistory && historyNumber ? <OrderHistoryTimeline key={historyNumber} number={historyNumber} label={group.orderIdLabel} audience="current" onClose={() => setHistoryOpen(false)} /> : null}
@@ -534,6 +533,7 @@ function DeleteConfirmationModal({ state, busy, error, onCancel, onConfirm }) {
 
 export default function CurrentOrdersHeavyModals({
   selected,
+  approvalSignatures = [],
   tab,
   busy,
   onCloseSelected,
@@ -552,6 +552,7 @@ export default function CurrentOrdersHeavyModals({
     <>
       {selected ? <OrderDetailsModal
         group={selected}
+        approvalSignatures={approvalSignatures}
         tab={tab}
         busy={busy}
         onClose={onCloseSelected}

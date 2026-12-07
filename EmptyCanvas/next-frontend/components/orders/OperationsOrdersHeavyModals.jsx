@@ -23,7 +23,7 @@ import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 
 const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: false });
 
-import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
+import { OrderApprovalSignatureCards } from "./OrderApprovalSignatures";
 
 const OPERATIONS_EXPORT_COLUMNS = [
   ["idCode", "ID Code"],
@@ -517,9 +517,7 @@ function displayedOperationsTotal(item, tab) {
 
 // A read-only summary, never a second approval surface. Signature details are
 // returned only when the existing certificate/permission checks verify them.
-function OperationsApprovalSummary({ group, canReadCertificate }) {
-  const signatures = useOrderApprovalSignatures({ scope: "operations", orderLabel: group.orderIdLabel,
-    orderIds: group.orderIds, enabled: canReadCertificate });
+function OperationsApprovalSummary({ signatures }) {
   if (signatures.length) return <OrderApprovalSignatureCards signatures={signatures}/>;
   return <div className={layout.approvedCard} role="status">
     <span className={layout.approvedIcon} aria-hidden="true"><ClassicOrderIcon name="check" /></span>
@@ -528,7 +526,7 @@ function OperationsApprovalSummary({ group, canReadCertificate }) {
   </div>;
 }
 
-function OrderModal({ group, orderDialog, tab, busy, onClose, onAction, onExport, orderOptions = [], editMode, onPatchEditItem, onUpsertEditAddition, onDeleteEditItem, onSelectEditCreator, onSaveEdit, onCancelEdit, permissions = {} }) {
+function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose, onAction, onExport, orderOptions = [], editMode, onPatchEditItem, onUpsertEditAddition, onDeleteEditItem, onSelectEditCreator, onSaveEdit, onCancelEdit, permissions = {} }) {
   const router = useRouter();
   const permitted = (key) => permissions[key] !== false;
   const canEditMenu = permissions.edit === true;
@@ -982,7 +980,7 @@ function OrderModal({ group, orderDialog, tab, busy, onClose, onAction, onExport
             renderItem={renderItem}
           /></div>}
           {!maintenance ? <div className={layout.grandTotal} aria-label="Grand total for all components in this view"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div> : null}
-          {!isEditing && !archived && allApproved ? <OperationsApprovalSummary key={group.key} group={group} canReadCertificate={permissions.export === true} /> : null}
+          {!isEditing && !archived && allApproved ? <OperationsApprovalSummary signatures={approvalSignatures} /> : null}
           {tab==="received" && !isEditing && group.items.some(item=>item.completeBeforeDelivery && Math.abs(remainingQuantity(item))>1e-9 && statusIndex(item?.status)===3) ? <div role="status" style={{padding:"10px 12px",borderRadius:12,background:"#FFF0D8",color:"#9A3412",fontSize:12}}>Finish receiving each incomplete component before delivering it. Complete components can be delivered separately.</div>:null}
           {!maintenance && handoffState && !isEditing ? <div role="status" style={{ borderRadius:14, padding:"13px 16px", margin:"8px 0", fontWeight:700, background:handoffState === "ready" ? "#D1FAE5" : "#FFF0D8", color:handoffState === "ready" ? "#065F46" : "#9A3412" }}>{HANDOFF_LABELS[handoffState] || "Handoff pending"}</div> : null}
           {!maintenance ? workflowActions : null}
@@ -1947,6 +1945,7 @@ function ConfirmModal({ state, busy, error, onCancel, onSubmit }) {
 
 export default function OperationsOrdersHeavyModals({
   selected,
+  approvalSignatures = [],
   orderDialog,
   tab,
   busy,
@@ -1977,6 +1976,7 @@ export default function OperationsOrdersHeavyModals({
     <>
       {selected && orderDialog ? createPortal(<OrderModal
         group={selected}
+        approvalSignatures={approvalSignatures}
         orderDialog={orderDialog}
         tab={tab}
         busy={busy}

@@ -6,6 +6,7 @@ import { navigateWithinApp } from "../../lib/client-navigation";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import { createOrderDetailsLoader } from "./orderDetailsLoader";
 import { cancelOrderOpenTimer, loadOrderAndModalWithMetrics, markOrderOpenStarted, reportOrderVisibleAfterPaint, warmOrderModalOnIdle } from "./orderOpeningPerformance";
+import { useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 import OrderDetailsLoadingOverlay from "./OrderDetailsLoadingOverlay";
 import OrdersPerformancePanel from "./OrdersPerformancePanel";
 import OrderTypeBadge from "./OrderTypeBadge";
@@ -622,11 +623,20 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
     buildGroups,
   });
   const [openingGroup, setOpeningGroup] = useState(null);
-  useEffect(() => {
-    if (!selected) return undefined;
-    return reportOrderVisibleAfterPaint("My Orders");
-  }, [selected]);
   const openRequestRef = useRef(0);
+  const signatureGroup = selected || openingGroup;
+  const { signatures, pending: signaturesPending } = useOrderApprovalSignatures({
+    scope: "current", orderLabel: signatureGroup?.orderIdLabel, orderIds: signatureGroup?.orderIds,
+    enabled: Boolean(signatureGroup && signatureGroup.status !== "archive" && permissions?.export === true
+      && orderCardAllows(scopePolicy, "export", signatureGroup)
+      && (signatureGroup.status === "approved" || signatureGroup.items.some(item => approvalState(item?.svApproval ?? item?.sv_approval) === "approved"))),
+    refreshKey: openRequestRef.current,
+  });
+  const visibleOrder = signaturesPending ? null : selected;
+  useEffect(() => {
+    if (!visibleOrder) return undefined;
+    return reportOrderVisibleAfterPaint("My Orders");
+  }, [visibleOrder]);
   const listRequestRef = useRef(0);
   const listAbortRef = useRef(null);
   useEffect(() => () => { ++listRequestRef.current; ++openRequestRef.current; listAbortRef.current?.abort(); }, []);
@@ -935,10 +945,11 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
       </section>
 
       {creatorPreview ? <CurrentOrderCreatorPopover creator={creatorPreview} onClose={() => setCreatorPreview(null)} /> : null}
-      <OrderDetailsLoadingOverlay group={openingGroup} onCancel={closeOrderDetails} variant="current" />
-      {(selected || deleteConfirm || reasonView) ? (
+      <OrderDetailsLoadingOverlay group={openingGroup || (signaturesPending ? selected : null)} onCancel={closeOrderDetails} variant="current" />
+      {(visibleOrder || deleteConfirm || reasonView) ? (
         <CurrentOrdersHeavyModals
-          selected={selected}
+          selected={visibleOrder}
+          approvalSignatures={signatures}
           tab={tab}
           busy={busy}
           onCloseSelected={closeOrderDetails}

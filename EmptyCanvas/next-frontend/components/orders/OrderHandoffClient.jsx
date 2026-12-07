@@ -152,7 +152,7 @@ export default function OrderHandoffClient({ mode, initial }) {
     detailRequest.current = controller;
     // Mount the actual sheet on the tap: only its card identity is visible
     // until the authorized, fresh response replaces these placeholders.
-    setSelected({orderNumber:order.orderNumber,type:order.type,items:[]});
+    setSelected({orderNumber:order.orderNumber,type:order.type,revision:order.revision,items:[]});
     setOpening(order.orderNumber);setError("");
     try {
       const data = await readResponse(await fetch(`/next/api/orders/${mode === "warehouse" ? "warehouse" : "accounts"}/details?number=${encodeURIComponent(order.orderNumber)}`, {credentials:"same-origin",cache:"no-store",signal:controller.signal}));

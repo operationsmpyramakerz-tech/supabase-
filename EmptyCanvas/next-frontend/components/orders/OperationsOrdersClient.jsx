@@ -10,6 +10,7 @@ import ClassicOrderIcon from "./ClassicOrderIcon";
 import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 
 import { withSingleOrderSourceAttribution } from "../../lib/order-kit-attribution.mjs";
+import { useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 import { createOrderDetailsLoader } from "./orderDetailsLoader";
 import { cancelOrderOpenTimer, loadOrderAndModalWithMetrics, markOrderOpenStarted, reportOrderVisibleAfterPaint, warmOrderModalOnIdle } from "./orderOpeningPerformance";
 import OperationsOrderSheet from "./OperationsOrderSheet";
@@ -742,11 +743,21 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
   const [openingGroup, setOpeningGroup] = useState(null);
   const [HeavyModals, setHeavyModals] = useState(null);
   const [orderDialog, setOrderDialog] = useState(null);
-  useEffect(() => {
-    if (!selected || !HeavyModals || !orderDialog) return undefined;
-    return reportOrderVisibleAfterPaint("Operations");
-  }, [selected, HeavyModals, orderDialog]);
   const openRequestRef = useRef(0);
+  const signatureGroup = selected || openingGroup;
+  const { signatures, pending: signaturesPending } = useOrderApprovalSignatures({
+    scope: "operations", orderLabel: signatureGroup?.orderIdLabel, orderIds: signatureGroup?.orderIds,
+    enabled: Boolean(signatureGroup && signatureGroup.stage < 5 && permissions.export === true
+      && orderCardAllows(scopePolicy, "export", signatureGroup)
+      && (selected ? selected.items.length > 0 && selected.items.every(item => itemDecision(item) === "approved")
+        : signatureGroup.hasApproved && !signatureGroup.hasRejected)),
+    refreshKey: openRequestRef.current,
+  });
+  const visibleOrder = signaturesPending ? null : selected;
+  useEffect(() => {
+    if (!visibleOrder || !HeavyModals || !orderDialog) return undefined;
+    return reportOrderVisibleAfterPaint("Operations");
+  }, [visibleOrder, HeavyModals, orderDialog]);
   const listRequestRef = useRef(0);
   const listAbortRef = useRef(null);
   const initialFilterKeyRef = useRef(`all|${type}|`);
@@ -1487,15 +1498,16 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       {(selected || openingGroup) ? (
         <OperationsOrderSheet
           group={selected || openingGroup}
-          loading={!selected || !HeavyModals || !orderDialog}
+          loading={!visibleOrder || !HeavyModals || !orderDialog}
           editing={Boolean(selected && editMode?.groupKey === selected.key)}
           dialogRef={setOrderDialog}
           onClose={closeOrderDetails}
         />
       ) : null}
-      {HeavyModals && (selected || actionState || deleteConfirm) ? (
+      {HeavyModals && (visibleOrder || actionState || deleteConfirm) ? (
         <HeavyModals
-          selected={orderDialog ? selected : null}
+          selected={orderDialog ? visibleOrder : null}
+          approvalSignatures={signatures}
           orderDialog={orderDialog}
           tab={tab}
           busy={busy}

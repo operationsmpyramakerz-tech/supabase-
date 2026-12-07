@@ -17,7 +17,7 @@ test("Accounts and Warehouse omit the standalone refresh button, but tab reload,
 test("authorized approval/ready controls are in a non-shrinking footer outside the detail scroller", () => {
   const modal = read("components/orders/HandoffOrderDetail.jsx");
   const css = read("public/css/order-handoff-v1.css");
-  assert.match(modal, /<div className="co-modal-scroll-region">[\s\S]*?<\/div>\s*<\/>\}\s*<\/div>\s*\{!loading && \(canDecide \|\| error\) \? <footer className="oh-action-footer">/);
+  assert.match(modal, /<div className="co-modal-scroll-region">[\s\S]*?<\/div>\s*<\/>\}\s*<\/div>\s*\{!loadingContent && \(canDecide \|\| error\) \? <footer className="oh-action-footer">/);
   const footer = modal.split('<footer className="oh-action-footer">')[1].split("</footer>")[0];
   assert.match(footer, /canDecide \? confirming && accounts \?/);
   assert.match(footer, /disabled=\{busy\} onClick=\{\(\) => onConfirm\(order\)\}/);

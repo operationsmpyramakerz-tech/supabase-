@@ -64,8 +64,11 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const close = useRef(null);
   const canHistory = !loading && permissions?.history === true;
   const canExport = !loading && permissions?.export === true;
-  const approvalSignatures = useOrderApprovalSignatures({ scope: mode, orderLabel: `ORD-${order.orderNumber}`,
-    enabled: canExport && permissions?.view_details === true, refreshKey: order.revision });
+  const { signatures: approvalSignatures, pending: signaturesPending } = useOrderApprovalSignatures({
+    scope: mode, orderLabel: `ORD-${order.orderNumber}`,
+    enabled: permissions?.export === true && permissions?.view_details === true, refreshKey: order.revision,
+  });
+  const loadingContent = loading || signaturesPending;
   const currentStage = ["pending_accounts","preparing","ready","collected"].indexOf(order.state);
   const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
   const groups = useMemo(() => groupOrderItems(matchingItems, sortMode), [matchingItems, sortMode]);
@@ -137,13 +140,13 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   return <>
     {createPortal(<div className="next-classic-orders-parity next-classic-operations-parity handoff-detail-portal">
       <div ref={overlay} className={`co-modal-overlay is-open ${layout.operationsOverlay} handoff-detail-overlay`} onMouseDown={event => { if(event.target === event.currentTarget && !busy) onClose(); }}>
-      <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog`} role="dialog" aria-modal={nested ? undefined : true} aria-hidden={nested || undefined} aria-labelledby={headingId} aria-busy={loading || undefined}>
+      <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog`} role="dialog" aria-modal={nested ? undefined : true} aria-hidden={nested || undefined} aria-labelledby={headingId} aria-busy={loadingContent || undefined}>
         <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
         <button type="button" ref={close} className={layout.operationsClose} aria-label="Close order details" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
         {preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
         <div className="co-modal-scroll-region">
-          {loading ? <HandoffLoadingBody/> : <>
+          {loadingContent ? <HandoffLoadingBody/> : <>
           <div className={layout.toolbar}>
             <OrderComponentSearch value={query} onChange={setQuery} disabled={busy} collapseOnToggle />
             {canExport ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" disabled={busy} onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download"/></button> : null}
@@ -177,7 +180,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           </div>
           </>}
         </div>
-        {!loading && (canDecide || error) ? <footer className="oh-action-footer">
+        {!loadingContent && (canDecide || error) ? <footer className="oh-action-footer">
           {error ? <p className="oh-error" role="alert">{error}</p> : null}
           {canDecide ? confirming && accounts ?
             <div className="oh-confirm"><strong>Confirm financial approval?</strong><div>

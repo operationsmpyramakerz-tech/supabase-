@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { approvalSignatureImageSource, readOrderApprovalSignatures } from "./orderApprovalSignatureRequest.mjs";
 import styles from "./OrderApprovalSignatures.module.css";
 
 const none = [];
@@ -22,18 +23,11 @@ export function useOrderApprovalSignatures({ scope, orderLabel, orderIds, enable
       setResult(null);
       return;
     }
-    const controller = new AbortController();
-    fetch("/next/api/orders/approval-signatures", {
-      method: "POST", credentials: "same-origin", cache: "no-store",
-      headers: { "Content-Type": "application/json" }, body: request, signal: controller.signal,
-    }).then(response => response.ok ? response.json() : null).then(data => {
-      if (!controller.signal.aborted && data?.orderNumber === orderNumber && Array.isArray(data.signatures)) {
-        setResult({ request, refreshKey, signatures: data.signatures });
-      }
-    }).catch(() => {}); // The existing order details remain usable.
-    return () => controller.abort();
+    return readOrderApprovalSignatures(request, orderNumber, signatures =>
+      setResult({ request, refreshKey, signatures }));
   }, [request, orderNumber, refreshKey]);
-  return request && result?.request === request && result.refreshKey === refreshKey ? result.signatures : none;
+  const settled = Boolean(request && result?.request === request && result.refreshKey === refreshKey);
+  return { signatures: settled ? result.signatures : none, pending: Boolean(request && !settled) };
 }
 
 export function OrderApprovalSignatureCards({ signatures }) {
@@ -44,7 +38,7 @@ export function OrderApprovalSignatureCards({ signatures }) {
         <div className={styles.signedArea}>
           <span className={styles.accent} aria-hidden="true"/>
           {/* Validated historical PNG from this order, not a public/profile URL. */}
-          <img className={styles.ink} src={`data:image/png;base64,${png}`} alt="" draggable={false}/>
+          <img className={styles.ink} src={approvalSignatureImageSource(png)} alt="" draggable={false}/>
           <span className={styles.signatureLabel}>SIGNATURE</span>
         </div>
         <footer className={styles.footer}>
@@ -57,6 +51,6 @@ export function OrderApprovalSignatureCards({ signatures }) {
 }
 
 export default function OrderApprovalSignatures(props) {
-  const signatures = useOrderApprovalSignatures(props);
+  const { signatures } = useOrderApprovalSignatures(props);
   return <OrderApprovalSignatureCards signatures={signatures}/>;
 }

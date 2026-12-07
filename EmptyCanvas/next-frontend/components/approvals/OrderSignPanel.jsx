@@ -39,7 +39,9 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
   }).catch(err=>{if(!controller.signal.aborted)setActionError(err.message);});
   return ()=>controller.abort();
  },[choice,data?.signatureVersion]);
- if(!action||!number||data?.legacy||data?.historical)return null;
+ // Order details keep their shared loading sheet; never add a second
+ // signature-checking placeholder below the components.
+ if(!action||!number||data?.legacy||data?.historical||(surface==="review"&&!data&&!error))return null;
  function select(next){setChoice(next);setReason("");setConfirmed(false);setSignature(null);setActionError("");}
  async function submit(clickedConfirm=false){
   // In the compact order detail, the explicit Confirm click is the consent.
@@ -83,7 +85,6 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
   const refresh=()=>setReload(n=>n+1);
   return <section className={styles.root+" "+styles.compactFooter} aria-label="Order approval actions">
    {error?<p className={styles.error} role="alert">{error} <button type="button" className={styles.link} disabled={busy} onClick={refresh}>Retry</button></p>
-   :!data?<p className={styles.muted} role="status">Checking signature approval…</p>
    :data.restricted?<p className={styles.muted}>Awaiting authorized approval. <button type="button" className={styles.link} onClick={refresh}>Refresh</button></p>
    :r?<>
     {verified?<div className={styles.approvedCard} role="status"><span className={styles.approvedIcon} aria-hidden="true">✓</span><div><strong>Approved &amp; Signed</strong>{signers.length>0&&<small>By {signers.join(", ")}</small>}</div><span className={styles.approvedLabel}>Approved</span></div>
@@ -102,9 +103,9 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
   </section>;
  }
 
- return <section className={styles.root} aria-label="Sign and approve">
+ return <section className={styles.root} aria-label="Sign and approve" aria-busy={!data&&!error||undefined}>
   <div className={styles.heading}><span className={styles.icon} aria-hidden="true">✓</span><div><strong>Sign &amp; Approve</strong><small>Order ORD-{number}</small></div><button type="button" className={styles.refresh} disabled={busy} onClick={()=>setReload(n=>n+1)} aria-label="Refresh approval">↻</button></div>
-  {error?<p className={styles.error} role="alert">{error}</p>:!data?<p className={styles.muted} role="status">Checking signature approval…</p>:data.restricted?<p className={styles.muted}>A signature workflow is required. Only assigned, authorized approvers can make a decision.</p>:r?<>
+  {error?<p className={styles.error} role="alert">{error}</p>:!data?null:data.restricted?<p className={styles.muted}>A signature workflow is required. Only assigned, authorized approvers can make a decision.</p>:r?<>
     <div className={styles.summary}><strong data-status={r.effectiveStatus||r.status}>{statusText[r.effectiveStatus||r.status]||r.status}</strong><span>{r.approvedCount}/{r.requiredCount} signed · Cycle {r.cycle}</span></div>
     <div className={styles.track}><span style={{width:Math.min(100,100*r.approvedCount/r.requiredCount)+"%"}}/></div>
     <ul className={styles.stages}>{r.assignments.map(item=><li key={item.ordinal}><span>{item.ordinal}. {item.label||"Approver"}</span><strong>{stageText[item.stageStatus]||item.stageStatus}</strong></li>)}</ul>
