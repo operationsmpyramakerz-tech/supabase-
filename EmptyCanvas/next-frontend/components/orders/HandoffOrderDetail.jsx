@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import WarehousePreparationForm from "./WarehousePreparationForm";
 import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
+import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderPriorityBadge from "./OrderPriorityBadge";
 import OrderComponentSearch, { matchesOrderComponentSearch } from "./OrderComponentSearch";
@@ -12,12 +13,10 @@ import ProgressiveOrderGroups from "./ProgressiveOrderGroups";
 import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 import layout from "./OperationsOrderLayout.module.css";
 import loadingStyles from "./HandoffOrderDetailLoading.module.css";
-import { handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
 import { safeHandoffComponentUrl } from "../../lib/handoff-order-component-metadata.mjs";
 import { WAREHOUSE_EXPORT_COLUMN_OPTIONS, WAREHOUSE_EXPORT_DEFAULT_COLUMNS } from "../../lib/warehouse-order-export-policy.mjs";
 
 const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: false });
-const stepIcons = ["eye", "activity", "truck", "home"];
 const typeBadges = {
   requestproducts: ["shopping-cart", "#22c55e", "#15803d"],
   withdrawproducts: ["log-out", "#ef4444", "#b91c1c"],
@@ -69,7 +68,6 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
     enabled: permissions?.export === true && permissions?.view_details === true, refreshKey: order.revision,
   });
   const loadingContent = loading || signaturesPending;
-  const currentStage = ["pending_accounts","preparing","ready","collected"].indexOf(order.state);
   const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
   const groups = useMemo(() => groupOrderItems(matchingItems, sortMode), [matchingItems, sortMode]);
   const total = useMemo(() => order.items.reduce((sum,item) => sum + cost(item), 0), [order.items]);
@@ -159,12 +157,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
             <div><span>Components</span><strong>{order.items.length}</strong></div>
             <div><span>Priority</span><OrderPriorityBadge value={order.priority || "Normal"}/></div>
           </div>
-          <div className="co-track-pill" role="img" aria-label={handoffDisplayLabel(order.state, mode)}>
-            {stepIcons.map((stepIcon,index) => <span className="next-classic-track-fragment" key={stepIcon}>
-              <span className={`co-track-step ${index<=currentStage+1 ? "is-active" : ""} ${index===Math.min(3,currentStage+1) ? "is-current" : ""}`}><ClassicOrderIcon name={stepIcon}/></span>
-              {index<3 ? <span className={`co-track-conn ${index<currentStage+1 ? "is-active" : ""}`}/> : null}
-            </span>)}
-          </div>
+          <OrderProgressTrack stage={order.orderProgressStage}/>
           <div className="co-modal-body">
           <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{order.reason || "—"}</strong></div>
           <div className={`${layout.componentsFrame} ${query.trim() ? layout.filtered : ""}`} aria-label="Order components">

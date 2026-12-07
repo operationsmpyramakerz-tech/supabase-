@@ -8,6 +8,8 @@ import { createPortal } from "react-dom";
 import layout from "./OperationsOrderLayout.module.css";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { orderDetailsProgressStage } from "../../lib/order-fulfillment-progress.mjs";
+import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderPriorityBadge from "./OrderPriorityBadge";
 import { orderCreatedDate, orderDeliveryDate, orderPriority } from "./order-summary-meta.mjs";
@@ -489,19 +491,6 @@ async function postJson(url, body) {
 }
 
 
-function Progress({ stage }) {
-  const icons = ["eye", "activity", "truck", "home"];
-  const safe = Math.min(4, Math.max(1, stage >= 5 ? 4 : stage));
-  return (
-    <div className="co-track-pill" role="img" aria-label="Order progress">
-      {icons.map((icon, index) => {
-        const step = index + 1;
-        return <span className="next-classic-track-fragment" key={icon}><span className={`co-track-step ${step <= safe ? "is-active" : ""} ${step === safe ? "is-current" : ""}`}><ClassicOrderIcon name={icon} /></span>{step < 4 ? <span className={`co-track-conn ${step < safe ? "is-active" : ""}`} /> : null}</span>;
-      })}
-    </div>
-  );
-}
-
 function displayedOperationsQuantity(item, tab) {
   const received = receivedQuantity(item);
   const receivedWasEdited = Boolean(item?.quantityReceivedEdited ?? item?.quantity_received_edited) || Math.abs(received) > 1e-9;
@@ -916,7 +905,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
           <div><span>Components</span><strong>{maintenance && !isEditing ? tabItems.length : displayTabItems.length}</strong></div>
           <div><span>Priority</span><OrderPriorityBadge value={orderPriority(group)} /></div>
         </div>
-        <Progress stage={group.stage} />
+        <OrderProgressTrack stage={orderDetailsProgressStage(group, group.stage)} />
         <div className="co-modal-body">
           {(group.receiptNumber || group.operationsByName || group.receiptEntries.length || group.rejectedReason) ? <div className="co-modal-meta">
             {group.receiptNumber ? <div className="co-meta-row"><span>Store Receipt Number</span><strong>{group.receiptNumber}</strong></div> : null}

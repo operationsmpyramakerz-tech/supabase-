@@ -108,7 +108,7 @@ test("Component rows never render status badges or Operations rejection controls
   assert.doesNotMatch(modal, /function RejectModal|<RejectModal/);
   assert.match(render, /className=\{layout.quantity\}/);
   assert.match(render, /role=\{isEditing \? "button" : undefined\}/);
-  assert.match(modal, /<Progress stage=\{group.stage\} \/>/);
+  assert.match(modal, /<OrderProgressTrack stage=\{orderDetailsProgressStage\(group, group.stage\)\} \/>/);
   assert.match(modal, /<OperationsApprovalSummary signatures=\{approvalSignatures\}/);
 });
 

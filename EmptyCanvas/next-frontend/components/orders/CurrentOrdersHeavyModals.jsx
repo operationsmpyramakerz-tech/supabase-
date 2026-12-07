@@ -3,6 +3,8 @@ import { OrderApprovalSignatureCards } from "./OrderApprovalSignatures";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { orderDetailsProgressStage } from "../../lib/order-fulfillment-progress.mjs";
+import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderPriorityBadge from "./OrderPriorityBadge";
 import { orderCreatedDate, orderDeliveryDate, orderPriority } from "./order-summary-meta.mjs";
@@ -258,24 +260,6 @@ function StatusPill({ status, className = "co-status-btn", reason = "", onReason
 }
 
 
-function ProgressTrack({ value }) {
-  const icons = ["eye", "activity", "truck", "home"];
-  const safe = Math.min(4, Math.max(1, Number(value) || 1));
-  return (
-    <div className="co-track-pill" role="img" aria-label="Order progress">
-      {icons.map((icon, index) => {
-        const step = index + 1;
-        return (
-          <span className="next-classic-track-fragment" key={icon}>
-            <span className={`co-track-step ${step <= safe ? "is-active" : ""} ${step === safe ? "is-current" : ""}`}><ClassicOrderIcon name={icon} /></span>
-            {step < 4 ? <span className={`co-track-conn ${step < safe ? "is-active" : ""}`} /> : null}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 function OrderDetailsModal({ group, approvalSignatures, tab, busy, onClose, onAction, onReason, onExport, permissions, actionError }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [sortMode, setSortMode] = useState("no-tag");
@@ -440,7 +424,7 @@ function OrderDetailsModal({ group, approvalSignatures, tab, busy, onClose, onAc
           <div><span>Components</span><strong>{tabItems.length}</strong></div>
           <div><span>Priority</span><OrderPriorityBadge value={orderPriority(group)} /></div>
         </div>
-        <ProgressTrack value={archived ? 4 : progressIndex(group)} />
+        <OrderProgressTrack stage={orderDetailsProgressStage(group, archived ? 4 : progressIndex(group))} />
 
         <div className="co-modal-body">
           {!maintenance && (((tab === "shipped" || tab === "arrived") && group.operationsByName) || (tab === "arrived" && group.receiptEntries?.length)) ? (

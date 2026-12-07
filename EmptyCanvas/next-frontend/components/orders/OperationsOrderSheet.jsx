@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
+import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderPriorityBadge from "./OrderPriorityBadge";
 import { orderCreatedDate, orderDeliveryDate, orderPriority } from "./order-summary-meta.mjs";
@@ -23,7 +24,6 @@ function formatDate(value) {
 }
 
 function LoadingContent({ group }) {
-  const stage = Math.min(4, Math.max(1, Number(group.stage) || 1));
   const count = Math.min(6, Math.max(1, group.orderIds?.length || group.items?.length || 3));
   return (
     <div className="co-modal-scroll-region">
@@ -40,14 +40,7 @@ function LoadingContent({ group }) {
         <div><span>Components</span><Skeleton width="36%" /></div>
         <div><span>Priority</span><OrderPriorityBadge value={orderPriority(group)} /></div>
       </div>
-      <div className="co-track-pill orders-detail-loading-track" aria-hidden="true">
-        {["eye", "activity", "truck", "home"].map((icon, index) => (
-          <span className="orders-detail-loading-track-part" key={icon}>
-            <span className={`co-track-step ${index < stage ? "is-active" : ""} ${index + 1 === stage ? "is-current" : ""}`}><ClassicOrderIcon name={icon} /></span>
-            {index < 3 ? <span className={`co-track-conn ${index + 1 < stage ? "is-active" : ""}`} /> : null}
-          </span>
-        ))}
-      </div>
+      <OrderProgressTrack loading />
       <div className="co-modal-body">
         <div className={layout.reason}><span>Reason</span><Skeleton width="58%" /></div>
         <div className={layout.componentsFrame} aria-hidden="true">

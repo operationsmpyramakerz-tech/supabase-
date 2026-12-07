@@ -1,4 +1,5 @@
 import "server-only";
+import { productFulfillmentStage } from "./order-fulfillment-progress.mjs";
 import { rpc, select } from "./supabase-rest";
 import { loadExactHandoffOrder, warehouseOrderProjection } from "./order-handoff-server";
 import { validHistoryNumber } from "./order-history-policy.mjs";
@@ -48,7 +49,7 @@ export async function loadWarehouseOrderSnapshot(actor, number, { includeCatalog
     };
   });
   const components = includeCatalogDetails ? await enrichHandoffOrderItems(items, enrichOrderDetailGrouping) : items;
-  const snapshot = { order: { ...order, items: components }, sourceKey: snapshotKey(order), rows };
+  const snapshot = { order: { ...order, items: components, orderProgressStage: productFulfillmentStage(rows, order.state, order) }, sourceKey: snapshotKey(order), rows };
   await assertWarehouseOrderFresh(actor, snapshot);
   return snapshot;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import { orderCreatedDate, orderDeliveryDate, orderPriority } from "./order-summary-meta.mjs";
 
@@ -23,20 +24,6 @@ function formatDate(value) {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return "";
   return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(parsed);
-}
-
-function LoadingProgress({ stage }) {
-  const safe = Math.min(4, Math.max(1, Number(stage) || 1));
-  return (
-    <div className="co-track-pill orders-detail-loading-track" aria-hidden="true">
-      {["eye", "activity", "truck", "home"].map((icon, index) => (
-        <span className="orders-detail-loading-track-part" key={icon}>
-          <span className={`co-track-step ${index < safe ? "is-active" : ""} ${index + 1 === safe ? "is-current" : ""}`}><ClassicOrderIcon name={icon} /></span>
-          {index < 3 ? <span className={`co-track-conn ${index + 1 < safe ? "is-active" : ""}`} /> : null}
-        </span>
-      ))}
-    </div>
-  );
 }
 
 function LoadingProductRows() {
@@ -115,7 +102,7 @@ export default function OrderDetailsLoadingOverlay({ group, onCancel, variant = 
             {!maintenance ? <SummaryCell label="Components" width="52%" /> : null}
             <SummaryCell label="Priority" value={priority !== "—" ? priority : "—"} width="65%" />
           </div>
-          {!review ? <LoadingProgress stage={group.stage} /> : null}
+          {!review ? <OrderProgressTrack loading /> : null}
           <div className="co-modal-body orders-detail-loading-body">
             {!review && !maintenance && Number(group.stage) >= 3 ? <div className="co-modal-meta orders-detail-loading-meta"><div className="co-meta-row"><span>Received by</span><LoadingBar width="47%" height={13} /></div></div> : null}
             <div className="co-modal-actions ro-actions ro-actions--right orders-detail-loading-actions" aria-hidden="true">

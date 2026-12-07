@@ -3,6 +3,8 @@ import { OrderApprovalSignatureCards } from "./OrderApprovalSignatures";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { orderDetailsProgressStage } from "../../lib/order-fulfillment-progress.mjs";
+import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderSignPanel from "../approvals/OrderSignPanel";
 import layout from "./ReviewOrderLayout.module.css";
@@ -155,15 +157,6 @@ function ApprovalPill({ approval, className = "co-status-btn", reason = "", onRe
   const style = { "--tag-bg": vars.bg, "--tag-fg": vars.fg, "--tag-border": vars.bd };
   if (key === "rejected" && reason && onReason) return <button type="button" className={`${className} sv-rejected-reason-trigger`} style={style} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onReason(reason); }}>{statusLabel(key)}</button>;
   return <span className={className} style={style}>{statusLabel(key)}</span>;
-}
-
-function ProgressTrack({ value }) {
-  const icons = ["eye", "activity", "truck", "home"];
-  const safe = Math.min(4, Math.max(1, Number(value) || 1));
-  return <div className="co-track-pill" role="img" aria-label="Order progress">{icons.map((icon, index) => {
-    const step = index + 1;
-    return <span className="next-classic-track-fragment" key={icon}><span className={`co-track-step ${step <= safe ? "is-active" : ""} ${step === safe ? "is-current" : ""}`}><ClassicOrderIcon name={icon} /></span>{step < 4 ? <span className={`co-track-conn ${step < safe ? "is-active" : ""}`} /> : null}</span>;
-  })}</div>;
 }
 
 function QuantityEditor({ item, busy, onSave, onCancel }) {
@@ -367,7 +360,7 @@ function ReviewDetailsModal({ group, approvalSignatures, activeTab, busyIds, onC
         <div><span>Priority</span><OrderPriorityBadge value={orderPriority(group)} /></div>
       </div>
 
-      <ProgressTrack value={archived ? 4 : workflowProgress(group)} />
+      <OrderProgressTrack stage={orderDetailsProgressStage(group, archived ? 4 : workflowProgress(group))} />
       <div className="co-modal-body">
         {!redesigned ? toolbar : null}
         {!maintenance ? <div className="co-modal-meta co-modal-meta--after-actions">

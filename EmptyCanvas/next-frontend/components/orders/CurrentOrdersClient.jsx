@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { navigateWithinApp } from "../../lib/client-navigation";
 import ClassicOrderIcon from "./ClassicOrderIcon";
+import { isProductFulfillment } from "../../lib/order-fulfillment-progress.mjs";
 import { createOrderDetailsLoader } from "./orderDetailsLoader";
 import { cancelOrderOpenTimer, loadOrderAndModalWithMetrics, markOrderOpenStarted, reportOrderVisibleAfterPaint, warmOrderModalOnIdle } from "./orderOpeningPerformance";
 import { useOrderApprovalSignatures } from "./OrderApprovalSignatures";
@@ -767,7 +768,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
       const detail = await loadOrderAndModalWithMetrics({
         page: "My Orders",
         attemptId,
-        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt, fresh: group.status === "under-supervision" }),
+        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt, fresh: group.status === "under-supervision" || isProductFulfillment(group.orderType) }),
         loadModal: loadCurrentOrdersHeavyModals,
       });
       if (requestId !== openRequestRef.current) return;

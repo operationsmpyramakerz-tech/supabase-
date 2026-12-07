@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 import { useOrderApprovalSignatures } from "./OrderApprovalSignatures";
+import { isProductFulfillment } from "../../lib/order-fulfillment-progress.mjs";
 import { createOrderDetailsLoader } from "./orderDetailsLoader";
 import { cancelOrderOpenTimer, loadOrderAndModalWithMetrics, markOrderOpenStarted, reportOrderVisibleAfterPaint, warmOrderModalOnIdle } from "./orderOpeningPerformance";
 import OrderDetailsLoadingOverlay from "./OrderDetailsLoadingOverlay";
@@ -489,7 +490,14 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
     const requestId = ++detailRequestIdRef.current;
     setSelectedKey(group.key);
     setDetailError("");
-    if (!force && detailGroups.has(group.key)) return;
+    const fresh = force || isProductFulfillment(group.orderType);
+    if (!fresh && detailGroups.has(group.key)) return;
+    if (fresh) setDetailGroups(current => {
+      if (!current.has(group.key)) return current;
+      const next = new Map(current);
+      next.delete(group.key);
+      return next;
+    });
     setDetailLoadingKey(group.key);
     try {
       // Keep the full-size loading sheet until both the review details and
@@ -497,7 +505,7 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
       const detail = await loadOrderAndModalWithMetrics({
         page: "Review",
         attemptId,
-        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { fresh: force, attemptId: measuredAttempt }),
+        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { fresh, attemptId: measuredAttempt }),
         loadModal: loadOrdersReviewHeavyModals,
       });
       if (requestId !== detailRequestIdRef.current) return;

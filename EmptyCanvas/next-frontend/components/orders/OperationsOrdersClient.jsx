@@ -11,6 +11,7 @@ import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOr
 
 import { withSingleOrderSourceAttribution } from "../../lib/order-kit-attribution.mjs";
 import { useOrderApprovalSignatures } from "./OrderApprovalSignatures";
+import { isProductFulfillment } from "../../lib/order-fulfillment-progress.mjs";
 import { createOrderDetailsLoader } from "./orderDetailsLoader";
 import { cancelOrderOpenTimer, loadOrderAndModalWithMetrics, markOrderOpenStarted, reportOrderVisibleAfterPaint, warmOrderModalOnIdle } from "./orderOpeningPerformance";
 import OperationsOrderSheet from "./OperationsOrderSheet";
@@ -927,7 +928,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       const detail = await loadOrderAndModalWithMetrics({
         page: "Operations",
         attemptId,
-        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt, fresh: tab === "pickup" }),
+        loadDetails: ({ attemptId: measuredAttempt }) => detailsLoaderRef.current.get(group, { attemptId: measuredAttempt, fresh: tab === "pickup" || isProductFulfillment(group.orderType) }),
         loadModal: async () => {
           const module = await loadOperationsOrdersHeavyModals();
           resolvedModals = module.default;

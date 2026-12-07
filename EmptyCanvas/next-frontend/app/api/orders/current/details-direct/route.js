@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { performance } from "node:perf_hooks";
+import { attachProductOrderProgress } from "../../../../../lib/order-fulfillment-progress-server";
 import { getLegacyAccountGate } from "../../../../../lib/products-auth";
 import { featureGate } from "../../../../../lib/feature-permissions-server";
 import { featureAllowed } from "../../../../../lib/feature-permissions-registry";
@@ -70,7 +71,7 @@ export async function POST(request) {
       loadCurrentOrderDetails({ account: gate.account, orderIds, timings: stages }),
       readOrderRevisionAccess(gate.account, orderIds).catch(() => null),
     ]);
-    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles(items.map(item => ({ ...item, revisionEdit: revision?.canEdit === true })), featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
+    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles((await attachProductOrderProgress(items)).map(item => ({ ...item, revisionEdit: revision?.canEdit === true })), featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
     return noStore({ error: "Current Orders direct Supabase data is unavailable." }, { status: 503, headers: timing(performance.now() - detailsStartedAt, stages) });
   } catch (error) {
     return noStore(

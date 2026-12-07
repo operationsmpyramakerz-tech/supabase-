@@ -41,10 +41,13 @@ test("unavailable catalog retains saved links, rejects unsafe URLs and never fab
 test("both handoff sheets reuse the real Operations modal and component classes instead of handoff-specific approximations", () => {
   const ops=read("components/orders/OperationsOrderSheet.jsx")+read("components/orders/OperationsOrdersHeavyModals.jsx");
   const shared=read("components/orders/HandoffOrderDetail.jsx");
-  for (const token of ["layout.operationsOverlay","layout.redesign","layout.operationsClose","layout.toolbar","next-operations-order-modal-summary","co-track-pill","layout.reason","layout.componentsFrame","co-item next-operations-order-item","co-item-title","co-item-name","co-item-link","layout.quantity","layout.grandTotal","co-modal-scroll-region"]) {
+  for (const token of ["layout.operationsOverlay","layout.redesign","layout.operationsClose","layout.toolbar","next-operations-order-modal-summary","layout.reason","layout.componentsFrame","co-item next-operations-order-item","co-item-title","co-item-name","co-item-link","layout.quantity","layout.grandTotal","co-modal-scroll-region"]) {
     assert.ok(ops.includes(token),token+" in Operations");
     assert.ok(shared.includes(token),token+" in Handoff");
   }
+  assert.match(ops,/<OrderProgressTrack stage=/);
+  assert.match(shared,/<OrderProgressTrack stage=/);
+  assert.match(read("components/orders/OrderProgressTrack.jsx"),/co-track-pill/);
   assert.match(shared,/href=\{url\} target="_blank" rel="noopener noreferrer"/);
   assert.match(shared,/<div className="co-item-sub">/);
   assert.match(shared,/<div className=\{layout.grandTotal\}/);

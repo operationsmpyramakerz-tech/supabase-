@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { performance } from "node:perf_hooks";
+import { attachProductOrderProgress } from "../../../../lib/order-fulfillment-progress-server";
 import { getLegacyAccountGate } from "../../../../lib/products-auth";
 import { featureGate } from "../../../../lib/feature-permissions-server";
 import { featureAllowed } from "../../../../lib/feature-permissions-registry";
@@ -67,7 +68,7 @@ export async function POST(request) {
   const stages = {};
   try {
     const items = await loadOrdersReviewDetails({ account: gate.account, orderIds, timings: stages });
-    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles(items, featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
+    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles(await attachProductOrderProgress(items), featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
     return noStore({ error: "Orders Review direct Supabase data is unavailable." }, { status: 503, headers: timing(performance.now() - detailsStartedAt, stages) });
   } catch (error) {
     return noStore(

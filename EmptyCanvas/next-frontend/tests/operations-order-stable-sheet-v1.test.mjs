@@ -32,6 +32,7 @@ function harness({ tab = "all", detailsAllowed = true, matching = true } = {}) {
   const dependencies = {
     permissions: { details: detailsAllowed }, scopePolicy: null,
     orderCardAllows: () => true,
+    isProductFulfillment: () => true,
     markOrderOpenStarted: () => 1,
     openRequestRef: { current: 0 },
     setOpeningGroup: value => capture("opening", value),
