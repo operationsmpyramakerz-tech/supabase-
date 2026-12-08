@@ -75,7 +75,7 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
       {!directConfirm&&<label className={styles.checkbox}><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy}/><span>{choice==="approve"?"I reviewed this version and authorize use of my saved signature.":choice==="resubmit"?"I reviewed the current version and want to restart approval.":"I confirm this decision and reason."}</span></label>}
       <div className={styles.actions}><button type="button" disabled={busy} onClick={()=>select("")}>Cancel</button><button type="button" className={directConfirm?styles.confirmButton:choice==="reject"?styles.danger:styles.primary} disabled={busy||(!directConfirm&&!confirmed)||(choice==="approve"&&(!signature||signature.version!==data?.signatureVersion))||(["return","reject"].includes(choice)&&!reason.trim())} onClick={()=>submit(true)}>{busy?"Saving…":"Confirm"}</button></div>
     </div>;
- // The compact presentation is opt-in for product-order details only.
+ // The compact presentation is opt-in for Orders Review details.
  // The visible order replaces the duplicate review section while the
  // revision-bound signature check and confirmed POST are still shared.
  if(compactFooter&&surface==="review"){

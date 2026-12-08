@@ -7,7 +7,7 @@ import { loadRawOrderRowsByIds } from "../../../../lib/order-details-data";
 import { orderApprovalPdfInput } from "../../../../lib/order-approval-pdf-policy.mjs";
 import { loadOrderApprovalPdfCertificate } from "../../../../lib/order-approval-pdf-service";
 import { loadHandoffOrderApprovalCertificate } from "../../../../lib/handoff-approval-signatures-server";
-import { readReviewSignRequest } from "../../../../lib/orders-review-sign-policy.mjs";
+import { readReviewSignRequest, reviewSignTarget } from "../../../../lib/orders-review-sign-policy.mjs";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -58,7 +58,9 @@ export async function POST(request) {
         if (!rows.every(row => canViewMyOrderRow(row, gate.account, view))) return respond(undefined, 403);
       }
       if (rows.some(row => String(row.source_proposal_id || "").trim())) return respond();
-      const input = orderApprovalPdfInput(rows, orderIds, scope === "maintenance" ? "maintenance-pdf" : "pdf");
+      const source = reviewSignTarget(rows[0]?.order_type, `ORD-${orderNumber}`);
+      const maintenance = source?.action === "orders.review.request_maintenance";
+      const input = orderApprovalPdfInput(rows, orderIds, maintenance || scope === "maintenance" ? "maintenance-pdf" : "pdf");
       if (!input || input.p_number !== orderNumber) return respond();
       // Review must also pass the immutable certificate RPC's exact school
       // supervisor check. Other scopes are rechecked against export grants.

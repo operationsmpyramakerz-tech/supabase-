@@ -984,10 +984,10 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
 
           {!maintenance ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{group.reason}</strong></div> : null}
 
-          {maintenance ? workflowActions : null}
+          <div className={`${layout.componentsFrame} ${componentSearch.trim() ? layout.filtered : ""}`} aria-label="Order components">
           {maintenance && !isEditing ? <div className="next-maintenance-parity next-maintenance-details-embed">
             <MaintenanceComponentCards items={tabItems} query={componentSearch} onClearSearch={() => setComponentSearch("")} />
-          </div> : <div className={`${layout.componentsFrame} ${componentSearch.trim() ? layout.filtered : ""}`} aria-label="Order components"><ProgressiveOrderGroups
+          </div> : <ProgressiveOrderGroups
             groups={groupedItems}
             mode={effectiveSortMode}
             query={componentSearch}
@@ -995,12 +995,13 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
             onClearSearch={() => setComponentSearch("")}
             resetKey={JSON.stringify([group?.key, tab, effectiveSortMode, componentSearch])}
             renderItem={renderItem}
-          /></div>}
+          />}
+          </div>
           {!maintenance ? <div className={layout.grandTotal} aria-label="Grand total for all components in this view"><span>Grand Total</span><strong>{formatMoney(grandTotal)}</strong></div> : null}
-          {!isEditing && !archived && allApproved ? <OperationsApprovalSummary signatures={approvalSignatures} /> : null}
+          {!isEditing && !archived && (approvalSignatures.length > 0 || allApproved) ? <OperationsApprovalSummary signatures={approvalSignatures} /> : null}
           {tab==="received" && !isEditing && group.items.some(item=>item.completeBeforeDelivery && Math.abs(remainingQuantity(item))>1e-9 && statusIndex(item?.status)===3) ? <div role="status" style={{padding:"10px 12px",borderRadius:12,background:"#FFF0D8",color:"#9A3412",fontSize:12}}>Finish receiving each incomplete component before delivering it. Complete components can be delivered separately.</div>:null}
           {!maintenance && handoffState && !isEditing ? <div role="status" style={{ borderRadius:14, padding:"13px 16px", margin:"8px 0", fontWeight:700, background:handoffState === "ready" ? "#D1FAE5" : "#FFF0D8", color:handoffState === "ready" ? "#065F46" : "#9A3412" }}>{HANDOFF_LABELS[handoffState] || "Handoff pending"}</div> : null}
-          {!maintenance ? workflowActions : null}
+          {workflowActions}
           {isEditing ? (
             <div className="next-operations-edit-footer">
               <button

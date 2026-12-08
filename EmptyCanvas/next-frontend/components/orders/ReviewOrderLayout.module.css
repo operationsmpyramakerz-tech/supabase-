@@ -1,4 +1,4 @@
-/* Scoped to the redesigned Orders Review product-order dialog. */
+/* Scoped to the redesigned Orders Review dialog. */
 :global(body.orders-review-page .next-classic-orders-parity .next-review-order-modal).redesign {
   display: flex !important;
   flex-direction: column !important;

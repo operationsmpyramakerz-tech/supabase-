@@ -752,7 +752,11 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
     scope: "operations", orderLabel: signatureGroup?.orderIdLabel, orderIds: signatureGroup?.orderIds,
     enabled: Boolean(signatureGroup && signatureGroup.stage < 5 && permissions.export === true
       && orderCardAllows(scopePolicy, "export", signatureGroup)
-      && (selected ? selected.items.length > 0 && selected.items.every(item => itemDecision(item) === "approved")
+      // Fulfillment decisions/status are not the Orders Review decision.
+      // A completed review can still have a valid certificate after pickup,
+      // technical work, or a later Operations rejection.
+      && (selected ? selected.items.length > 0 && selected.items.every(item =>
+          lower(item?.svApproval ?? item?.sv_approval) === "approved")
         : signatureGroup.hasApproved && !signatureGroup.hasRejected)),
     refreshKey: openRequestRef.current,
   });

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {orderApprovalPdfInput} from "../lib/order-approval-pdf-policy.mjs";
-import {readReviewSignRequest} from "../lib/orders-review-sign-policy.mjs";
+import {readReviewSignRequest,reviewSignTarget} from "../lib/orders-review-sign-policy.mjs";
 import {canViewMyOrderRow} from "../lib/my-orders-owner-visibility.mjs";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
@@ -22,14 +22,14 @@ const handler = ({ denied, visible = true, rows = raw, account = {teamMemberId:"
     .replace(/^import .*;\s*$/gm, "").replace(/export (const|async function)/g, "$1");
   const post = new Function("NextResponse", "getLegacyAccountGate", "featureGate", "resolveOrderScope", "visibleOrderRow",
     "loadRawOrderRowsByIds", "orderApprovalPdfInput", "loadOrderApprovalPdfCertificate", "loadHandoffOrderApprovalCertificate",
-    "readReviewSignRequest","canViewMyOrderRow", code+"\nreturn POST;")(
+    "readReviewSignRequest","canViewMyOrderRow","reviewSignTarget", code+"\nreturn POST;")(
       {json:(data, {status,headers}) => ({data,status,headers})},
       async pages => {calls.push(pages);return {ok:true,account};},
       (gate, feature) => {calls.push(feature);return feature===denied ? {ok:false,status:403} : gate;},
       async () => ({ scope:null }), () => visible, async () => rows, orderApprovalPdfInput,
-      async ({scope})=>{calls.push("cert:"+scope); if(fail)throw new Error("private");return certificate;},
+      async ({scope,input})=>{calls.push("cert:"+scope+":"+input.p_action); if(fail)throw new Error("private");return certificate;},
       async ({scope,orderNumber})=>{calls.push("exact:"+scope+":"+orderNumber); if(fail)throw Object.assign(new Error("private"),{status:403});return certificate;},
-      readReviewSignRequest,canViewMyOrderRow);
+      readReviewSignRequest,canViewMyOrderRow,reviewSignTarget);
   return {calls, post};
 };
 test("Returns only recorded signature presentation in decision order and never caches it", async ()=>{
@@ -92,4 +92,38 @@ test("Order views use the shared right-aligned one-column card below their conte
   assert.match(shared,/result\?\.request === request && result.refreshKey === refreshKey/);
   const handoff=read("components/orders/HandoffOrderDetail.jsx");
   assert.match(handoff,/order\.accountsAt && !approvalSignatures.length[\s\S]*Last preparation[\s\S]*<OrderApprovalSignatureCards[^>]+>[\s\S]*oh-action-footer/);
+});
+
+test("Operations uses the same verified certificate, independently of fulfillment stage, for all three order types", async () => {
+  for (const [type, suffix] of [
+    ["Request Products", "request_products"],
+    ["Withdraw Products", "withdraw_products"],
+    ["Request Maintenance", "request_maintenance"],
+  ]) {
+    for (const status of ["In progress", "Shipped", "Arrived"]) {
+      const h = handler({ rows: [{ ...raw[0], order_type: type, status }] });
+      const result = await h.post(request(body()));
+      assert.equal(result.status, 200);
+      assert.equal(result.data.signatures.length, 2);
+      assert.ok(h.calls.includes("cert:operations:orders.review." + suffix));
+    }
+    const archived = handler({ rows: [{ ...raw[0], order_type: type, status: "Archive" }] });
+    assert.deepEqual((await archived.post(request(body()))).data.signatures, []);
+    const rejected = handler({ rows: [{ ...raw[0], order_type: type, sv_approval: "Rejected" }] });
+    assert.deepEqual((await rejected.post(request(body()))).data.signatures, []);
+  }
+});
+
+test("Operations only displays approved certificates supplied by the server after the shared components frame", () => {
+  const client = read("components/orders/OperationsOrdersClient.jsx");
+  const lookup = client.slice(client.indexOf("const signatureGroup"), client.indexOf("const visibleOrder"));
+  assert.match(lookup, /lower\(item\?\.svApproval \?\? item\?\.sv_approval\) === "approved"/);
+  assert.match(lookup, /permissions.export === true/);
+  assert.match(lookup, /orderCardAllows\(scopePolicy, "export", signatureGroup\)/);
+  assert.doesNotMatch(lookup, /itemDecision\(/);
+  const modal = read("components/orders/OperationsOrdersHeavyModals.jsx");
+  const body = modal.slice(modal.indexOf('{!maintenance ? <div className={layout.reason}'));
+  assert.match(body, /layout.componentsFrame[\s\S]*<MaintenanceComponentCards[\s\S]*layout.grandTotal[\s\S]*!isEditing && !archived && \(approvalSignatures.length > 0 \|\| allApproved\)[\s\S]*<OperationsApprovalSummary[\s\S]*\{workflowActions\}/);
+  assert.match(modal, /if \(signatures.length\) return <OrderApprovalSignatureCards signatures=\{signatures\}/);
+  assert.doesNotMatch(modal, /Approved &amp; Signed|Sign &amp; Approve/);
 });

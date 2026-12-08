@@ -42,7 +42,8 @@ function LoadingContent({ group }) {
       </div>
       <OrderProgressTrack loading />
       <div className="co-modal-body">
-        <div className={layout.reason}><span>Reason</span><Skeleton width="58%" /></div>
+        {String(group.orderType || "").toLowerCase().replace(/[^a-z0-9]/g, "") !== "requestmaintenance"
+          ? <div className={layout.reason}><span>Reason</span><Skeleton width="58%" /></div> : null}
         <div className={layout.componentsFrame} aria-hidden="true">
           {Array.from({ length: count }, (_, index) => (
             <div className="co-item next-operations-order-item orders-detail-loading-product" key={index}>

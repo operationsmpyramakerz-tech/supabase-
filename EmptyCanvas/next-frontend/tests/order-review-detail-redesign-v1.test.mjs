@@ -6,21 +6,21 @@ const modal = source("components/orders/OrdersReviewHeavyModals.jsx");
 const panel = source("components/approvals/OrderSignPanel.jsx");
 const css = source("components/orders/ReviewOrderLayout.module.css");
 
-test("the new layout keeps maintenance and Approvals Center on their original presentation", () => {
-  assert.match(modal, /const redesigned = !maintenance;/);
-  assert.match(modal, /compactFooter=\{redesigned\}/);
-  assert.match(modal, /\{!redesigned \? approvalPanel : null\}/);
-  assert.match(modal, /\{redesigned \? approvalPanel : null\}/);
+test("all Review order types share the redesigned header and compact sign footer; Approvals Center is unchanged", () => {
+  assert.match(modal, /className=\{`co-modal-dialog next-review-order-modal \$\{layout.redesign\}/);
+  assert.match(modal, /<OrderSignPanel[^\n]+ compactFooter /);
+  assert.match(modal, /<OrderApprovalSignatureCards[\s\S]*<\/div>\s*<\/div>\s*\{approvalPanel\}/);
+  assert.doesNotMatch(modal, /const redesigned = !maintenance/);
   assert.match(panel, /if\(compactFooter&&surface==="review"\)/);
   assert.doesNotMatch(source("components/approvals/ApprovalCenterClient.jsx"), /compactFooter=/);
 });
 
 test("order ID and toolbar precede summary; frame is separate from all-order total", () => {
-  assert.match(modal, /const headerTitle = redesigned \? group.orderIdLabel/);
+  assert.match(modal, /const headerTitle = group.orderIdLabel/);
   const body = modal.slice(modal.indexOf("const toolbar ="));
-  assert.ok(body.indexOf("{redesigned ? toolbar : null}") < body.indexOf("next-review-order-modal-summary"));
+  assert.ok(body.indexOf("{toolbar}") < body.indexOf("next-review-order-modal-summary"));
   assert.match(body, /aria-label="Download"/);
-  assert.match(body, /collapseOnToggle=\{redesigned\}/);
+  assert.match(body, /collapseOnToggle/);
   assert.match(body, /layout.componentsFrame/);
   assert.ok(body.indexOf("layout.componentsFrame") < body.indexOf("layout.grandTotal"));
   assert.match(body, /formatMoney\(grandTotal\)/);
@@ -63,7 +63,7 @@ test("compact confirmation omits the duplicate review and checkbox, keeping the 
   assert.match(panel,/onClick=\{\(\)=>submit\(true\)\}/);
   assert.match(panel,/disabled=\{busy\|\|\(!directConfirm&&!confirmed\)\|\|\(choice==="approve"&&\(!signature\|\|signature.version!==data\?\.signatureVersion\)\)/);
   assert.match(source("components/approvals/OrderSignPanel.module.css"),/\.root\.compactFooter \.confirm \.actions \.confirmButton\{background:#131416;border-color:#131416;color:#fff\}/);
-  // The full Approvals Center and maintenance presentation still render the
+  // The full Approvals Center presentation still renders the
   // canonical details and require the original checkbox.
   const full=panel.slice(panel.indexOf('return <section className={styles.root}'));
   assert.match(full,/\{documentDetails\}/);

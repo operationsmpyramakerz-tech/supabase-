@@ -10,8 +10,8 @@ const src = (file) => readFileSync(path.join(root, file), "utf8");
 test("maintenance reason strip is suppressed in all three general orders detail dialogs", () => {
   for (const file of ["CurrentOrdersHeavyModals", "OperationsOrdersHeavyModals", "OrdersReviewHeavyModals"]) {
     const source = src(`components/orders/${file}.jsx`);
-    assert.match(source, /\{!maintenance \? <div className="co-modal-meta co-modal-meta--after-actions">/);
-    assert.match(source, /<div className="co-meta-row co-meta-row--reason"><span>Reason<\/span><strong>\{group\.reason\}<\/strong><\/div>/);
+    assert.match(source, /\{!maintenance \? <div className=\{layout.reason\}[^>]*>|\{!maintenance \? <div className="co-modal-meta co-modal-meta--after-actions">/);
+    assert.match(source, /<span>Reason<\/span><strong(?: dir="auto")?>\{group\.reason\}<\/strong>/);
   }
 });
 
@@ -27,7 +27,7 @@ test("Orders Review uses exactly the shared maintenance detail component, not th
   assert.match(source, /const canAct = !archived && approval === "not-started" && activeTab === "not-started"/);
   assert.match(source, /onBulkDecision\(group, "Approved"\)/);
   assert.match(source, /onBulkDecision\(group, "Rejected"\)/);
-  assert.match(source, /next-maintenance-review-modal/);
+  assert.match(source, /layout.componentsFrame[\s\S]*<MaintenanceComponentCards/);
 });
 
 test("review-detail serializer maintains approval data and retains the same maintenance logs as Operations", () => {
