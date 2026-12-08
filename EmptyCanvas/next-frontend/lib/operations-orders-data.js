@@ -1631,7 +1631,11 @@ export async function markOperationsShipped({
     }
 
     const rowIssue = issues.has(id) ? issues.get(id) : globalIssue;
-    if (rowIssue && text(row.issue_description ?? row["Issue Description"]) !== rowIssue) {
+    const maintenance = opsOrderTypeKey(row.order_type ?? row["Order Type"]) === "requestmaintenance";
+    const initialIssue = text(row.issue_description ?? row["Issue Description"]);
+    if (maintenance && rowIssue && rowIssue !== (text(row.maintenance_visit_issue) || initialIssue)) {
+      patch.maintenance_visit_issue = rowIssue;
+    } else if (!maintenance && rowIssue && initialIssue !== rowIssue) {
       patch.issue_description = rowIssue;
     }
 

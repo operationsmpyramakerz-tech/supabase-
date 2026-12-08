@@ -14,7 +14,6 @@
 .root.compactFooter .compactActions .returnButton{background:#fff3e4;border-color:#fae4c7;color:#9a4510}
 .root.compactFooter .compactActions .rejectButton{background:#ffe4e6;border-color:#fbd1d5;color:#b91c1c}
 .root.compactFooter .compactActions .signButton{grid-column:1/-1;background:#131416;border-color:#131416;color:#fff;min-height:44px;font-size:15px}
-.root.compactFooter .compactActions .legacyApprove{background:#131416;border-color:#131416;color:#fff}
 .root.compactFooter .compactActions .signButton svg{width:27px;height:23px}
 .compactStatus{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#666e78;font-size:12px;font-weight:650}
 .compactConfirm{display:grid;gap:8px;min-width:0}

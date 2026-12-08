@@ -22,9 +22,10 @@ test("Orders Review uses exactly the shared maintenance detail component, not th
   assert.match(source, /<MaintenanceComponentCards items=\{group\.items\} query=\{componentSearch\}/);
   assert.match(source, /<ProgressiveOrderGroups\s+groups=\{groupedItems\}/);
   assert.match(source, /\{!maintenance \? <OrderSortButton/);
-  // Bulk approval applies to maintenance as well as other order types.
+  // Maintenance uses the signed footer; legacy buttons cannot act on it.
   assert.match(source, /const canDecideAll = canAct && permissions\.bulk_approve && legacy/);
-  assert.match(source, /\{compactLegacy && canDecideAll \? <section/);
+  assert.match(source, /const legacy = !requiredReview &&/);
+  assert.match(source, /<OrderSignPanel[^\n]+ compactFooter /);
   assert.match(source, /const canAct = !archived && approval === "not-started" && activeTab === "not-started"/);
   assert.match(source, /onBulkDecision\(group, "Approved"\)/);
   assert.match(source, /onBulkDecision\(group, "Rejected"\)/);

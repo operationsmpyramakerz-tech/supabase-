@@ -228,6 +228,9 @@ export function MaintenanceComponentCards({ items = [], query = "", onClearSearc
                       {idCode ? <span className="next-maintenance-modal-item__id">ID: {idCode}</span> : null}
                     </span>
                   </div>
+                  {text(item?.maintenanceVisitIssue) ? <div className="next-maintenance-modal-item__issue next-maintenance-modal-item__issue--grouped">
+                    <span>Technical visit note</span><p dir="auto">{item.maintenanceVisitIssue}</p>
+                  </div> : null}
 
                   {logs.length ? <div className="next-maintenance-log-history">
                     {logs.map((log, logIndex) => {

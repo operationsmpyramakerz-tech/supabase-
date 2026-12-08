@@ -7,9 +7,8 @@ import { orderDetailsProgressStage } from "../../lib/order-fulfillment-progress.
 import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import OrderSignPanel from "../approvals/OrderSignPanel";
-import approvalStyles from "../approvals/OrderSignPanel.module.css";
 import layout from "./ReviewOrderLayout.module.css";
-import { reviewSignTarget } from "../../lib/orders-review-sign-policy.mjs";
+import { requiresSignedOrderReview, reviewSignTarget, REVIEW_SIGN_ACTIONS } from "../../lib/orders-review-sign-policy.mjs";
 import UnifiedOrderCreatorPopover from "./UnifiedOrderCreatorPopover";
 
 import OrderPriorityBadge from "./OrderPriorityBadge";
@@ -272,15 +271,17 @@ function ReviewDetailsModal({ group, approvalSignatures, activeTab, busyIds, onC
   const approval = group.approval;
   const signTarget = reviewSignTarget(group.orderType,group.orderIdLabel);
   const signKey = group.key + ":" + signRevisionKey;
-  const legacy = !signTarget || legacyKey === signKey;
+  const typeKey = orderTypeKey(group.orderType);
+  const requiredReview = requiresSignedOrderReview(REVIEW_SIGN_ACTIONS[typeKey]);
+  // Never show immediate legacy decisions for these types, even if this
+  // client was opened before the migration or the server is unavailable.
+  const legacy = !requiredReview && (!signTarget || legacyKey === signKey);
   const canAct = !archived && approval === "not-started" && activeTab === "not-started";
   const showEdit = legacy && permissions.update_approval && !archived && (approval === "approved" || approval === "rejected" || activeTab === "approved" || activeTab === "rejected");
   const showArchive = permissions.archive && !archived && ["not-started", "approved", "rejected"].includes(activeTab);
   const showUnarchive = permissions.unarchive && (archived || activeTab === "archive");
   const maintenance = isMaintenanceOrder(group.orderType);
-  const compactLegacy = legacy && (maintenance || orderTypeKey(group.orderType) === "withdrawproducts");
   const canDecideAll = canAct && permissions.bulk_approve && legacy;
-  const busyGroup = group.items.some(item => busyIds.has(text(item?.id)));
   const headerTitle = group.orderIdLabel;
   // The order total is independent of filtering, sorting and progressive row rendering.
   const grandTotal = group.items.reduce((sum, item) => sum + itemTotal(item), 0);
@@ -309,9 +310,8 @@ function ReviewDetailsModal({ group, approvalSignatures, activeTab, busyIds, onC
     const itemControls = canAct && !maintenance && (permissions.quantity || (legacy && permissions.approve));
     const editing = editingQty === text(item?.id);
     // The order-level Approved & Signed card already conveys approval.
-    // The compact withdrawal layout does not repeat the pending status on each row.
     const showItemStatus = !maintenance && itemApproval !== "approved"
-      && ((legacy && !compactLegacy) || itemApproval !== "not-started");
+      && (legacy || itemApproval !== "not-started");
     const itemActions = itemControls ? <div className="next-review-item-actions">
       {permissions.quantity ? <button className="next-review-action-btn next-review-action-btn--edit" type="button" disabled={itemBusy} onClick={() => setEditingQty((current) => current === text(item?.id) ? "" : text(item?.id))}><ClassicOrderIcon name="edit-2" /><span>Edit qty</span></button> : null}
       {legacy && permissions.approve ? <button className="next-review-action-btn next-review-action-btn--reject" type="button" disabled={itemBusy} onClick={() => onDecision(item, "Rejected")}><ClassicOrderIcon name="x" /><span>Reject</span></button> : null}
@@ -323,10 +323,7 @@ function ReviewDetailsModal({ group, approvalSignatures, activeTab, busyIds, onC
       <div className={layout.quantity}><span>QTY</span>{quantity}</div>
       {(showItemStatus || itemControls || editing) ? <div className="co-item-right">
         {showItemStatus ? <ApprovalPill approval={itemApproval} className="co-item-status" reason={itemReason} onReason={onReason} /> : null}
-        {itemActions && compactLegacy ? <details className={layout.legacyItemActions}>
-          <summary aria-label={`Component actions for ${text(item?.productName) || "component"}`}><ClassicOrderIcon name="chevron-down" /> Component actions</summary>
-          {itemActions}
-        </details> : itemActions}
+        {itemActions}
         {editing ? <QuantityEditor item={item} busy={itemBusy} onSave={onQuantitySave} onCancel={() => setEditingQty("")} /> : null}
       </div> : null}
     </div>;
@@ -368,7 +365,7 @@ function ReviewDetailsModal({ group, approvalSignatures, activeTab, busyIds, onC
         {!maintenance ? <div className="co-modal-meta co-modal-meta--after-actions">
           <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{group.reason}</strong></div>
         </div> : null}
-        {canDecideAll && !compactLegacy ? <div className="next-review-bulk-actions"><div><span>Review all components</span><strong>{componentSearch.trim() ? `Applies to ALL ${group.items.length} components, including hidden search results.` : "Apply one decision to every item in this order."}</strong></div><div className="next-classic-review-actions"><button className="btn btn-success btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Approved")}><ClassicOrderIcon name="check" /> Approve all</button><button className="btn btn-danger btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Rejected")}><ClassicOrderIcon name="x" /> Reject all</button></div></div> : null}
+        {canDecideAll ? <div className="next-review-bulk-actions"><div><span>Review all components</span><strong>{componentSearch.trim() ? `Applies to ALL ${group.items.length} components, including hidden search results.` : "Apply one decision to every item in this order."}</strong></div><div className="next-classic-review-actions"><button className="btn btn-success btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Approved")}><ClassicOrderIcon name="check" /> Approve all</button><button className="btn btn-danger btn-xs" type="button" disabled={group.items.some((item) => busyIds.has(text(item?.id)))} onClick={() => onBulkDecision(group, "Rejected")}><ClassicOrderIcon name="x" /> Reject all</button></div></div> : null}
         <div className={`${layout.componentsFrame} ${componentSearch.trim() ? layout.filtered : ""}`} aria-label="Order components">
         {maintenance ? <div className="next-maintenance-parity next-maintenance-details-embed">
           <MaintenanceComponentCards items={group.items} query={componentSearch} onClearSearch={() => setComponentSearch("")} />
@@ -387,13 +384,6 @@ function ReviewDetailsModal({ group, approvalSignatures, activeTab, busyIds, onC
       </div>
       </div>
       {approvalPanel}
-      {compactLegacy && canDecideAll ? <section className={`${approvalStyles.root} ${approvalStyles.compactFooter}`} aria-label="Order approval actions">
-        {componentSearch.trim() ? <p className={approvalStyles.muted}>Applies to all {group.items.length} components, including hidden search results.</p> : null}
-        <div className={approvalStyles.compactActions}>
-          <button className={approvalStyles.rejectButton} type="button" disabled={busyGroup} onClick={() => onBulkDecision(group, "Rejected")}><ClassicOrderIcon name="x" /> Reject all</button>
-          <button className={approvalStyles.legacyApprove} type="button" disabled={busyGroup} onClick={() => onBulkDecision(group, "Approved")}><ClassicOrderIcon name="check" /> Approve all</button>
-        </div>
-      </section> : null}
       {historyOpen && canHistory && historyNumber ? <OrderHistoryTimeline key={historyNumber} number={historyNumber} label={group.orderIdLabel} audience="review" onClose={() => setHistoryOpen(false)} /> : null}
       <OrderDownloadModal
         open={downloadOpen}

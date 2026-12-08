@@ -869,15 +869,15 @@ export async function logMaintenanceDirect({
       technicianName: latest.technicianName,
       logs: history,
     });
+    // The requested serial (if any) is signed material; the technician's
+    // observed serial lives in the log, alongside the other repair evidence.
     const patch = { updated_at: maintenanceLoggedAt };
     if (replaceExisting || appendLog) {
-      patch.serial_number = latest.serialNumber || null;
       patch.resolution_method = latest.resolutionMethod || null;
       patch.actual_issue_description = latest.actualIssueDescription || null;
       patch.repair_action = latest.repairAction || null;
       patch.spare_parts_replaced = history.length ? metaText : null;
     } else {
-      if (latest.serialNumber) patch.serial_number = latest.serialNumber;
       if (latest.resolutionMethod) patch.resolution_method = latest.resolutionMethod;
       if (latest.actualIssueDescription) patch.actual_issue_description = latest.actualIssueDescription;
       if (latest.repairAction) patch.repair_action = latest.repairAction;
@@ -912,7 +912,7 @@ export async function logMaintenanceDirect({
   // second-log conflict on a later row could leave earlier rows saved.
   const planned = ids.map((id) => {
     const built = buildPatch(logById.get(id) || fallbackLog, beforeById.get(id) || {});
-    const detailKeys = ["serial_number", "resolution_method", "actual_issue_description", "repair_action", "spare_parts_replaced"];
+    const detailKeys = ["resolution_method", "actual_issue_description", "repair_action", "spare_parts_replaced"];
     const hasDetailsForRow = replaceExisting || appendLog || detailKeys.some((key) => text(built.patch?.[key]));
     hasAnyDetails = hasAnyDetails || hasDetailsForRow;
     return { id, built, hasDetailsForRow };
@@ -926,7 +926,7 @@ export async function logMaintenanceDirect({
   try {
     for (const { id, built, hasDetailsForRow } of planned) {
       if (!hasDetailsForRow && !moveToArrived && !moveToShipping) continue;
-      const requiredColumns = built.patch?.serial_number ? ["serial_number"] : [];
+      const requiredColumns = [];
       // The metadata column contains the complete first/second log history.
       // Never drop it via the legacy optional-column fallback and report a
       // successful save that actually lost the log.

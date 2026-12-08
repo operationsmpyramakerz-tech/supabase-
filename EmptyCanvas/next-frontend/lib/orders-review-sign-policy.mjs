@@ -5,6 +5,9 @@ export const REVIEW_SIGN_ACTIONS=Object.freeze({
   withdrawproducts:"orders.review.withdraw_products",
   requestmaintenance:"orders.review.request_maintenance",
 });
+export function requiresSignedOrderReview(action) {
+  return action === REVIEW_SIGN_ACTIONS.withdrawproducts || action === REVIEW_SIGN_ACTIONS.requestmaintenance;
+}
 export function reviewSignTarget(orderType,orderLabel){
   const action=REVIEW_SIGN_ACTIONS[String(orderType??"").toLowerCase().replace(/[^a-z]/g,"")];
   const number=/^ORD-([1-9][0-9]{0,9})$/i.exec(String(orderLabel??""))?.[1];
@@ -21,7 +24,10 @@ export function parseReviewSignInput(raw,operation="read"){
   const target={p_number:raw.number,p_action:raw.action,p_operation:operation,p_request:raw.id??null,
     p_revision:null,p_signature:null,p_decision:null,p_reason:null,p_confirmed:false};
   if(operation==="read")return target;
-  if(!["decide","resubmit"].includes(operation)||!id(raw.id)||!revision(raw.revision)||raw.confirmed!==true)
+  // A required-review preview has no persisted cycle until Confirm. Only
+  // these order types may send an explicit null first-decision identifier.
+  const firstDecision=operation==="decide" && requiresSignedOrderReview(raw.action) && raw.id===null;
+  if(!["decide","resubmit"].includes(operation)||(!id(raw.id)&&!firstDecision)||!revision(raw.revision)||raw.confirmed!==true)
     throw reviewSignError("Open the current order and confirm the action.");
   target.p_revision=raw.revision;target.p_confirmed=true;
   if(operation==="resubmit"){
@@ -40,6 +46,8 @@ export function parseReviewSignInput(raw,operation="read"){
   return target;
 }
 export const REVIEW_SIGN_ERRORS=Object.freeze({
+  required_review_roster:[409,"Configure assigned approvers in Signature Settings for this order type."],
+  invalid_workflow:[409,"The assigned approval workflow is unavailable. Check Signature Settings."],
   invalid_request:[400,"Invalid approval request."],not_found:[404,"Approval request not found or outside your current access."],
   forbidden_or_stale:[409,"This action is not available now. Refresh the order and check your permissions."],
   request_closed:[409,"This approval cycle is closed. Refresh the order."],already_decided:[409,"You already made a decision."],

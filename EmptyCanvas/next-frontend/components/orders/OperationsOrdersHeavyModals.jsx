@@ -205,7 +205,7 @@ function normalizeSpareEntries(item = {}) {
 }
 
 function maintenanceIssueText(item = {}) {
-  return text(item?.issueDescription ?? item?.reason) || "—";
+  return text(item?.maintenanceVisitIssue || (item?.issueDescription ?? item?.reason)) || "—";
 }
 
 function visibleIssueDescription(item = {}) {

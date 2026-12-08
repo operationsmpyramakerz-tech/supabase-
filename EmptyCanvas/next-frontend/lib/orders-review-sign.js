@@ -6,7 +6,7 @@ import {verifyApprovalPageAccess} from "./approval-page-access-server";
 import {featureAllowed} from "./feature-permissions-registry";
 import {directPageAccessLevel,directPageMutationAccess} from "./order-action-auth";
 import {invalidateLegacyReviewCaches} from "./orders-review-data";
-import {parseReviewSignInput,reviewSignError,REVIEW_SIGN_ERRORS} from "./orders-review-sign-policy.mjs";
+import {parseReviewSignInput,requiresSignedOrderReview,reviewSignError,REVIEW_SIGN_ERRORS} from "./orders-review-sign-policy.mjs";
 
 export async function reviewSignAction(account,raw,operation){
   const args=parseReviewSignInput(raw,operation);
@@ -22,7 +22,8 @@ export async function reviewSignAction(account,raw,operation){
   if(operation==="decide"&&!canDecide||operation==="resubmit"&&!canResubmit)throw reviewSignError("Edit access is required for this action.",403);
   const actor=signatureMemberId(account), name=String(account.name||account.username||"").trim().slice(0,160);
   if(!name)throw reviewSignError("Account name is unavailable.",403);
-  const result=await rpc("erp_orders_review_sign_v1",{...args,p_actor:actor,p_actor_name:name,p_allow_review:reviewAccess,p_allow_own:ownAccess});
+  const rpcName=requiresSignedOrderReview(args.p_action) ? "erp_orders_review_required_sign_v1" : "erp_orders_review_sign_v1";
+  const result=await rpc(rpcName,{...args,p_actor:actor,p_actor_name:name,p_allow_review:reviewAccess,p_allow_own:ownAccess});
   if(result?.ok!==true){
     const [status,message]=REVIEW_SIGN_ERRORS[result?.code]||[503,"Order approval is unavailable. Check the Phase 5 SQL installation."];
     throw reviewSignError(message,status);

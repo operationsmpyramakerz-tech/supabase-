@@ -478,7 +478,8 @@ export function serializeOperationsOrderDetail(row = {}) {
     orderType,
     orderTypeColor: orderTypeColor(orderType),
     issueDescription: issueDescription || null,
-    serialNumber,
+    maintenanceVisitIssue: text(valueFor(row, ["maintenance_visit_issue"])) || null,
+    serialNumber: latestMaintenanceLog?.serialNumber || serialNumber,
     actualIssueDescription,
     repairAction,
     resolutionMethod,
@@ -584,6 +585,7 @@ export function serializeReviewOrderDetail(row = {}) {
     ...(maintenance ? {
       // Keep the review approval fields untouched; only reuse maintenance-specific details.
       issueDescription: maintenance.issueDescription,
+      maintenanceVisitIssue: maintenance.maintenanceVisitIssue,
       serialNumber: maintenance.serialNumber,
       resolutionMethod: maintenance.resolutionMethod,
       actualIssueDescription: maintenance.actualIssueDescription,
