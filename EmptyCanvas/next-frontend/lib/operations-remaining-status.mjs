@@ -1,4 +1,5 @@
 import { orderHandoffState } from "./order-handoff-policy.mjs";
+import { isPartiallyDeliveredOrder } from "./order-partial-delivery.mjs";
 
 // Old Approved bookmarks use the strict pickup queue for product workspaces.
 // Maintenance remains a review-approved workflow, with no warehouse handoff.
@@ -84,4 +85,14 @@ export function operationsPickupRowMatches({ stage = 1, decision = "", remaining
   const step = Number(stage) || 1;
   if (step >= 5 || decision === "rejected" || Math.abs(Number(remaining) || 0) <= 1e-9) return false;
   return step >= 3 || decision === "approved";
+}
+
+// In All, a partially delivered order also marks components with a full
+// outstanding balance. Keep Pickup, Delivered and Archive quantity views intact.
+export function operationsShowFullyOutstandingQuantity({ tab, group, stage, decision, base, received, delivered, remaining } = {}) {
+  if (tab !== "all" || !isPartiallyDeliveredOrder(group)) return false;
+  if (!operationsPickupRowMatches({ stage, decision, remaining })) return false;
+  return [base, received, delivered, remaining].every(Number.isFinite)
+    && Math.abs(received) <= 1e-9 && Math.abs(delivered) <= 1e-9
+    && Math.abs(base - remaining) <= 1e-9;
 }

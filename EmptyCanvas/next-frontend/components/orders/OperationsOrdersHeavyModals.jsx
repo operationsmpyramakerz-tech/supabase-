@@ -1,7 +1,7 @@
 "use client";
 import { operationsPickupQuantity, orderHandoffState, canStartOperationsReceipt, HANDOFF_LABELS } from "../../lib/order-handoff-policy.mjs";
 
-import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsPickupRowMatches } from "../../lib/operations-remaining-status.mjs";
+import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsPickupRowMatches, operationsShowFullyOutstandingQuantity } from "../../lib/operations-remaining-status.mjs";
 import { operationsDeliveredTransferQuantity } from "../../lib/operations-delivered-transfer.mjs";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -819,10 +819,19 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
       && Math.abs(received) > 1e-9
       && Math.abs(remaining) > 1e-9
       && Math.abs(remaining) < Math.abs(base) - 1e-9;
-    // Preserve the original strikethrough rules in All/Archive.  Delivered
-    // is an actual-quantity view and must always show one plain received qty.
+    const fullyOutstandingInAll = operationsShowFullyOutstandingQuantity({
+      tab,
+      group: { stage: group.stage, hasRemaining: group.hasRemaining, hasReceived: group.hasReceived, maintenance },
+      stage,
+      decision: itemDecision(item),
+      base,
+      received,
+      delivered: Math.abs(deliveredQuantity(item)) || operationsDeliveredTransferQuantity(item),
+      remaining,
+    });
+    // Delivered remains an actual-quantity view, not a balance view.
     const showReceivedDiff = tab === "archive" && receivedWasEdited && Math.abs(received - base) > 1e-9;
-    const qtyMarkup = partialRemainingInAll
+    const qtyMarkup = partialRemainingInAll || fullyOutstandingInAll
       ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(base)}</span><strong className="sv-qty-new">{formatQuantity(remaining)}</strong></span>
       : showReceivedDiff
         ? <span className="sv-qty-diff"><span className="sv-qty-old">{formatQuantity(base)}</span><strong className="sv-qty-new">{formatQuantity(received)}</strong></span>
