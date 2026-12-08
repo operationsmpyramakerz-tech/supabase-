@@ -12,6 +12,8 @@ export const HANDOFF_WORKSPACE_TABS = Object.freeze({
     { key: "preparing", label: "To Prepare", icon: "package" },
     { key: "ready", label: "Ready", icon: "check-circle" },
     { key: "collected", label: "Collected", icon: "truck" },
+    { key: "withdrawal_receiving", label: "Incoming Returns", icon: "log-out" },
+    { key: "withdrawal_received", label: "Returns Received", icon: "check-circle" },
   ],
 });
 
@@ -24,5 +26,8 @@ export function handoffDisplayState(state, mode) {
 
 export function handoffDisplayLabel(state, mode) {
   const display = handoffDisplayState(state, mode);
+  if (display === "withdrawal_receiving") return "Awaiting Warehouse Receipt";
+  if (display === "withdrawal_received") return "Warehouse Received";
+  if (display === "withdrawal_closed") return "Delivered";
   return display === "approved" ? "Approved" : HANDOFF_LABELS[display] || display;
 }

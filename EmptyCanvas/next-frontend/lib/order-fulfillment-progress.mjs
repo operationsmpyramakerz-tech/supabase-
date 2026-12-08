@@ -50,7 +50,9 @@ function completelyDelivered(row) {
 export function productFulfillmentStage(rows, state, { historicalDelivery = false } = {}) {
   const handoff = normal(state);
   if (notApproved.has(handoff)) return 1;
-  if (historicalDelivery === true) return 4;
+  if (historicalDelivery === true || handoff === "withdrawalclosed") return 4;
+  if (["withdrawalreceiving","withdrawalreceived"].includes(handoff)) return 3;
+  if (handoff === "withdrawalpickup") return 2;
   const active = (Array.isArray(rows) ? rows : []).filter(row => !excluded(row));
   if (active.length > 0 && active.every(completelyDelivered)) return 4;
   if (handoff === "collected" || active.some(row => {

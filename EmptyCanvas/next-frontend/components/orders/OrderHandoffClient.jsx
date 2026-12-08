@@ -19,6 +19,9 @@ const statusColors = {
   preparing: ["#DBEAFE", "#1D4ED8", "#BFDBFE"],
   ready: ["#D1FAE5", "#065F46", "#A7F3D0"],
   collected: ["#D1FAE5", "#065F46", "#A7F3D0"],
+  withdrawal_receiving: ["#DBEAFE", "#1D4ED8", "#BFDBFE"],
+  withdrawal_received: ["#D1FAE5", "#065F46", "#A7F3D0"],
+  withdrawal_closed: ["#D1FAE5", "#065F46", "#A7F3D0"],
   approved: ["#D1FAE5", "#065F46", "#A7F3D0"],
 };
 function statusStyle(order, mode) {
@@ -137,8 +140,10 @@ export default function OrderHandoffClient({ mode, initial }) {
     if(busy)return;
     setBusy(true);setModalError("");
     try {
-      await readResponse(await fetch("/next/api/orders/handoff",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities}:{})})}));
-      setSelected(null);setNotice(mode==="accounts"?"Approved — sent to Warehouse.":"Selected quantities prepared — visible to Operations.");
+      const returns = mode === "warehouse" && order.withdrawalReturn === true;
+      const url = returns ? "/next/api/orders/warehouse/withdrawal-receive" : "/next/api/orders/handoff";
+      await readResponse(await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities}:{})})}));
+      setSelected(null);setNotice(returns ? "Warehouse receipt recorded." : mode==="accounts"?"Approved — sent to Warehouse.":"Selected quantities prepared — visible to Operations.");
       await refresh();
     } catch(e){setModalError(e.message);}
     finally {setBusy(false);}

@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
+import WarehouseReturnReceiptForm from "./WarehouseReturnReceiptForm";
 import WarehousePreparationForm from "./WarehousePreparationForm";
 import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 import OrderProgressTrack from "./OrderProgressTrack";
@@ -52,7 +53,10 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const accounts = mode === "accounts";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
   const headingId = `handoff-${mode}-order-title`;
-  const canDecide = !loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0));
+  const withdrawalReturn = !accounts && order.withdrawalReturn === true;
+  const canReceiveWithdrawal = !loading && canAct && withdrawalReturn && permissions?.mark_ready === true &&
+    order.state === "withdrawal_receiving" && order.items.some(item => Number(item.inTransitQty) > 0);
+  const canDecide = canReceiveWithdrawal || (!loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0)));
   const [confirming, setConfirming] = useState(false);
   const [query, setQuery] = useState("");
   const [sortMode, setSortMode] = useState("no-tag");
@@ -129,7 +133,8 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
               aria-label={`Product link unavailable for ${item.name}`} aria-expanded={missingLinkId === item.id}
               onClick={() => setMissingLinkId(previous => previous === item.id ? null : item.id)}><ClassicOrderIcon name="external-link"/></button>}
         </div>
-        <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div>
+        {withdrawalReturn ? <div className="co-item-sub">Received: {item.warehouseReceivedQty} · In transit: {item.inTransitQty} · Pending pickup: {item.pickupQty}</div>
+          : <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div>}
         {!url && missingLinkId === item.id ? <small className="handoff-component-link-note" role="status">No link is saved for this component.</small> : null}
       </div>
       <div className={layout.quantity}><span>QTY</span><strong>{Math.abs(Number(item.qty)||0)}</strong></div>
@@ -142,7 +147,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
         <button type="button" ref={close} className={layout.operationsClose} aria-label="Close order details" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
-        {preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
+        {preparing && withdrawalReturn ? <WarehouseReturnReceiptForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
         <div className="co-modal-scroll-region">
           {loadingContent ? <HandoffLoadingBody/> : <>
           <div className={layout.toolbar}>
@@ -164,7 +169,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
             <ProgressiveOrderGroups groups={groups} mode={sortMode} query={query} sourceCount={order.items.length}
               onClearSearch={() => setQuery("")} resetKey={JSON.stringify([order.orderNumber, sortMode, query])} renderItem={renderItem}/>
           </div>
-          <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div>
+          {!withdrawalReturn ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
           {!accounts && order.state==="preparing" && !order.managedPreparation ? <div className="oh-error" role="status">Install the Warehouse preparation database update to select ready quantities.</div> : null}
           {order.accountsAt && !approvalSignatures.length ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
           {order.warehouseAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Last preparation" : "Ready for Pickup"}</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
@@ -179,7 +184,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
             <div className="oh-confirm"><strong>Confirm financial approval?</strong><div>
               <button type="button" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
               <button type="button" className="oh-primary" disabled={busy} onClick={() => onConfirm(order)}>{busy ? "Saving…" : "Confirm"}</button>
-            </div></div> : <button type="button" className="oh-primary" disabled={busy} onClick={() => setConfirming(true)}>{accounts ? "Approve" : "Mark as Ready for Pickup"}</button> : null}
+            </div></div> : <button type="button" className="oh-primary" disabled={busy} onClick={() => setConfirming(true)}>{accounts ? "Approve" : withdrawalReturn ? "Received in Warehouse" : "Mark as Ready for Pickup"}</button> : null}
         </footer> : null}
         </>}
       </section>

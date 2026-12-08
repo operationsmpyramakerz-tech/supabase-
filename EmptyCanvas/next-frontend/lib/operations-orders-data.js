@@ -12,8 +12,9 @@ import { validateWholeOperationsOrder } from "./operations-whole-order-policy.mj
 import { performAtomicOrderAction, useAtomicOrderActions } from "./order-atomic-actions";
 import { parseStrictImageDataUrl } from "./strict-upload-image.mjs";
 import { isTrustedLegacyAdmin } from "./admin-identity-policy.mjs";
+import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { deleteById, deleteByIds, getSupabaseConfig, insert, isSupabaseConfigured, select, selectAll, supabaseRequest, updateById, updateByIds, uploadStorageObject } from "./supabase-rest";
+import { deleteById, deleteByIds, deleteStorageObjects, rpc, getSupabaseConfig, insert, isSupabaseConfigured, select, selectAll, supabaseRequest, updateById, updateByIds, uploadStorageObject } from "./supabase-rest";
 import { enrichOrderDetailGrouping, loadRawOrderRowsByIds, serializeOperationsOrderDetail } from "./order-details-data";
 import { enrichMaintenanceDetailProducts } from "./maintenance-detail-enrichment";
 import { getProductsCatalog } from "./products-service";
@@ -1199,8 +1200,9 @@ export async function createOperationsRepeatOrder({
       quantity_received_by_operations: 0,
       quantity_remaining: qty,
       status: "Under Supervision",
-      sv_approval: "Approved",
+      sv_approval: mode === "create-withdrawal" ? "Not started" : "Approved",
       team_member_name: teamMemberName || null,
+      ...(mode === "create-withdrawal" && sourceRow.team_member_id ? { team_member_id: sourceRow.team_member_id } : {}),
       issue_description: text(item?.issueDescription)
         || text(operationsValueFor(sourceRow, ["issue_description", "Issue Description"]))
         || null,
@@ -2740,6 +2742,75 @@ function opsReceiptUploadInput(dataUrls = [], filenames = []) {
 
 function opsReceiptStoragePath(file = {}, index = 0) {
   return `delivery-receipts/${Date.now()}-${index + 1}-${Math.random().toString(36).slice(2, 10)}.${text(file?.safeExt) || "jpg"}`;
+}
+
+// Do not reuse Mark Arrived: for legacy Withdraw Products it posts the
+// negative Stocktaking entry, which this dedicated workflow did at pickup.
+export async function commitWithdrawalReturn({ account, actor, action, body }) {
+  if (tableName() !== "orders" || opsStockTableName() !== "stocktaking") {
+    throw directOperationsMutationError("Withdrawal requires the standard ERP order and Stocktaking tables.", 503);
+  }
+  const ids = [...new Set((Array.isArray(body?.orderIds) ? body.orderIds : []).map(text))];
+  const number = text(body?.orderNumber);
+  const revision = text(body?.withdrawalRevision);
+  const quantities = body?.quantities;
+  if (!/^[1-9]\d{0,9}$/.test(number) || !/^[a-f0-9]{32}$/.test(revision) ||
+      !ids.length || ids.length > 500 || ids.some(id => !/^[1-9]\d{0,19}$/.test(id)) ||
+      !["pickup", "close"].includes(action)) {
+    throw directOperationsMutationError("Invalid Withdrawal. Reopen the order and try again.", 400);
+  }
+  if (action === "pickup" && (!quantities || Array.isArray(quantities) || typeof quantities !== "object" ||
+      !Object.keys(quantities).length || Object.keys(quantities).length > ids.length ||
+      Object.entries(quantities).some(([id, qty]) => !ids.includes(id) || typeof qty !== "number" ||
+        !Number.isFinite(qty) || qty <= 0 || qty > 1e9))) {
+    throw directOperationsMutationError("Enter valid quantities for this pickup.", 400);
+  }
+  const raw = await loadOperationRowsByIds(ids);
+  if (!raw || raw.rows.length !== ids.length || raw.rows.some(row =>
+      text(row.order_number) !== number || orderTypeKey(row.order_type) !== "withdrawproducts")) {
+    throw directOperationsMutationError("The Withdrawal could not be verified.", 409);
+  }
+  const files = body?.orderReceiptDataUrls;
+  if (!Array.isArray(files) || files.length < 1 || files.length > 5 || files.some(v => typeof v !== "string") ||
+      files.reduce((sum,v)=>sum+v.length,0) > 4_000_000) {
+    throw directOperationsMutationError("Choose one to five receipt photos. Use smaller images or fewer photos.", 400);
+  }
+  const bucketName = text(getSupabaseConfig()?.storageBucket);
+  if (!bucketName) throw directOperationsMutationError("Receipt photo storage is not configured.", 503);
+  const inputs = opsReceiptUploadInput(files, body?.orderReceiptFilenames);
+  const photos = [], paths = [];
+  let submitted = false;
+  try {
+    for (const file of inputs) {
+      const path = `withdrawal-receipts/${action}/${randomUUID()}.${file.safeExt}`;
+      const stored = await uploadStorageObject(path, file.buffer, { contentType: file.contentType, bucketName, upsert: false });
+      if (!stored?.publicUrl) throw directOperationsMutationError("The receipt photo could not be stored.", 503);
+      paths.push(path);
+      photos.push({ name: file.cleanName, url: stored.publicUrl });
+    }
+    submitted = true;
+    const result = await rpc("erp_withdrawal_return_v1", {
+      p_actor: actor, p_number: number, p_action: action, p_revision: revision,
+      p_ids: ids, p_quantities: action === "pickup" ? quantities : {}, p_photos: photos,
+    }, { profileName: "orders.withdrawal." + action });
+    if (result?.ok !== true) throw directOperationsMutationError("Withdrawal status is uncertain. Reopen the order before retrying.", 503);
+    if (action === "pickup") {
+      invalidateStocktakingReadCaches();
+      await upstashDeleteOperationsKeys(["cache:api:b2b:school-stock:supabase:v1"]).catch(() => false);
+    }
+    await invalidateLegacyOperationsCaches(account).catch(() => {});
+    return result;
+  } catch (error) {
+    // Do not remove a possibly committed receipt when a connection drops.
+    if (paths.length && (!submitted || ["22023","23514","42501","PGRST202"].includes(error?.details?.code))) {
+      await deleteStorageObjects(paths, { bucketName }).catch(() => {});
+    }
+    if (error?.details?.code === "PGRST202") throw directOperationsMutationError("Install the Withdrawal workflow SQL before using this action.", 503);
+    if (["22023","23514","42501"].includes(error?.details?.code)) {
+      throw directOperationsMutationError(error.message, error.details.code === "42501" ? 403 : 409);
+    }
+    throw error;
+  }
 }
 
 export async function markOperationsArrived({

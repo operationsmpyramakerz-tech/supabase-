@@ -16,7 +16,7 @@ async function eligibleOrder(actor, number) {
   if (!validHistoryNumber(number)) fail("Invalid order number.", 400);
   const result = await loadExactHandoffOrder(actor, "warehouse", number);
   const order = result.orders.find(item => String(item.orderNumber) === String(number));
-  if (!order || !["preparing","ready","collected"].includes(order.state)) fail("Order is not available in Warehouse Orders.", 404);
+  if (!order || !["preparing","ready","collected","withdrawal_receiving","withdrawal_received","withdrawal_closed"].includes(order.state)) fail("Order is not available in Warehouse Orders.", 404);
   return { ...warehouseOrderProjection(order), canAct: result.canAct === true };
 }
 

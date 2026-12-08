@@ -26,7 +26,7 @@ export async function handoffGate(mode, action = "view") {
 }
 
 export async function loadHandoffOrders(actor, mode, { tab = "all", query = "", cursor = null } = {}) {
-  const tabs = mode === "accounts" ? ["all", "pending_accounts", "approved"] : ["all", "preparing", "ready", "collected"];
+  const tabs = mode === "accounts" ? ["all", "pending_accounts", "approved"] : ["all", "preparing", "ready", "collected", "withdrawal_receiving", "withdrawal_received"];
   if (!tabs.includes(tab) || String(query).length > 120 || (cursor !== null && !/^[1-9]\d{0,9}$/.test(String(cursor)))) error("Invalid order filter.", 400);
   const payload = await rpc("erp_order_handoff_list_v1", {
     p_member: actor, p_mode: mode, p_tab: tab, p_query: String(query), p_cursor: cursor === null ? null : Number(cursor),
@@ -38,7 +38,7 @@ export async function loadHandoffOrders(actor, mode, { tab = "all", query = "", 
 // Browse lists with a separate cursor contract. Keep the old list RPC for
 // the exact-read compatibility fallback and for rolling deployments only.
 async function loadHandoffListPage(actor, mode, { tab = "all", query = "", cursor = null } = {}) {
-  const tabs = mode === "accounts" ? ["all", "pending_accounts", "approved"] : ["all", "preparing", "ready", "collected"];
+  const tabs = mode === "accounts" ? ["all", "pending_accounts", "approved"] : ["all", "preparing", "ready", "collected", "withdrawal_receiving", "withdrawal_received"];
   if (!tabs.includes(tab) || String(query).length > 120 || (cursor !== null && !/^[1-9]\d{0,9}$/.test(String(cursor)))) error("Invalid order filter.", 400);
   try {
     const payload = await rpc("erp_order_handoff_page_v2", {
@@ -124,6 +124,10 @@ export async function attachHandoffStates(items, { timeoutMs } = {}) {
     if (!relevant(item)) return item;
     const state = states[String(item.orderIdNumber)];
     return { ...item, handoffState: typeof state === "string" ? state : state?.state || "unavailable",
+      ...(state?.withdrawalReturn === true ? { withdrawalReturn: true, withdrawalCanClose: state.canClose === true,
+        withdrawalRevision: state.revision,
+        withdrawalWarehouseQty: Number(state.movementById?.[String(item.id)]?.warehouseReceivedQty || 0),
+        withdrawalTransitQty: Number(state.movementById?.[String(item.id)]?.inTransitQty || 0) } : {}),
       ...(state?.managed === true ? { managedPreparation: true, handoffRevision: state.revision,
         warehouseReadyQty: Number(state.readyById?.[String(item.id)] || 0),
         completeBeforeDelivery: state.completeBeforeDelivery === true } : {}) };
@@ -146,10 +150,10 @@ export function warehouseOrderPermissions(account) {
 // keep that guarantee even if the upstream payload gains additional fields.
 export function warehouseOrderProjection(order) {
   const { orderNumber, owner, type, state, created, delivery, reason, priority, revision,
-    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery, managedPreparation, preparationTabs } = order;
+    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery, managedPreparation, preparationTabs, withdrawalReturn, canClose } = order;
   return { orderNumber, owner, type, state, created, delivery, reason, priority, revision,
-    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery, managedPreparation, preparationTabs,
-    items: Array.isArray(order.items) ? order.items.map(({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty }) => ({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty })) : [] };
+    accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery, managedPreparation, preparationTabs, withdrawalReturn, canClose,
+    items: Array.isArray(order.items) ? order.items.map(({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty, pickedQty, warehouseReceivedQty, inTransitQty, pickupQty }) => ({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty, pickedQty, warehouseReceivedQty, inTransitQty, pickupQty })) : [] };
 }
 
 export async function loadHandoffWorkspace(account, actor, mode, options = {}) {

@@ -311,7 +311,8 @@ function buildGroups(rows) {
     const hasApproved = summaryItem ? Boolean(summaryItem._groupHasApproved) : decisions.includes("approved");
     const hasRejected = summaryItem ? Boolean(summaryItem._groupHasRejected) : decisions.includes("rejected");
     const stage = operationsEffectiveApprovalStage(rawStage, hasApproved, hasRejected);
-    const hasRemaining = summaryItem ? Boolean(summaryItem._groupHasRemaining) : group.items.some((item) => Math.abs(remainingQuantity(item)) > 1e-9);
+    const withdrawalClosed = group.items.some(item => item.withdrawalReturn && item.handoffState === "withdrawal_closed");
+    const hasRemaining = !withdrawalClosed && (summaryItem ? Boolean(summaryItem._groupHasRemaining) : group.items.some((item) => Math.abs(remainingQuantity(item)) > 1e-9));
     const hasReceived = summaryItem ? Boolean(summaryItem._groupHasReceived) : group.items.some((item) => Math.abs(receivedQuantity(item)) > 1e-9);
     const hasShipping = group.items.some((item) => statusIndex(item?.status) === 3 && Math.abs(receivedQuantity(item)) > 1e-9);
     const receiptEntries = [];
@@ -570,7 +571,8 @@ function StatusPill({ group, tab = "", className = "co-status-btn" }) {
     const colors = handoff === "ready" || handoff === "collected" ? STATUS_COLORS.approved : handoff === "preparing" ? STATUS_COLORS.received : STATUS_COLORS["under-supervision"];
     return <span className={className} style={{ "--tag-bg": colors.bg, "--tag-fg": colors.fg, "--tag-border": colors.bd }}>{HANDOFF_LABELS[handoff] || "Handoff pending"}</span>;
   }
-  const forceShipping = tab === "received" && (group.stage === 3 || group.hasShipping);
+  const forceShipping = (tab === "received" && (group.stage === 3 || group.hasShipping)) ||
+     (group.stage === 3 && group.items.some(item => item.withdrawalReturn));
   const partialDelivered = (tab === "all" || tab === "delivered") && isPartiallyDeliveredOrder({
     stage: group.stage,
     hasRemaining: group.hasRemaining,
@@ -1004,10 +1006,10 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
 
   async function beginAction(action, group) {
     if (action === "reject") return;
-    const permissionAction = ({ "technical-visit": "ship", "send-to-stock": "send_to_stock", deliver: "receive",
+    const permissionAction = action === "receive" && group.actionScope === "withdrawal-return" ? "ship" : ({ "technical-visit": "ship", "send-to-stock": "send_to_stock", deliver: "receive",
       "maintenance-deliver": "receive", archive: "edit", unarchive: "edit", delete: "delete" })[action] || action;
     if (permissions?.[permissionAction] === false || !orderCardAllows(scopePolicy, permissionAction, group)) return;
-    if (["deliver", "maintenance-deliver"].includes(action)
+    if ((["deliver", "maintenance-deliver"].includes(action) || (action === "receive" && group.actionScope === "withdrawal-return"))
       && (permissions?.upload_receipt === false || !orderCardAllows(scopePolicy, "upload_receipt", group))) return;
     setActionError("");
     setDeleteError("");
@@ -1116,6 +1118,25 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
         await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, { action: "approval", ids: group.orderIds, decision: "Approved" });
         loadingSuccessMessage = "Order approved by operations.";
         await completeAction("Order approved by operations.", isMaintenance(type) ? "approved" : "all");
+      } else if ((action === "receive" && group.actionScope === "withdrawal-return") ||
+                 (action === "deliver" && group.actionScope === "withdrawal-return")) {
+        const pickup = action === "receive";
+        const files = Array.isArray(payload?.files) ? payload.files : [];
+        if (!files.length || files.length > 5) throw new Error("Choose one to five photos of the correct handoff receipt.");
+        const quantities = pickup ? Object.fromEntries(Object.entries(payload.quantities || {})
+          .map(([id, qty]) => [id, Number(qty)]).filter(([,qty])=>Number.isFinite(qty) && qty > 0)) : {};
+        if (pickup && !Object.keys(quantities).length) throw new Error("Enter the received quantity for at least one component.");
+        const images = await Promise.all(files.map(file => fileToOptimizedDataUrl(file)));
+        if (images.reduce((sum, image) => sum + image.length, 0) > 4_000_000)
+          throw new Error("These photos are too large together. Use smaller images or fewer photos.");
+        await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, {
+          action: pickup ? "withdrawal-pickup" : "withdrawal-close",
+          orderIds: group.orderIds, orderNumber: group.withdrawalNumber, withdrawalRevision: group.withdrawalRevision,
+          quantities, orderReceiptDataUrls: images,
+          orderReceiptFilenames: files.map(file => file.name),
+        });
+        loadingSuccessMessage = pickup ? "Pickup confirmed. Stocktaking debited; sent to Warehouse." : "Withdrawal marked delivered to Warehouse.";
+        await completeAction(loadingSuccessMessage, pickup ? "received" : "delivered");
       } else if (action === "receive") {
         const quantities = {};
         const preparedReceipt = group.actionScope === "prepared-receipt";

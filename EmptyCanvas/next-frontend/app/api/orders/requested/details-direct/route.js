@@ -1,3 +1,4 @@
+import { rpc } from "../../../../../lib/supabase-rest";
 import { NextResponse } from "next/server";
 import { attachProductOrderProgress } from "../../../../../lib/order-fulfillment-progress-server";
 import { performance } from "node:perf_hooks";
@@ -67,7 +68,19 @@ export async function POST(request) {
   try {
     await assertOrderIdsInScope(gate.account, "orders.operations.details", orderIds);
     const items = await loadOperationsOrderDetails(orderIds, { timings: stages });
-    if (Array.isArray(items)) return noStore(hideOrderReceiptFiles(await attachProductOrderProgress(items, { enrichHandoff: true }), featureAllowed(gate.account, "orders.documents.view_receipts")), { headers: timing(performance.now() - detailsStartedAt, stages) });
+    if (Array.isArray(items)) {
+      const allowPhotos = featureAllowed(gate.account, "orders.documents.view_receipts");
+      const enriched = await attachProductOrderProgress(items, { enrichHandoff: true });
+      const first = enriched[0];
+      const number = String(first?.orderIdNumber ?? "");
+      if (allowPhotos && /^[1-9]\d{0,9}$/.test(number) && first.withdrawalReturn &&
+          enriched.every(item => item.withdrawalReturn && String(item.orderIdNumber) === number)) {
+        const receipts = await rpc("erp_withdrawal_receipt_history_v1", { p_number: number },
+          { profileName: "orders.withdrawal.receipts", timeoutMs: 2000 }).catch(() => null);
+        if (Array.isArray(receipts)) enriched[0] = { ...first, withdrawalReceipts: receipts };
+      }
+      return noStore(hideOrderReceiptFiles(enriched, allowPhotos), { headers: timing(performance.now() - detailsStartedAt, stages) });
+    }
     return noStore({ error: "Operations Orders direct Supabase data is unavailable." }, { status: 503, headers: timing(performance.now() - detailsStartedAt, stages) });
   } catch (error) {
     return noStore(

@@ -1,3 +1,4 @@
+import { rpc } from "../../../../../lib/supabase-rest";
 import { NextResponse } from "next/server";
 import { handoffGate, warehouseOrderPermissions } from "../../../../../lib/order-handoff-server";
 import { loadWarehouseOrderSnapshot, loadWarehouseOrderHistory, assertWarehouseOrderFresh } from "../../../../../lib/warehouse-order-details-server";
@@ -36,6 +37,29 @@ export async function GET(request, context) {
 export async function POST(request, context) {
   try {
     const { action } = await context.params;
+    if (action === "withdrawal-receive") {
+      const { actor } = await handoffGate("warehouse", "mark_ready");
+      await handoffGate("warehouse", "view_details");
+      const body = await readReviewSignRequest(request);
+      if (!/^[1-9]\d{0,9}$/.test(String(body.orderNumber)) || !/^[a-f0-9]{32}$/.test(String(body.revision)) ||
+          !body.quantities || Array.isArray(body.quantities) || typeof body.quantities !== "object" ||
+          !Object.keys(body.quantities).length || Object.keys(body.quantities).length > 500 ||
+          Object.entries(body.quantities).some(([id, qty]) => !/^[1-9]\d{0,19}$/.test(id) ||
+            typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > 1e9)) {
+        return respond({ error: "Enter valid Warehouse receipt quantities." }, 400);
+      }
+      try {
+        return respond(await rpc("erp_withdrawal_return_v1", {
+          p_actor: actor, p_number: String(body.orderNumber), p_action: "check-in", p_revision: body.revision,
+          p_ids: [], p_quantities: body.quantities, p_photos: [],
+        }, { profileName: "orders.withdrawal.check-in" }));
+      } catch (error) {
+        if (["22023","23514","42501"].includes(error?.details?.code)) {
+          return respond({ error: error.message }, error.details.code === "42501" ? 403 : 409);
+        }
+        throw error;
+      }
+    }
     if (action !== "export") return respond({ error: "Unsupported action." }, 404);
     const { actor, account } = await handoffGate("warehouse", "export");
     const body = await readReviewSignRequest(request);

@@ -286,7 +286,8 @@ function buildGroups(rows) {
     const hasApproved = summaryItem ? Boolean(summaryItem._groupHasApproved) : decisions.includes("approved");
     const hasRejected = summaryItem ? Boolean(summaryItem._groupHasRejected) : decisions.includes("rejected");
     const stage = operationsEffectiveApprovalStage(rawStage, hasApproved, hasRejected);
-    const hasRemaining = summaryItem ? Boolean(summaryItem._groupHasRemaining) : group.items.some((item) => Math.abs(remainingQuantity(item)) > 1e-9);
+    const withdrawalClosed = group.items.some(item => item.withdrawalReturn && item.handoffState === "withdrawal_closed");
+    const hasRemaining = !withdrawalClosed && (summaryItem ? Boolean(summaryItem._groupHasRemaining) : group.items.some((item) => Math.abs(remainingQuantity(item)) > 1e-9));
     const hasReceived = summaryItem ? Boolean(summaryItem._groupHasReceived) : group.items.some((item) => Math.abs(receivedQuantity(item)) > 1e-9);
     const hasShipping = group.items.some((item) => statusIndex(item?.status) === 3 && Math.abs(receivedQuantity(item)) > 1e-9);
     const receiptEntries = [];
@@ -518,8 +519,12 @@ function OperationsApprovalSummary({ signatures }) {
 function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose, onAction, onExport, orderOptions = [], editMode, onPatchEditItem, onUpsertEditAddition, onDeleteEditItem, onSelectEditCreator, onSaveEdit, onCancelEdit, permissions = {} }) {
   const router = useRouter();
   const permitted = (key) => permissions[key] !== false;
-  const canEditMenu = permissions.edit === true;
-  const canDeleteMenu = permissions.delete === true;
+  const returnRow = group.items.find(item => item.withdrawalReturn);
+  const movedReturn = returnRow && group.stage >= 3;
+  const returnReceiptLog = group.items.find(item => Array.isArray(item.withdrawalReceipts))?.withdrawalReceipts || [];
+  const pickupReceipts = returnReceiptLog.filter(entry => entry.action === "pickup");
+  const canEditMenu = permissions.edit === true && !movedReturn;
+  const canDeleteMenu = permissions.delete === true && !movedReturn;
   const [moreOpen, setMoreOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -606,7 +611,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
       && (statusIndex(item?.status) < 4 || orderTypeKey(group.orderType) === "requestproducts"))) || exemptReceipt
   );
   const deliveryEligible = item => !item.completeBeforeDelivery || Math.abs(remainingQuantity(item))<=1e-9;
-  const canDeliver = tab === "received" && (maintenance || orderTypeKey(group.orderType) !== "requestproducts"
+  const canDeliver = returnRow ? (tab === "received" || tab === "all") && returnRow.withdrawalCanClose : tab === "received" && (maintenance || orderTypeKey(group.orderType) !== "requestproducts"
     ? shipping && (maintenance || group.items.some(item=>statusIndex(item?.status)===3 && deliveryEligible(item)))
     : (shipping || group.hasShipping) && group.items.some((item) => statusIndex(item?.status) === 3 && Math.abs(receivedQuantity(item)) > 1e-9 && deliveryEligible(item)));
   const completedDelivery = tab === "delivered" && delivered && !group.hasRemaining;
@@ -787,7 +792,10 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
   const managedPickup = outstandingItems.some(item=>item.managedPreparation);
   const pickupActionItems = managedPickup ? outstandingItems : initialPickupItems.length ? initialPickupItems
     : outstandingItems.filter(item => statusIndex(item?.status) === 3 || orderTypeKey(group.orderType) === "requestproducts");
-  const receiveActionGroup = (tab === "pickup" || exemptReceipt) ? {
+  const returnActionGroup = returnRow ? { ...group, actionScope: "withdrawal-return",
+    withdrawalNumber: String(returnRow.orderIdNumber), withdrawalRevision: returnRow.withdrawalRevision } : null;
+  const receiveActionGroup = returnActionGroup && tab === "pickup" ? { ...returnActionGroup, items: pickupActionItems }
+    : (tab === "pickup" || exemptReceipt) ? {
     ...group,
     actionScope: managedPickup ? "prepared-receipt" : group.stage >= 3 && initialPickupItems.length === 0 && orderTypeKey(group.orderType) === "requestproducts"
       ? "remaining-batch" : undefined,
@@ -868,6 +876,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
           {/^https?:\/\//i.test(safeUrl) ? <a className="co-item-link" href={safeUrl} target="_blank" rel="noopener noreferrer" title="Open link" aria-label={`Open link for ${itemName}`} onClick={(event) => event.stopPropagation()}><ClassicOrderIcon name="external-link" /></a> : null}
         </div>
         {!maintenance ? <div className="co-item-sub">Unit: {formatMoney(item?.unitPrice ?? item?.unit_price ?? item?.price)} · Total: {formatMoney(displayTotal)}</div> : null}
+        {item.withdrawalReturn && !isEditing ? <div className="co-item-sub">Warehouse received: {item.withdrawalWarehouseQty} · In transit: {item.withdrawalTransitQty}</div> : null}
         {!maintenance && visibleIssueDescription(item) ? <div className="co-item-issue-desc">{visibleIssueDescription(item)}</div> : null}
         {text(item?.actualIssueDescription) ? <div className="co-item-issue-desc"><b>Actual issue:</b> {text(item.actualIssueDescription)}</div> : null}
         {text(item?.repairAction) ? <div className="co-item-issue-desc"><b>Repair:</b> {text(item.repairAction)}</div> : null}
@@ -876,12 +885,12 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
     </div>;
   };
 
-  const workflowActions = !isEditing && ((canReceive && permitted("ship")) || (canDeliver && permitted("receive")) || (canSendToStock && permitted("send_to_stock")) || (canCreateWithdrawal && permitted("withdrawal")) || (canCreateDelivery && permitted("delivery")) || (maintenance && tab === "approved" && group.stage === 2 && !archived && permitted("maintenance_log"))) ? (
+  const workflowActions = !isEditing && ((canReceive && permitted("ship") && (!returnRow || permitted("upload_receipt"))) || (canDeliver && permitted("receive")) || (canSendToStock && permitted("send_to_stock")) || (canCreateWithdrawal && permitted("withdrawal")) || (canCreateDelivery && permitted("delivery")) || (maintenance && tab === "approved" && group.stage === 2 && !archived && permitted("maintenance_log"))) ? (
           <div className="co-modal-actions ro-actions order-detail-workflow-actions">
-            {canReceive && permitted("ship") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("receive", receiveActionGroup)} disabled={busy}><ClassicOrderIcon name="truck" />Received by operations</button> : null}
+            {canReceive && permitted("ship") && (!returnRow || permitted("upload_receipt")) ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("receive", receiveActionGroup)} disabled={busy}><ClassicOrderIcon name="truck" />Received by operations</button> : null}
             {maintenance && tab === "approved" && group.stage === 2 && !archived ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("technical-visit", group)} disabled={busy}><ClassicOrderIcon name="tool" />Request Technical Visit</button> : null}
             {maintenance && tab === "approved" && group.stage === 2 && !archived && permitted("maintenance_log") ? <button type="button" className="ro-action-btn ro-action-btn--light" onClick={() => onAction("maintenance-log", group)} disabled={busy}><ClassicOrderIcon name="clipboard" />Log Maintenance</button> : null}
-            {canDeliver && permitted("receive") && permitted("upload_receipt") && (!maintenance || permitted("maintenance_arrive")) ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction(maintenance ? "maintenance-deliver" : "deliver", maintenance ? group : shippingActionGroup)} disabled={busy}><ClassicOrderIcon name="check-circle" />Mark as Delivered</button> : null}
+            {canDeliver && permitted("receive") && permitted("upload_receipt") && (!maintenance || permitted("maintenance_arrive")) ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction(maintenance ? "maintenance-deliver" : "deliver", maintenance ? group : returnActionGroup || shippingActionGroup)} disabled={busy}><ClassicOrderIcon name="check-circle" />{returnRow ? "Delivered to Warehouse" : "Mark as Delivered"}</button> : null}
             {canSendToStock && permitted("send_to_stock") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("send-to-stock", deliveredActionGroup)} disabled={busy}><ClassicOrderIcon name="package" />Send to Stock</button> : null}
             {canCreateWithdrawal && permitted("withdrawal") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("withdrawal", deliveredActionGroup)} disabled={busy}><ClassicOrderIcon name="repeat" />Create Withdrawal</button> : null}
             {canCreateDelivery && permitted("delivery") ? <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onAction("delivery", group)} disabled={busy}><ClassicOrderIcon name="package" />Create Delivery</button> : null}
@@ -916,6 +925,16 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
         </div>
         <OrderProgressTrack stage={orderDetailsProgressStage(group, group.stage)} />
         <div className="co-modal-body">
+          {pickupReceipts.length ? <div className="co-modal-meta">
+            <div className="co-meta-row"><strong>Pickup receipts from owner</strong></div>
+            {pickupReceipts.map((entry, batch) => <div className="co-meta-row" key={batch}>
+              <span>{entry.actor} · {formatDate(entry.at)}</span>
+              <span>{(entry.photos || []).filter(file => /^https?:\/\//i.test(file.url || "")).map((file, index) =>
+                <a className="next-operations-receipt-meta__link" key={index} href={file.url} target="_blank" rel="noopener noreferrer">
+                  <ClassicOrderIcon name="image"/>{file.name}
+                </a>)}</span>
+            </div>)}
+          </div> : null}
           {(group.receiptNumber || group.operationsByName || group.receiptEntries.length || group.rejectedReason) ? <div className="co-modal-meta">
             {group.receiptNumber ? <div className="co-meta-row"><span>Store Receipt Number</span><strong>{group.receiptNumber}</strong></div> : null}
             {(group.operationsByName || group.receiptEntries.length) ? (
@@ -923,7 +942,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
                 {group.operationsByName ? <div className="co-meta-row"><span>Received by</span><strong>{group.operationsByName}</strong></div> : null}
                 {group.receiptEntries.length ? (
                   <div className="co-meta-row next-operations-receipt-meta">
-                    <span>Receipt photos</span>
+                    <span>{returnRow ? "Warehouse receipt photos" : "Receipt photos"}</span>
                     <strong className="next-operations-receipt-meta__links">
                       {group.receiptEntries.map((entry, index) => (
                         <a
@@ -1779,6 +1798,8 @@ function DeleteConfirmationModal({ state, busy, error, onCancel, onConfirm }) {
 
 function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
   const group = state?.group;
+  const returnPickup = group?.actionScope === "withdrawal-return";
+  const [pickupPhotos, setPickupPhotos] = useState([]);
   const [receiptNumber, setReceiptNumber] = useState("");
   const [issueDescription, setIssueDescription] = useState("");
   const [quantities, setQuantities] = useState({});
@@ -1794,6 +1815,7 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
     setIssueDescription("");
     setSearchQuery("");
     setLegacyLinkConfirmed(false);
+    setPickupPhotos([]);
   }, [group]);
   if (!group) return null;
   const searchNeedle = lower(searchQuery);
@@ -1850,16 +1872,21 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
     });
   };
   return <div className="co-submodal-overlay is-open next-operations-receive-modal" aria-hidden="false">
-    <form className="co-submodal-dialog next-operations-receive-dialog" role="dialog" aria-modal="true" aria-labelledby="operations-receive-title" onSubmit={(event) => { event.preventDefault(); onSubmit({ receiptNumber, issueDescription, quantities, legacyLinkConfirmed: needsLegacyReview && legacyLinkConfirmed }); }}>
+    <form className="co-submodal-dialog next-operations-receive-dialog" role="dialog" aria-modal="true" aria-labelledby="operations-receive-title" onSubmit={(event) => { event.preventDefault(); if (!returnPickup || (pickupPhotos.length && pickupPhotos.length <= 5)) onSubmit({ receiptNumber, issueDescription, quantities, files: pickupPhotos, legacyLinkConfirmed: needsLegacyReview && legacyLinkConfirmed }); }}>
       <div className="co-submodal-header next-operations-receive-header">
         <div className="req-edit-icon"><ClassicOrderIcon name="truck" /></div>
-        <div><div className="co-submodal-title" id="operations-receive-title">Receive components</div><div className="co-submodal-sub">{group.actionScope==="prepared-receipt"?"Receive only the quantities prepared by Warehouse.":"Confirm the receipt details and the quantity received now."}</div></div>
+        <div><div className="co-submodal-title" id="operations-receive-title">Receive components</div><div className="co-submodal-sub">{returnPickup ? "Receive from the order owner. Confirming deducts these quantities from their Stocktaking." : group.actionScope==="prepared-receipt"?"Receive only the quantities prepared by Warehouse.":"Confirm the receipt details and the quantity received now."}</div></div>
       </div>
       <div className="co-submodal-body next-operations-receive-body">
-        <div className="next-operations-receive-fields">
+        {returnPickup ? <label className="co-submodal-field">
+          <span className="co-submodal-label">Pickup receipt from the owner <em>Required</em></span>
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple required disabled={busy}
+            onChange={event => setPickupPhotos(Array.from(event.target.files || []))}/>
+          {pickupPhotos.length > 5 ? <span role="alert">Choose no more than five photos.</span> : null}
+        </label> : <div className="next-operations-receive-fields">
           <label className="next-operations-receive-field"><span className="co-submodal-label">Receipt number <em>Optional</em></span><input className="co-submodal-input" value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value)} placeholder="One or more receipt numbers" autoComplete="off"/></label>
           <label className="next-operations-receive-field"><span className="co-submodal-label">Issue description <em>Optional</em></span><input className="co-submodal-input" value={issueDescription} onChange={(event) => setIssueDescription(event.target.value)} placeholder="Shared note for received components"/></label>
-        </div>
+        </div>}
         <label className="next-operations-receive-search">
           <input
             className="co-submodal-input"
@@ -1923,7 +1950,7 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
         ) : null}
         <div className="co-submodal-error" role="alert" aria-live="polite">{error}</div>
       </div>
-      <div className="co-submodal-actions next-operations-receive-actions"><button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="ro-action-btn ro-action-btn--dark" disabled={busy || !hasReceiveQuantity || (needsLegacyReview && !legacyLinkConfirmed)}>{busy ? "Receiving…" : "Confirm receipt"}</button></div>
+      <div className="co-submodal-actions next-operations-receive-actions"><button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="ro-action-btn ro-action-btn--dark" disabled={busy || !hasReceiveQuantity || (returnPickup && (!pickupPhotos.length || pickupPhotos.length > 5)) || (needsLegacyReview && !legacyLinkConfirmed)}>{busy ? "Receiving…" : "Confirm receipt"}</button></div>
     </form>
   </div>;
 }
@@ -1935,9 +1962,10 @@ function ConfirmModal({ state, busy, error, onCancel, onSubmit }) {
   useEffect(() => { setReceiptPhotos([]); setRestoreZeroedRows(false); }, [state?.action, state?.group?.key]);
   if (!state) return null;
   const configs = { archive: ["Archive operations order", "Move this order and all of its components to Archive?", "Archive", "archive"], approve: ["Approve operations order", "Every component in this order will be approved by Operations.", "Approve", "check-circle"], deliver: ["Mark order delivered", "Upload the receipt photos to mark the order Delivered and automatically send its received quantities to Stocktaking. Send to Stock remains available for manual reconciliation.", "Mark delivered", "check-circle"], unarchive: ["Restore archived order", "The order will return to the active workflow.", "UnArchive", "rotate-ccw"], withdrawal: ["Create withdrawal order", "A new withdrawal order will be created from delivered quantities.", "Create Withdrawal", "log-out"], delivery: ["Create delivery order", "A new delivery order will be created from delivered quantities.", "Create Delivery", "package"], "send-to-stock": ["Send to Stock?", `Add the delivered components of ${text(state?.group?.orderIdLabel) || "this order"} to the requester's Stocktaking folder? Components already added will not be duplicated.`, "Confirm & Send", "package"] };
-  const config = configs[state.action] || ["Confirm action", "Continue with this operation?", "Continue", "check-circle"];
+  const returnDelivery = state.action === "deliver" && state.group?.actionScope === "withdrawal-return";
+  const config = returnDelivery ? ["Delivered to Warehouse", "Upload the signed Warehouse receipt to close this Withdrawal. No further Stocktaking deduction will be made.", "Confirm delivery", "check-circle"] : configs[state.action] || ["Confirm action", "Continue with this operation?", "Continue", "check-circle"];
   const isDeliver = state.action === "deliver";
-  return <div className="co-submodal-overlay is-open" aria-hidden="false"><form className="co-submodal-dialog" role="dialog" aria-modal="true" onSubmit={(event) => { event.preventDefault(); onSubmit(isDeliver ? { files: receiptPhotos } : state.action === "send-to-stock" ? { restoreZeroedRows } : {}); }}><button type="button" className="co-submodal-close" onClick={onCancel} aria-label="Close"/><div className="co-submodal-header req-edit-header"><div className="req-edit-icon"><ClassicOrderIcon name={config[3]} /></div><div><div className="co-submodal-title">{config[0]}</div><div className="co-submodal-sub">{config[1]}</div></div></div><div className="co-submodal-body">{isDeliver ? <div className="co-submodal-field"><span className="co-submodal-label">Receipt photos <em>Required</em></span><input ref={receiptPhotosInputRef} className="co-upload-field__input" type="file" accept="image/*" multiple hidden required onChange={(event) => setReceiptPhotos(Array.from(event.target.files || []))} disabled={busy} /><button type="button" className="co-upload-field next-maintenance-upload-field" onClick={() => receiptPhotosInputRef.current?.click()} disabled={busy}><span className="co-upload-field__icon"><ClassicOrderIcon name="upload-cloud" /></span><span className="co-upload-field__content"><span className="co-upload-field__title">{receiptPhotos.length ? `${receiptPhotos.length} photo${receiptPhotos.length === 1 ? "" : "s"} selected` : "Choose receipt photos"}</span><span className="co-upload-field__meta">{receiptPhotos.length ? receiptPhotos.map((file) => file.name).join(" • ") : "PNG, JPG or WEBP"}</span></span></button></div> : null}{state.action === "send-to-stock" ? <label className="next-operations-stock-restore-option"><input type="checkbox" checked={restoreZeroedRows} onChange={(event) => setRestoreZeroedRows(event.target.checked)} disabled={busy}/><span><strong>Restore zero-quantity entries</strong><small>Only select this if this Stocktaking folder was deleted or cleared before. It will restore previously linked rows that are currently zero, and may also restore quantities that were consumed normally.</small></span></label> : null}<div className="co-submodal-error" role="alert">{error}</div></div><div className="co-submodal-actions"><button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="ro-action-btn ro-action-btn--dark" disabled={busy || (isDeliver && !receiptPhotos.length)}>{busy ? (isDeliver ? "Uploading…" : "Working…") : config[2]}</button></div></form></div>;
+  return <div className="co-submodal-overlay is-open" aria-hidden="false"><form className="co-submodal-dialog" role="dialog" aria-modal="true" onSubmit={(event) => { event.preventDefault(); onSubmit(isDeliver ? { files: receiptPhotos } : state.action === "send-to-stock" ? { restoreZeroedRows } : {}); }}><button type="button" className="co-submodal-close" onClick={onCancel} aria-label="Close"/><div className="co-submodal-header req-edit-header"><div className="req-edit-icon"><ClassicOrderIcon name={config[3]} /></div><div><div className="co-submodal-title">{config[0]}</div><div className="co-submodal-sub">{config[1]}</div></div></div><div className="co-submodal-body">{isDeliver ? <div className="co-submodal-field"><span className="co-submodal-label">{returnDelivery ? "Warehouse receipt photos" : "Receipt photos"} <em>Required</em></span><input ref={receiptPhotosInputRef} className="co-upload-field__input" type="file" accept="image/*" multiple hidden required onChange={(event) => setReceiptPhotos(Array.from(event.target.files || []))} disabled={busy} /><button type="button" className="co-upload-field next-maintenance-upload-field" onClick={() => receiptPhotosInputRef.current?.click()} disabled={busy}><span className="co-upload-field__icon"><ClassicOrderIcon name="upload-cloud" /></span><span className="co-upload-field__content"><span className="co-upload-field__title">{receiptPhotos.length ? `${receiptPhotos.length} photo${receiptPhotos.length === 1 ? "" : "s"} selected` : "Choose receipt photos"}</span><span className="co-upload-field__meta">{receiptPhotos.length ? receiptPhotos.map((file) => file.name).join(" • ") : "PNG, JPG or WEBP"}</span></span></button></div> : null}{state.action === "send-to-stock" ? <label className="next-operations-stock-restore-option"><input type="checkbox" checked={restoreZeroedRows} onChange={(event) => setRestoreZeroedRows(event.target.checked)} disabled={busy}/><span><strong>Restore zero-quantity entries</strong><small>Only select this if this Stocktaking folder was deleted or cleared before. It will restore previously linked rows that are currently zero, and may also restore quantities that were consumed normally.</small></span></label> : null}<div className="co-submodal-error" role="alert">{error}</div></div><div className="co-submodal-actions"><button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="ro-action-btn ro-action-btn--dark" disabled={busy || (isDeliver && !receiptPhotos.length) || (returnDelivery && receiptPhotos.length > 5)}>{busy ? (isDeliver ? "Uploading…" : "Working…") : config[2]}</button></div></form></div>;
 }
 
 
