@@ -265,7 +265,7 @@
   /* Reserve the bottom clearance on the viewport-sized overlay itself.
      Using the smallest stable viewport as a ceiling also handles devices
      which briefly over-report their dynamic viewport height. The explicit
-     overlay class scopes the geometry to product/withdrawal review only. */
+     overlay class scopes the geometry to Orders Review. */
   :global(body .next-classic-orders-parity .co-modal-overlay.is-open).reviewOverlay,
   :global(body.order-modal-fit-screen.orders-review-page .next-classic-orders-parity .co-modal-overlay.is-open).reviewOverlay {
     position: fixed !important;
@@ -332,3 +332,19 @@
 :global(html[data-theme="dark"]) .quantity { border-color: #454950; }
 :global(html[data-theme="dark"]) .quantity > span:first-child { color: #b4bac3; }
 :global(html[data-theme="dark"]) .grandTotal { border: 1px solid #50535a; }
+
+.legacyItemActions summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  color: #505660;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  list-style: none;
+}
+.legacyItemActions summary::-webkit-details-marker { display: none; }
+.legacyItemActions summary svg { width: 15px; height: 15px; }
+.legacyItemActions[open] summary svg { transform: rotate(180deg); }
+:global(html[data-theme="dark"]) .legacyItemActions summary { color: #c5c9d2; }

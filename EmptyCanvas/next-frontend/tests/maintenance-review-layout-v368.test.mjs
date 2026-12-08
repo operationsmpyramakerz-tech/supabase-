@@ -23,7 +23,8 @@ test("Orders Review uses exactly the shared maintenance detail component, not th
   assert.match(source, /<ProgressiveOrderGroups\s+groups=\{groupedItems\}/);
   assert.match(source, /\{!maintenance \? <OrderSortButton/);
   // Bulk approval applies to maintenance as well as other order types.
-  assert.match(source, /\{canAct && permissions\.bulk_approve && legacy \? <div className="next-review-bulk-actions"/);
+  assert.match(source, /const canDecideAll = canAct && permissions\.bulk_approve && legacy/);
+  assert.match(source, /\{compactLegacy && canDecideAll \? <section/);
   assert.match(source, /const canAct = !archived && approval === "not-started" && activeTab === "not-started"/);
   assert.match(source, /onBulkDecision\(group, "Approved"\)/);
   assert.match(source, /onBulkDecision\(group, "Rejected"\)/);

@@ -6,7 +6,7 @@
 @media(max-width:480px){.root{padding:12px}.actions{display:grid;grid-template-columns:1fr 1fr}.actions button.primary:first-child{grid-column:1/-1}.summary{gap:6px}.items{max-height:230px}}
 @media(prefers-reduced-motion:reduce){.track span{transition:none}}
 
-/* Product order detail footer: opt-in, outside the scrolling order content. */
+/* Order detail footer, outside the scrolling order content. */
 .root.compactFooter{flex:0 0 auto;border:0;border-top:1px solid #e9eaec;border-radius:0;margin:0;padding:10px 0 0;gap:8px;background:#fff;max-height:min(54dvh,440px);overflow:auto;overscroll-behavior:contain;min-height:0}
 .compactActions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .root.compactFooter .compactActions button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:42px;padding:8px 6px;border-radius:12px;font-size:13px;line-height:1.25;font-weight:800;box-shadow:none}
@@ -14,6 +14,7 @@
 .root.compactFooter .compactActions .returnButton{background:#fff3e4;border-color:#fae4c7;color:#9a4510}
 .root.compactFooter .compactActions .rejectButton{background:#ffe4e6;border-color:#fbd1d5;color:#b91c1c}
 .root.compactFooter .compactActions .signButton{grid-column:1/-1;background:#131416;border-color:#131416;color:#fff;min-height:44px;font-size:15px}
+.root.compactFooter .compactActions .legacyApprove{background:#131416;border-color:#131416;color:#fff}
 .root.compactFooter .compactActions .signButton svg{width:27px;height:23px}
 .compactStatus{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#666e78;font-size:12px;font-weight:650}
 .compactConfirm{display:grid;gap:8px;min-width:0}
