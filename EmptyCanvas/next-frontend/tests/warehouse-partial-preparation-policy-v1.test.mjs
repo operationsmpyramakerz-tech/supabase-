@@ -45,3 +45,12 @@ test("details show only the tab quantity; Required uses the remaining balance",(
  assert.match(form,/min="0" max=\{limit\}/);
  assert.doesNotMatch(form,/item\.requestedQty/);
 });
+
+test("compact preparation sizing is local to the form; numeric input stays at 16px",()=>{
+ const css=readFileSync(new URL("../public/css/order-handoff-v1.css",import.meta.url),"utf8");
+ assert.match(css,/\.oh-preparation-row\s*\{[^}]+clamp\(104px,29%,148px\)/);
+ assert.match(css,/\.oh-preparation-row\s*\{[^}]+minmax\(0,1fr\) 100px/);
+ assert.match(css,/\.oh-preparation-name-line strong\s*\{[^}]+font-size:14px[^}]+overflow-wrap:anywhere/);
+ assert.match(css,/\.oh-preparation-required,\.oh-preparation-available\s*\{[^}]+min-height:44px/);
+ assert.match(css,/\.oh-preparation-form \.oh-preparation-qty input\s*\{font-size:16px/);
+});
