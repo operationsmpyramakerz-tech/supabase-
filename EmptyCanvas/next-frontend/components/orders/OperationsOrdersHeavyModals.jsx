@@ -3,7 +3,7 @@ import { operationsPickupQuantity, orderHandoffState, canStartOperationsReceipt,
 
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsPickupRowMatches, operationsShowFullyOutstandingQuantity } from "../../lib/operations-remaining-status.mjs";
 import { operationsDeliveredTransferQuantity } from "../../lib/operations-delivered-transfer.mjs";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import layout from "./OperationsOrderLayout.module.css";
 import dynamic from "next/dynamic";
@@ -21,6 +21,7 @@ import ProgressiveOrderGroups from "./ProgressiveOrderGroups";
 import OrderComponentSearch, { matchesOrderComponentSearch } from "./OrderComponentSearch";
 import { MaintenanceComponentCards } from "./MaintenanceComponentCards";
 import OrderCreatorTransferField from "./OrderCreatorTransferField";
+import { OrderQuantityFooter, OrderQuantityRow, OrderQuantitySearch, OrderQuantitySummary } from "./OrderQuantityFormParts";
 import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 
 const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: false });
@@ -1797,7 +1798,7 @@ function DeleteConfirmationModal({ state, busy, error, onCancel, onConfirm }) {
   />;
 }
 
-function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
+export function ReceiveModal({ state, busy, error, onCancel, onSubmit, orderDialog }) {
   const group = state?.group;
   const returnPickup = group?.actionScope === "withdrawal-return";
   const [pickupPhotos, setPickupPhotos] = useState([]);
@@ -1806,6 +1807,66 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
   const [quantities, setQuantities] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
   const [legacyLinkConfirmed, setLegacyLinkConfirmed] = useState(false);
+  const overlay = useRef(null);
+  const close = useRef(null);
+  const titleId = useId();
+  const descriptionId = useId();
+  const isOpen = Boolean(group);
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+    const el = overlay.current;
+    const viewport = window.visualViewport;
+    const update = () => {
+      const height = Math.min(window.innerHeight, viewport?.height ?? window.innerHeight);
+      el?.style.setProperty("--operations-visible-height", `${Math.floor(height)}px`);
+      el?.style.setProperty("--operations-visible-top", `${Math.floor(Math.max(0, viewport?.offsetTop ?? 0))}px`);
+    };
+    update();
+    window.addEventListener("resize", update);
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+    };
+  }, [isOpen]);
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+    const active = document.activeElement;
+    const attributes = ["inert", "aria-hidden", "aria-modal"].map(name => [name, orderDialog?.getAttribute(name)]);
+    close.current?.focus({preventScroll:true});
+    orderDialog?.setAttribute("inert", "");
+    orderDialog?.setAttribute("aria-hidden", "true");
+    orderDialog?.removeAttribute("aria-modal");
+    return () => {
+      for (const [name, value] of attributes) {
+        if (value == null) orderDialog?.removeAttribute(name);
+        else orderDialog?.setAttribute(name, value);
+      }
+      if (active instanceof HTMLElement && active.isConnected) active.focus({preventScroll:true});
+    };
+  }, [isOpen, orderDialog]);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!busy) onCancel();
+      } else if (event.key === "Tab") {
+        const controls = [...(overlay.current?.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href]") || [])]
+          .filter(control => control.getClientRects().length);
+        const current = controls.indexOf(document.activeElement);
+        if (controls.length && (current < 0 || (event.shiftKey && current === 0) || (!event.shiftKey && current === controls.length - 1))) {
+          event.preventDefault();
+          controls[event.shiftKey ? controls.length - 1 : 0].focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [isOpen, busy, onCancel]);
   useEffect(() => {
     if (!group) return;
     // Receive-now values must always start empty. The order quantity is shown
@@ -1872,88 +1933,98 @@ function ReceiveModal({ state, busy, error, onCancel, onSubmit }) {
       return next;
     });
   };
-  return <div className="co-submodal-overlay is-open next-operations-receive-modal" aria-hidden="false">
-    <form className="co-submodal-dialog next-operations-receive-dialog" role="dialog" aria-modal="true" aria-labelledby="operations-receive-title" onSubmit={(event) => { event.preventDefault(); if (!returnPickup || (pickupPhotos.length && pickupPhotos.length <= 5)) onSubmit({ receiptNumber, issueDescription, quantities, files: pickupPhotos, legacyLinkConfirmed: needsLegacyReview && legacyLinkConfirmed }); }}>
-      <div className="co-submodal-header next-operations-receive-header">
-        <div className="req-edit-icon"><ClassicOrderIcon name="truck" /></div>
-        <div><div className="co-submodal-title" id="operations-receive-title">Receive components</div><div className="co-submodal-sub">{returnPickup ? "Receive from the order owner. Confirming deducts these quantities from their Stocktaking." : group.actionScope==="prepared-receipt"?"Receive only the quantities prepared by Warehouse.":"Confirm the receipt details and the quantity received now."}</div></div>
-      </div>
-      <div className="co-submodal-body next-operations-receive-body">
-        {returnPickup ? <label className="co-submodal-field">
-          <span className="co-submodal-label">Pickup receipt from the owner <em>Required</em></span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" multiple required disabled={busy}
-            onChange={event => setPickupPhotos(Array.from(event.target.files || []))}/>
-          {pickupPhotos.length > 5 ? <span role="alert">Choose no more than five photos.</span> : null}
-        </label> : <div className="next-operations-receive-fields">
-          <label className="next-operations-receive-field"><span className="co-submodal-label">Receipt number <em>Optional</em></span><input className="co-submodal-input" value={receiptNumber} onChange={(event) => setReceiptNumber(event.target.value)} placeholder="One or more receipt numbers" autoComplete="off"/></label>
-          <label className="next-operations-receive-field"><span className="co-submodal-label">Issue description <em>Optional</em></span><input className="co-submodal-input" value={issueDescription} onChange={(event) => setIssueDescription(event.target.value)} placeholder="Shared note for received components"/></label>
-        </div>}
-        <label className="next-operations-receive-search">
-          <input
-            className="co-submodal-input"
-            type="search"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
-            placeholder="Search components..."
-            autoComplete="off"
-            aria-label="Search receive components"
-          />
-        </label>
-        <section className="next-operations-receive-quantities" aria-labelledby="operations-receive-quantities-title">
-          <div className="next-operations-receive-section-head">
-            <div><span className="next-operations-receive-kicker">Components</span><strong id="operations-receive-quantities-title">Received quantities</strong></div>
-            <div className="next-operations-receive-head-actions">
-              <label className={`next-operations-receive-check next-operations-receive-check--all${allReceiveQuantitiesSelected ? " is-checked" : ""}${receivableItems.length ? "" : " is-disabled"}`}>
-                <input type="checkbox" checked={allReceiveQuantitiesSelected} onChange={(event) => setAllReceiveQuantities(event.target.checked)} disabled={!receivableItems.length || busy} />
-                <span className="next-operations-receive-check-box" aria-hidden="true"><span>✓</span></span>
-                <span className="next-operations-receive-check-label">Receive all</span>
+  const selectedCount = receivableItems.filter(item => Math.max(0, finite(quantities[text(item?.id)])) > 1e-9).length;
+  const invalidQuantity = group.items.some(item => {
+    const raw = quantities[text(item?.id)];
+    if (raw == null || raw === "") return false;
+    const max = Math.abs(operationsPickupQuantity(item, remainingQuantity(item)));
+    const value = Number(raw);
+    return !Number.isFinite(value) || value < 0 || value > max;
+  });
+  const receiptMissing = returnPickup && (!pickupPhotos.length || pickupPhotos.length > 5);
+  const confirmDisabled = !hasReceiveQuantity || invalidQuantity || receiptMissing || (needsLegacyReview && !legacyLinkConfirmed);
+  const withdraw = orderTypeKey(group.orderType) === "withdrawproducts";
+  const [icon, accent, accentDark] = withdraw ? ["log-out", "#ef4444", "#b91c1c"] : ["shopping-cart", "#22c55e", "#15803d"];
+  const description = returnPickup
+    ? "Receive from the order owner. Confirming deducts these quantities from their Stocktaking."
+    : group.actionScope === "prepared-receipt" ? "Receive only the quantities prepared by Warehouse." : "Confirm the receipt details and the quantity received now.";
+
+  return createPortal(<div className="next-classic-orders-parity next-classic-operations-parity handoff-detail-portal operations-receive-portal">
+    <div ref={overlay} className={`co-modal-overlay is-open ${layout.operationsOverlay} handoff-detail-overlay`}
+      onMouseDown={event => { if (event.currentTarget === event.target && !busy) onCancel(); }}>
+      <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog operations-receive-sheet`}
+        role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={busy || undefined}>
+        <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
+        <button ref={close} type="button" className={layout.operationsClose} aria-label="Close receipt" onClick={onCancel} disabled={busy}><ClassicOrderIcon name="x"/></button>
+        <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={titleId}>{group.orderIdLabel || "Order"}<span className="oh-receive-sr"> Receive components</span></div></div></div>
+        <form className="oh-preparation-form oh-receive-form" onSubmit={event => {
+          event.preventDefault();
+          if (!busy && !confirmDisabled) onSubmit({receiptNumber, issueDescription, quantities, files:pickupPhotos, legacyLinkConfirmed:needsLegacyReview && legacyLinkConfirmed});
+        }}>
+          <div className="oh-preparation-heading"><strong>Receive components</strong></div>
+          <div className="oh-preparation-scroll">
+            <p className="oh-receive-description" id={descriptionId}>{description}</p>
+            {returnPickup ? <div className="oh-receive-fields">
+              <label className="oh-receive-field">
+                <span>Pickup receipt from the owner <em>Required</em></span>
+                <span className="oh-receive-upload">
+                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple required disabled={busy}
+                    aria-label="Pickup receipt photos from the owner" onChange={event => setPickupPhotos(Array.from(event.target.files || []))}/>
+                  <ClassicOrderIcon name="upload-cloud"/>
+                  <span><strong>{pickupPhotos.length ? `${pickupPhotos.length} photo${pickupPhotos.length === 1 ? "" : "s"} selected` : "Choose receipt photos"}</strong>
+                    <small>{pickupPhotos.length ? pickupPhotos.map(file => file.name).join(" · ") : "JPG, PNG or WEBP · Up to 5 photos"}</small></span>
+                </span>
               </label>
-              <span className="next-operations-receive-count">{visibleItems.length}</span>
-            </div>
+              {pickupPhotos.length > 5 ? <p className="oh-error" role="alert">Choose no more than five photos.</p> : null}
+            </div> : <div className="oh-receive-fields">
+              <label className="oh-receive-field"><span>Receipt number <em>Optional</em></span><input className="co-submodal-input" value={receiptNumber} onChange={event => setReceiptNumber(event.target.value)} placeholder="One or more receipt numbers" autoComplete="off" disabled={busy}/></label>
+              <label className="oh-receive-field"><span>Issue description <em>Optional</em></span><input className="co-submodal-input" value={issueDescription} onChange={event => setIssueDescription(event.target.value)} placeholder="Shared note for received components" disabled={busy}/></label>
+            </div>}
+            <OrderQuantitySearch value={searchQuery} onChange={setSearchQuery} disabled={busy}/>
+            <OrderQuantitySummary selected={selectedCount} total={receivableItems.length} checked={allReceiveQuantitiesSelected}
+              disabled={busy || !receivableItems.length} label="Receive all" onChange={setAllReceiveQuantities}/>
+            <div className="oh-preparation-list">{visibleItems.length ? visibleItems.map(item => {
+              const id = text(item?.id);
+              const name = text(item?.productName) || "Component";
+              const base = baseQuantity(item);
+              const received = receivedQuantity(item);
+              const remaining = remainingQuantity(item);
+              const maxNow = Math.abs(operationsPickupQuantity(item, remaining));
+              const receiveNow = Math.min(maxNow, Math.max(0, finite(quantities[id])));
+              const sign = base < 0 ? -1 : 1;
+              const previewReceived = Math.abs(roundQty(received + (sign * receiveNow)));
+              const previewRemaining = Math.abs(roundQty(remaining - (sign * receiveNow)));
+              const receiveAllSelected = maxNow > 1e-9 && receiveNow >= maxNow - 1e-9;
+              return <OrderQuantityRow key={id} name={name} url={item?.productUrl ?? item?.product_url}
+                code={text(item?.idCode || item?.displayId)} selected={receiveNow > 1e-9}
+                checked={receiveAllSelected} disabled={busy || maxNow <= 1e-9}
+                checkboxLabel={`Receive full available quantity for ${name}`} onToggle={checked => setItemReceiveAll(item, checked)}
+                balance={`Received ${formatQuantity(previewReceived)} · Remaining ${formatQuantity(previewRemaining)}`}
+                limit={maxNow} limitLabel="Available" limitDisplay={formatQuantity(maxNow)}
+                inputLabel="Received" inputAriaLabel={`Quantity received now for ${name}`} value={quantities[id] ?? ""}
+                invalid={Number(quantities[id]) > maxNow || Number(quantities[id]) < 0}
+                onValueChange={value => setQuantities(current => ({...current,[id]:value}))}/>;
+            }) : <p>No components match your search.</p>}</div>
+            {invalidQuantity ? <p className="oh-error" role="alert">Enter a quantity within the available balance.</p> : null}
+            {needsLegacyReview ? (
+              <label className="oh-receive-legacy">
+                <input type="checkbox" checked={legacyLinkConfirmed} disabled={busy} onChange={event => setLegacyLinkConfirmed(event.target.checked)}
+                  aria-label="Confirm review of historical Stocktaking links and physically outstanding receipt"/>
+                <span>
+                  <strong>Verify historical Stocktaking link</strong>
+                  <span>Legacy component ID{selectedLegacyCandidates.length === 1 ? "" : "s"} {selectedLegacyCandidates.map(item => text(item?.id)).join(", ")}:
+                    Confirm the remaining quantity was not delivered before. A historical stock record may have a zero balance because it was consumed. Only the new receipt will be placed into a separate batch, with no changes to the original stock link.</span>
+                  <strong>{legacyLinkConfirmed ? "Confirmed: quantity not previously delivered" : "I confirm this quantity was not previously delivered."}</strong>
+                </span>
+              </label>
+            ) : null}
           </div>
-          <div className="next-operations-receive-list">{visibleItems.length ? visibleItems.map((item) => {
-            const id = text(item?.id);
-            const base = baseQuantity(item);
-            const received = receivedQuantity(item);
-            const remaining = remainingQuantity(item);
-            const maxNow = Math.abs(operationsPickupQuantity(item,remaining));
-            const receiveNow = Math.min(maxNow, Math.max(0, finite(quantities[id])));
-            const sign = base < 0 ? -1 : 1;
-            const previewReceived = roundQty(received + (sign * receiveNow));
-            const previewRemaining = roundQty(remaining - (sign * receiveNow));
-            const receiveAllSelected = maxNow > 1e-9 && receiveNow >= maxNow - 1e-9;
-            return <div className={`next-operations-receive-row${receiveAllSelected ? " is-selected" : ""}`} key={id}>
-              <label className={`next-operations-receive-check next-operations-receive-check--row${receiveAllSelected ? " is-checked" : ""}${maxNow <= 1e-9 ? " is-disabled" : ""}`} title={maxNow > 1e-9 ? "Fill the full remaining quantity" : "Nothing remaining to receive"}>
-                <input type="checkbox" checked={receiveAllSelected} onChange={(event) => setItemReceiveAll(item, event.target.checked)} disabled={maxNow <= 1e-9 || busy} aria-label={`Receive full remaining quantity for ${text(item?.productName) || "component"}`} />
-                <span className="next-operations-receive-check-box" aria-hidden="true"><span>✓</span></span>
-              </label>
-              <span className="next-operations-receive-info"><span className="next-operations-receive-name">{text(item?.productName) || "Product"}</span><span className="next-operations-receive-sub">Received {formatQuantity(previewReceived)} <b>·</b> Remaining {formatQuantity(previewRemaining)}</span></span>
-              <span className="next-operations-receive-qty-controls">
-                <span className="next-operations-receive-input-wrap next-operations-receive-input-wrap--readonly"><span>Qty</span><input className="co-submodal-input next-operations-receive-input" type="text" value={formatQuantity(maxNow)} readOnly tabIndex={-1} aria-label={`Available quantity for ${text(item?.productName) || "component"}`}/></span>
-                <span className="next-operations-receive-input-wrap"><span>Received now</span><input className="co-submodal-input next-operations-receive-input" type="number" min="0" max={maxNow || undefined} step="any" inputMode="decimal" value={quantities[id] ?? ""} onChange={(event) => setQuantities((current) => ({ ...current, [id]: event.target.value }))} placeholder="0" aria-label={`Quantity received now for ${text(item?.productName) || "component"}`}/></span>
-              </span>
-            </div>;
-          }) : <div className="next-operations-receive-empty">No components match your search.</div>}</div>
-        </section>
-        {needsLegacyReview ? (
-          <label className={`next-operations-receive-check${legacyLinkConfirmed ? " is-checked" : ""}${busy ? " is-disabled" : ""}`} style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: 12, marginTop: 12, border: "1px solid #fed7aa", background: "#fff7ed", borderRadius: 12, lineHeight: 1.5, cursor: busy ? "default" : "pointer" }}>
-            <input type="checkbox" checked={legacyLinkConfirmed} disabled={busy} onChange={(event) => setLegacyLinkConfirmed(event.target.checked)}
-              aria-label="Confirm review of historical Stocktaking links and physically outstanding receipt" />
-            <span className="next-operations-receive-check-box" aria-hidden="true" style={{ flexShrink: 0 }}><span>✓</span></span>
-            <span style={{ display: "grid", gap: 4, minWidth: 0, color: "#7c2d12", fontSize: 12 }}>
-              <strong>Verify historical Stocktaking link</strong>
-              <span>Legacy component ID{selectedLegacyCandidates.length === 1 ? "" : "s"} {selectedLegacyCandidates.map((item) => text(item?.id)).join(", ")}:
-                Confirm the remaining quantity was not delivered before. A historical stock record may have a zero balance because it was consumed. Only the new receipt will be placed into a separate batch, with no changes to the original stock link.</span>
-              <strong>{legacyLinkConfirmed ? "Confirmed: quantity not previously delivered" : "I confirm this quantity was not previously delivered."}</strong>
-            </span>
-          </label>
-        ) : null}
-        <div className="co-submodal-error" role="alert" aria-live="polite">{error}</div>
-      </div>
-      <div className="co-submodal-actions next-operations-receive-actions"><button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancel} disabled={busy}>Cancel</button><button type="submit" className="ro-action-btn ro-action-btn--dark" disabled={busy || !hasReceiveQuantity || (returnPickup && (!pickupPhotos.length || pickupPhotos.length > 5)) || (needsLegacyReview && !legacyLinkConfirmed)}>{busy ? "Receiving…" : "Confirm receipt"}</button></div>
-    </form>
-  </div>;
+          <OrderQuantityFooter error={error} busy={busy} disabled={confirmDisabled} onCancel={onCancel}
+            submitLabel="Confirm receipt" busyLabel="Receiving…"/>
+        </form>
+      </section>
+    </div>
+  </div>, document.body);
 }
 
 function ConfirmModal({ state, busy, error, onCancel, onSubmit }) {
@@ -2021,7 +2092,7 @@ export default function OperationsOrdersHeavyModals({
         permissions={permissions}
       />, orderDialog) : null}
       <DeleteConfirmationModal state={deleteConfirm} busy={busy} error={deleteError} onCancel={onCancelDelete} onConfirm={onConfirmDelete} />
-      <ReceiveModal state={actionState?.action === "receive" ? actionState : null} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />
+      <ReceiveModal state={actionState?.action === "receive" ? actionState : null} orderDialog={orderDialog} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />
       <TechnicalVisitModal state={actionState?.action === "technical-visit" ? actionState : null} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />
       <OperationsMaintenanceLogModal group={actionState?.action === "maintenance-log" ? actionState.group : null} options={maintenanceOptions || {}} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />
       <OperationsMaintenanceDoneModal group={actionState?.action === "maintenance-deliver" ? actionState.group : null} busy={busy} error={actionError} onCancel={onCancelAction} onSubmit={onSubmitAction} />

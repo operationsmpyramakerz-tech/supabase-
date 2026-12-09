@@ -28,5 +28,5 @@ test("authorized approval/ready controls are in a non-shrinking footer outside t
   assert.match(css, /\.handoff-detail-dialog > \.oh-action-footer\s*\{[^}]*flex:\s*0 0 auto !important;/);
   assert.match(css, /\.oh-action-footer button\s*\{[^}]*min-height:\s*44px/);
   assert.match(css, /padding-bottom:\s*calc\(40px \+ env\(safe-area-inset-bottom, 0px\)\) !important/);
-  assert.match(read("components/orders/OrderHandoffPage.jsx"),/order-handoff-v1\.css\?v=warehouse-preparation-v12-compact-qty/);
+  assert.match(read("components/orders/OrderHandoffPage.jsx"),/order-handoff-v1\.css\?v=warehouse-preparation-v13-shared-receipt/);
 });

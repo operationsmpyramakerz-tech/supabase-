@@ -38,11 +38,12 @@ test("managed pickup honors readiness even after a first receipt; legacy behavio
 test("details show only the tab quantity; Required uses the remaining balance",()=>{
  const detail=readFileSync(new URL("../components/orders/HandoffOrderDetail.jsx",import.meta.url),"utf8");
  const form=readFileSync(new URL("../components/orders/WarehousePreparationForm.jsx",import.meta.url),"utf8");
+ const row=readFileSync(new URL("../components/orders/OrderQuantityFormParts.jsx",import.meta.url),"utf8");
  assert.doesNotMatch(detail,/oh-preparation-balance|To prepare \{Number\(item\.toPrepareQty\)/);
  assert.match(detail,/<span>QTY<\/span><strong>\{Math\.abs\(Number\(item\.qty\)\|\|0\)\}/);
  assert.match(form,/const limit = Number\(item\.toPrepareQty\)/);
- assert.match(form,/<span>Required<\/span><strong>\{fmt\(limit\)\}<\/strong>/);
- assert.match(form,/min="0" max=\{limit\}/);
+ assert.match(form,/limitLabel="Required" limitDisplay=\{fmt\(limit\)\}/);
+ assert.match(row,/min="0" max=\{limit\}/);
  assert.doesNotMatch(form,/item\.requestedQty/);
 });
 
