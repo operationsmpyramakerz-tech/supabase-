@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import EventIcon from "./EventIcon";
+import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
+import { matchesTeamMember } from "../../lib/event-team-directory.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const EventTeamMemberDialog = dynamic(() => import("./EventTeamDialogs").then((module) => module.EventTeamMemberDialog), { ssr: false });
@@ -21,30 +23,13 @@ function text(value) {
   return String(value ?? "").trim();
 }
 
-function lower(value) {
-  return text(value).toLowerCase();
+function MemberStatus({ member }) {
+  const inactive = member.isActive === false;
+  return <span className={`team-directory-status${inactive ? " is-inactive" : ""}`}>{inactive ? "Inactive" : "Active"}</span>;
 }
 
-function token(value) {
-  return lower(value).replace(/[^a-z0-9/]+/g, "");
-}
-
-function pageAccessLevel(account) {
-  const builtInAdmin = token(account?.name) === "admin" || token(account?.position).includes("admin");
-  if (builtInAdmin) return "admin";
-
-  const wanted = new Set(["events", "eventrequests", "eventcalendar", "eventcomponents", "eventteam"]);
-  const rank = { view: 1, edit: 2, admin: 3 };
-  let best = "";
-  for (const entry of Array.isArray(account?.pageAccess?.pages) ? account.pageAccess.pages : []) {
-    const candidates = [entry?.pageName, entry?.pageKey, entry?.routePath, ...(Array.isArray(entry?.aliases) ? entry.aliases : [])]
-      .map(token)
-      .filter(Boolean);
-    if (!candidates.some((candidate) => wanted.has(candidate))) continue;
-    const level = lower(entry?.accessLevel || entry?.access_level);
-    if (rank[level] > (rank[best] || 0)) best = level;
-  }
-  return best || "view";
+function ProfileField({ label, children }) {
+  return <div><dt>{label}</dt><dd>{children || "—"}</dd></div>;
 }
 
 function Toast({ toast, onClose }) {
@@ -60,18 +45,24 @@ function Toast({ toast, onClose }) {
   );
 }
 
-export default function EventTeamClient({ account, initialMembers = [], bootstrapError = "" }) {
+export default function EventTeamClient({ account, initialMembers = [], bootstrapError = "", canMutateTeam = false }) {
   const [tab, setTab] = useState("instructor");
   const [query, setQuery] = useState("");
   const [members, setMembers] = useState(Array.isArray(initialMembers) ? initialMembers : []);
   const [memberDialog, setMemberDialog] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState(bootstrapError ? { type: "error", title: "Event Team", message: bootstrapError } : null);
-  const accessLevel = useMemo(() => pageAccessLevel(account), [account]);
-  const canEdit = ["edit", "admin"].includes(accessLevel);
+  const profile = useRef(null);
+  const [profileId, setProfileId] = useState(null);
+  const selected = members.find(member => member.id === profileId);
+  const canEdit = canMutateTeam === true;
   const canCreateMember = canEdit && featureAllowed(account, "events.team.member_create");
   const canUpdateMember = canEdit && featureAllowed(account, "events.team.member_edit");
   const canDeleteMember = canEdit && featureAllowed(account, "events.team.member_delete");
+
+  useEffect(() => {
+    if (profileId && profile.current && !profile.current.open) profile.current.showModal();
+  }, [profileId]);
 
   useEffect(() => {
     const input = document.querySelector(".classic-app-shell .main-header .searchbar input");
@@ -87,17 +78,7 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
     };
   }, [tab]);
 
-  const filteredMembers = useMemo(() => {
-    const q = lower(query);
-    return members.filter((member) => {
-      if (member?.role !== tab) return false;
-      if (!q) return true;
-      return [member?.name, member?.nationalId, member?.phone, member?.email, member?.governorate, member?.instapay, member?.wallet, member?.station]
-        .map(lower)
-        .join(" ")
-        .includes(q);
-    });
-  }, [members, query, tab]);
+  const filteredMembers = useMemo(() => members.filter(member => matchesTeamMember(member, tab, query)), [members, query, tab]);
 
   const counts = useMemo(() => ({
     instructor: members.filter((item) => item?.role === "instructor").length,
@@ -173,88 +154,68 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
         </div>
       ) : null}
 
-      <section className="event-team-toolbar" aria-label="Event team controls">
-        <div className="event-team-tabs" role="tablist" aria-label="Event team categories">
-          {TABS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`event-team-tab${tab === item.key ? " is-active" : ""}`}
-              onClick={() => { setTab(item.key); setQuery(""); }}
-              role="tab"
-              aria-selected={tab === item.key}
-            >
-              <EventIcon name={item.icon} />
-              <span>{item.label}</span>
-              <b>{counts[item.key] || 0}</b>
-            </button>
-          ))}
+      <div className="team-directory-controls">
+        <ConnectedOrderStatusTabs
+          tabs={TABS.map(item => ({ ...item, label: `${item.label} (${counts[item.key] || 0})` }))}
+          active={tab} onChange={key => { setTab(key); setQuery(""); }}
+          label="Event team roles" compact panelId="event-team-directory" />
+        <div className="team-directory-actions">
+          <button type="button" onClick={copyPublicLink}><EventIcon name="external-link" /> Registration link</button>
+          {canCreateMember ? <button type="button" className="team-directory-primary"
+            onMouseEnter={preloadEventTeamDialogs} onFocus={preloadEventTeamDialogs} onClick={openAdd}>
+            <EventIcon name="plus-circle" /> Add member
+          </button> : null}
         </div>
-        <button type="button" className="event-team-public-link" onClick={copyPublicLink}>
-          <EventIcon name="external-link" />
-          <span>Public link</span>
-        </button>
-        {canCreateMember ? <button
-          type="button"
-          className="event-team-add"
-          onMouseEnter={preloadEventTeamDialogs}
-          onFocus={preloadEventTeamDialogs}
-          onClick={openAdd}
-          disabled={!canEdit}
-        >
-          <EventIcon name="plus-circle" />
-          <span>Add new</span>
-        </button> : null}
+      </div>
+
+      <section id="event-team-directory" className="team-directory-list" role="tabpanel" aria-labelledby={`event-team-directory-tab-${tab}`}>
+        {filteredMembers.map(member => (
+          <button key={member.id} type="button" className="team-directory-card" aria-haspopup="dialog"
+            onClick={() => setProfileId(member.id)}>
+            <span className={`team-directory-avatar is-${member.role}`}><EventIcon name={TABS.find(item => item.key === member.role)?.icon || "user"} /></span>
+            <span className="team-directory-main">
+              <strong>{member.name || "Unnamed member"}</strong>
+              <span>{ROLE_LABELS[member.role] || "Team member"}{member.governorate ? ` · ${member.governorate}` : ""}</span>
+              {member.station ? <span className="team-directory-station">{member.station}</span> : null}
+            </span>
+            <span className="team-directory-end"><MemberStatus member={member} /><EventIcon name="chevron-right" /></span>
+          </button>
+        ))}
+        {!filteredMembers.length && !bootstrapError ? <div className="team-directory-empty" role="status">
+          <EventIcon name="user" /><strong>{query.trim() ? "No matching members" : "No members yet"}</strong>
+          <span>{query.trim() ? "Try a different search." : "Registered members will appear here."}</span>
+        </div> : null}
       </section>
 
-      <section className="event-team-panel">
-        <div className="event-team-table-wrap">
-          <table className="event-team-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>ID Number</th>
-                <th>Phone</th>
-                <th>Email</th>
-                <th>Governorate</th>
-                <th>InstaPay</th>
-                <th>Wallet</th>
-                <th>Station</th>
-                <th>ID Photo</th>
-                <th>Status</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {filteredMembers.map((member) => (
-                <tr key={member.id}>
-                  <td data-label="Name"><strong className="event-team-person-name">{member.name || "—"}</strong></td>
-                  <td data-label="ID Number">{member.nationalId || "—"}</td>
-                  <td data-label="Phone">{member.phone || "—"}</td>
-                  <td data-label="Email">{member.email ? <a href={`mailto:${member.email}`}>{member.email}</a> : "—"}</td>
-                  <td data-label="Governorate">{member.governorate || "—"}</td>
-                  <td data-label="InstaPay">{member.instapay || "—"}</td>
-                  <td data-label="Wallet">{member.wallet || "—"}</td>
-                  <td data-label="Station"><span className="event-team-station">{member.station || "—"}</span></td>
-                  <td data-label="ID Photo">
-                    {member.idPhotoUrl ? (
-                      <a className="event-team-id-thumb" href={member.idPhotoUrl} target="_blank" rel="noreferrer" aria-label={`Open ${member.name || "member"} ID`}>
-                        <img src={member.idPhotoUrl} alt="" />
-                      </a>
-                    ) : <span className="event-team-empty">—</span>}
-                  </td>
-                  <td data-label="Status"><span className={`event-team-status${member.isActive === false ? " is-inactive" : ""}`}>{member.isActive === false ? "Inactive" : "Active"}</span></td>
-                  <td className="event-team-actions" data-label="Actions">
-                    {canUpdateMember ? <button type="button" onMouseEnter={preloadEventTeamDialogs} onFocus={preloadEventTeamDialogs} onClick={() => openMemberEdit(member)} aria-label="Edit"><EventIcon name="edit-3" /></button> : null}
-                    {canDeleteMember ? <button type="button" className="is-danger" onMouseEnter={preloadEventTeamDialogs} onFocus={preloadEventTeamDialogs} onClick={() => deleteMember(member)} aria-label="Delete"><EventIcon name="trash-2" /></button> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!filteredMembers.length ? <div className="event-team-empty-state"><EventIcon name="user" /><strong>No records yet</strong></div> : null}
-        </div>
-      </section>
+      <dialog className="team-directory-profile" ref={profile} onClose={() => setProfileId(null)} aria-labelledby="team-directory-profile-name">
+        {selected ? <>
+          <div className="team-directory-profile-head">
+            <div><span>{ROLE_LABELS[selected.role] || "Team member"}</span><h2 id="team-directory-profile-name">{selected.name || "Unnamed member"}</h2></div>
+            <button type="button" aria-label="Close profile" onClick={() => profile.current.close()}><EventIcon name="x" /></button>
+          </div>
+          <div className="team-directory-profile-body">
+            <MemberStatus member={selected} />
+            <dl>
+              <ProfileField label="Governorate">{selected.governorate}</ProfileField>
+              <ProfileField label="Station">{selected.station}</ProfileField>
+              <ProfileField label="Phone">{selected.phone}</ProfileField>
+              <ProfileField label="Email">{selected.email}</ProfileField>
+            </dl>
+            {canUpdateMember && (selected.nationalId || selected.instapay || selected.wallet) ? <details className="team-directory-private">
+              <summary>Identity &amp; payment details</summary>
+              <dl>
+                <ProfileField label="ID number">{selected.nationalId}</ProfileField>
+                <ProfileField label="InstaPay">{selected.instapay}</ProfileField>
+                <ProfileField label="Wallet">{selected.wallet}</ProfileField>
+              </dl>
+            </details> : null}
+          </div>
+          {canUpdateMember || canDeleteMember ? <div className="team-directory-actions team-directory-profile-actions">
+            {canUpdateMember ? <button type="button" className="team-directory-primary" onClick={() => { profile.current.close(); openMemberEdit(selected); }}>Edit profile</button> : null}
+            {canDeleteMember ? <button type="button" onClick={() => { profile.current.close(); deleteMember(selected); }}>Delete member</button> : null}
+          </div> : null}
+        </> : null}
+      </dialog>
 
       {memberDialog ? (
         <EventTeamMemberDialog

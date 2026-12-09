@@ -1,3 +1,4 @@
+import { TEAM_MEMBER_DIRECTORY_COLUMNS, teamMemberDirectoryView } from "./event-team-directory.mjs";
 import "server-only";
 
 import { deleteById, insert, select, selectById, updateById, uploadStorageObject } from "./supabase-rest";
@@ -187,13 +188,13 @@ function attendanceWriteRow(body = {}, account = {}) {
   };
 }
 
-export async function listEventTeamMembers() {
+export async function listEventTeamMembers({ canManagePrivate = false } = {}) {
   const rows = await select(teamTable(), {
-    select: "*",
+    select: canManagePrivate === true ? "*" : TEAM_MEMBER_DIRECTORY_COLUMNS,
     order: "name.asc",
     limit: "5000",
   }, { profileName: "events.team-members" });
-  return (Array.isArray(rows) ? rows : []).map(serializeMember);
+  return (Array.isArray(rows) ? rows : []).map(row => teamMemberDirectoryView(serializeMember(row), canManagePrivate));
 }
 
 export async function listEventTeamAttendance() {
@@ -205,8 +206,8 @@ export async function listEventTeamAttendance() {
   return (Array.isArray(rows) ? rows : []).map(serializeAttendance);
 }
 
-export async function loadEventTeamPageData(account = null) {
-  const members = await listEventTeamMembers();
+export async function loadEventTeamPageData(account = null, { canManagePrivate = false } = {}) {
+  const members = await listEventTeamMembers({ canManagePrivate });
   return { members, account };
 }
 

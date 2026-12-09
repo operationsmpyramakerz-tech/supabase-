@@ -1,0 +1,67 @@
+.event-team-shell {
+  --team-ink: #171d2b; --team-muted: #5e6879; --team-surface: #fff; --team-line: #e6e8ed;
+  --team-soft: #f4f6f9; --team-action: #111827; --team-action-ink: #fff;
+  max-width: 980px; width: 100%; box-sizing: border-box;
+}
+html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
+  --team-ink: #eef2f8; --team-muted: #adbacd; --team-surface: #191f2a; --team-line: #364051;
+  --team-soft: #252c39; --team-action: #edf2f9; --team-action-ink: #111827;
+}
+.team-directory-controls { display: grid; gap: 0; margin-bottom: 14px; min-width: 0; }
+.team-directory-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.event-team-shell .team-directory-actions > button,
+.event-team-shell .team-directory-profile-head > button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 42px; padding: 0 12px; border: 1px solid var(--team-line); border-radius: 12px;
+  background: var(--team-surface); color: var(--team-ink); font: inherit;
+  font-size: .81rem; font-weight: 750; cursor: pointer;
+}
+.team-directory-actions svg, .team-directory-profile-head button svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.event-team-shell .team-directory-actions > .team-directory-primary { background: var(--team-action); color: var(--team-action-ink); border-color: var(--team-action); }
+.team-directory-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; }
+.event-team-shell .team-directory-card {
+  display: grid; grid-template-columns: 42px minmax(0,1fr) auto; align-items: center; gap: 10px;
+  width: 100%; min-height: 82px; min-width: 0; padding: 11px; box-sizing: border-box;
+  background: var(--team-surface); color: var(--team-ink); border: 1px solid var(--team-line);
+  border-radius: 16px; text-align: start; box-shadow: 0 3px 12px #11182706; font: inherit; cursor: pointer;
+}
+.team-directory-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: #344b79; background: #e8eefb; }
+.team-directory-avatar.is-usher { color: #985108; background: #fff0dc; }
+.team-directory-avatar.is-organizer { color: #1e6a47; background: #e2f4e9; }
+.team-directory-avatar svg { width: 22px; height: 22px; }
+.team-directory-main { display: grid; justify-items: start; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.team-directory-main strong { color: var(--team-ink); font-size: .96rem; line-height: 1.2; }
+.team-directory-main > span { color: var(--team-muted); font-size: .73rem; font-weight: 640; }
+.team-directory-main > .team-directory-station { border-radius: 6px; background: var(--team-soft); padding: 2px 6px; }
+.team-directory-end { display: flex; align-items: center; gap: 3px; }
+.team-directory-end svg { width: 16px; height: 16px; color: var(--team-muted); }
+.team-directory-status { display: inline-block; border-radius: 999px; padding: 3px 7px; background: #dcf6e7; color: #15633e; font-weight: 750; font-size: .67rem; line-height: 1.35; }
+.team-directory-status.is-inactive { background: var(--team-soft); color: var(--team-muted); }
+.team-directory-empty { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 138px; grid-column: 1/-1; border: 1px dashed var(--team-line); border-radius: 16px; background: var(--team-surface); color: var(--team-ink); text-align: center; }
+.team-directory-empty svg { width: 23px; height: 23px; color: var(--team-muted); }
+.team-directory-empty span { color: var(--team-muted); font-size: .8rem; }
+.team-directory-profile { width: min(calc(100% - 28px),440px); box-sizing: border-box; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--team-line); border-radius: 18px; background: var(--team-surface); color: var(--team-ink); }
+.team-directory-profile::backdrop { background: #11182778; }
+.team-directory-profile-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 15px; border-bottom: 1px solid var(--team-line); overflow-wrap: anywhere; }
+.team-directory-profile-head span { color: var(--team-muted); font-size: .77rem; font-weight: 700; }
+.team-directory-profile-head h2 { margin: 3px 0 0; font-size: 1.18rem; }
+.event-team-shell .team-directory-profile-head > button { flex-shrink: 0; min-width: 42px; padding: 0; }
+.team-directory-profile-body { padding: 14px 15px; }
+.team-directory-profile-body dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 8px; margin: 12px 0 0; overflow-wrap: anywhere; }
+.team-directory-profile-body dl > div { min-width: 0; border-radius: 9px; padding: 8px; background: var(--team-soft); }
+.team-directory-profile-body dt { color: var(--team-muted); font-size: .7rem; font-weight: 650; }
+.team-directory-profile-body dd { margin: 4px 0 0; font-size: .84rem; font-weight: 700; }
+.team-directory-profile-actions { padding: 13px 15px; border-top: 1px solid var(--team-line); }
+.event-team-shell :is(.team-directory-card,.team-directory-actions > button,.team-directory-profile-head > button):focus-visible { outline: 2px solid #d06a23; outline-offset: 2px; }
+@media (min-width: 740px) {
+  .team-directory-controls { grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; }
+  .team-directory-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 360px) {
+  .event-team-shell .team-directory-card { grid-template-columns: 34px minmax(0,1fr) auto; gap: 7px; padding: 8px; }
+  .team-directory-avatar { width: 34px; height: 36px; }
+  .team-directory-end > svg { display: none; }
+}
+
+.team-directory-private { margin-top: 12px; }
+.team-directory-private summary { cursor: pointer; color: var(--team-muted); font-size: .8rem; font-weight: 750; }

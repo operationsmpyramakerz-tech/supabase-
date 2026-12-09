@@ -3,6 +3,7 @@ import AppShell from "../../components/AppShell";
 import EventTeamClient from "../../components/events/EventTeamClient";
 import { loadEventTeamPageData, eventTeamDataError } from "../../lib/event-team-data";
 import { getDirectAccountGate } from "../../lib/products-auth";
+import { directPageMutationAccess } from "../../lib/order-action-auth";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 export const dynamic = "force-dynamic";
@@ -39,10 +40,12 @@ export default async function EventTeamPage() {
     );
   }
 
+  const canMutateTeam = directPageMutationAccess(gate.account || {}, EVENT_ACCESS_PAGES) === true;
+  const canManagePrivate = canMutateTeam && featureAllowed(gate.account, "events.team.member_edit");
   let pageData = null;
   let loadError = "";
   try {
-    pageData = await loadEventTeamPageData(gate.account || null);
+    pageData = await loadEventTeamPageData(gate.account || null, { canManagePrivate });
   } catch (error) {
     loadError = eventTeamDataError(error);
   }
@@ -50,14 +53,15 @@ export default async function EventTeamPage() {
   return (
     <AppShell
       account={gate.account}
-      title="Events"
+      title="Event Team"
       eyebrow="Event workforce"
       activePath="/next/event-team"
       bodyClass="events-page event-team-page"
-      pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/event-team.css?v=event-team-public-portal-v3"]}
+      pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/event-team.css?v=event-team-public-portal-v3", "/next/css/event-team-directory-v1.css?v=1"]}
     >
       <EventTeamClient
         account={gate.account}
+        canMutateTeam={canMutateTeam}
         initialMembers={Array.isArray(pageData?.members) ? pageData.members : []}
         bootstrapError={loadError}
       />

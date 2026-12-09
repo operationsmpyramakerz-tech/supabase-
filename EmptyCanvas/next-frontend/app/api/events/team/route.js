@@ -12,6 +12,7 @@ import {
   updateEventTeamMember,
   uploadEventTeamIdPhoto,
 } from "../../../../lib/event-team-data";
+import { teamMemberDirectoryView } from "../../../../lib/event-team-directory.mjs";
 import { listEvents } from "../../../../lib/events-data";
 import { directPageMutationAccess } from "../../../../lib/order-action-auth";
 import { getDirectAccountGate } from "../../../../lib/products-auth";
@@ -52,8 +53,10 @@ export async function GET() {
   if (!viewGate.ok) return json({ ok: false, error: viewGate.error }, { status: viewGate.status || 403 });
 
   try {
+    const canManagePrivate = directPageMutationAccess(gate.account || {}, EVENT_ACCESS_PAGES) === true
+      && featureGate(gate, "events.team.member_edit").ok;
     const [members, attendance, events] = await Promise.all([
-      listEventTeamMembers(),
+      listEventTeamMembers({ canManagePrivate }),
       listEventTeamAttendance(),
       listEvents({ includeArchived: true }),
     ]);
@@ -85,7 +88,7 @@ export async function POST(request) {
   try {
     if (action === "create-member") {
       const member = await createEventTeamMember(body?.payload || body, gate.account || {});
-      return json({ ok: true, member, source: "supabase-next" }, { status: 201 });
+      return json({ ok: true, member: teamMemberDirectoryView(member, featureGate(gate, "events.team.member_edit").ok), source: "supabase-next" }, { status: 201 });
     }
     if (action === "update-member") {
       const member = await updateEventTeamMember(body?.id || body?.memberId, body?.payload || body, gate.account || {});
