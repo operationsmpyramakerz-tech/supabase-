@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ClassicOrderIcon from "../orders/ClassicOrderIcon";
 import { DEFAULT_OWN_CAR_RATE_EGP_PER_KM, ownCarCostForKilometers } from "../../lib/own-car-expense.mjs";
 import { expenseOrderMenuPosition } from "../../lib/expense-order-menu-position.mjs";
+import { OTHER_DESTINATION_ID, MAX_EXPENSE_DESTINATIONS } from "../../lib/expense-destinations.mjs";
 import { expenseDestinationMenuPosition } from "../../lib/expense-destination-menu-position.mjs";
 import onlineTransferIcon from "../../public/expense-fund-icons/online-transfer.png";
 import swvlIcon from "../../public/expense-fund-icons/swvl.png";
@@ -19,7 +20,6 @@ import byBusIcon from "../../public/expense-fund-icons/by-bus.png";
 const CASH_IN_TYPES = ["Cash Payment", "Online Transfer"];
 const SCREENSHOT_REQUIRED_KEYS = new Set(["owncar", "swvl", "gobus", "bybus", "train", "indrive", "uber", "uper", "didi"]);
 const OTHER_SCOPE_ID = "__expense_other_reason__";
-const OTHER_DESTINATION_ID = "__expense_other_destination__";
 
 function text(value) { return String(value ?? "").trim(); }
 
@@ -376,16 +376,23 @@ function ClassicSelect({ value, onChange, options = [], placeholder = "Select…
 // A dedicated searchable Destination picker. Its portal stays attached to the
 // Destination field, rather than using ClassicSelect's offset/height heuristic.
 // The search field is intentionally NOT auto-focused (no keyboard on open).
-function ExpenseDestinationSelect({ value, onChange, options = [], allowManual = true }) {
+function DestinationCheck({ checked }) {
+  return <span className={`expense-destination-option-check${checked ? " is-checked" : ""}`} aria-hidden="true">{checked ? "✓" : ""}</span>;
+}
+
+function ExpenseDestinationSelect({ value, onChange, options = [], allowManual = true, multiple = false }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [menuStyle, setMenuStyle] = useState(null);
   const rootRef = useRef(null);
   const menuRef = useRef(null);
-  const isOtherDestination = allowManual && value === OTHER_DESTINATION_ID;
-  const selected = isOtherDestination
-    ? { value: OTHER_DESTINATION_ID, label: "Other destination", note: "Enter manually" }
-    : options.find((option) => option.value === value) || null;
+  const selectedIds = multiple ? (Array.isArray(value) ? value : []) : value ? [value] : [];
+  const isOtherDestination = allowManual && selectedIds.includes(OTHER_DESTINATION_ID);
+  const selectedLabels = selectedIds.map(id => id === OTHER_DESTINATION_ID ? "Other destination" :
+    options.find(option => option.value === id)?.label || "Previous destination");
+  const selectedSummary = selectedLabels.join(", ");
+  const menuId = useId();
+  const atLimit = selectedIds.length >= MAX_EXPENSE_DESTINATIONS;
   const filtered = useMemo(() => options.filter((option) =>
     [option.label, option.note].some((part) => lower(part).includes(lower(query)))
   ), [options, query]);
@@ -403,13 +410,17 @@ function ExpenseDestinationSelect({ value, onChange, options = [], allowManual =
         left: vv?.offsetLeft ?? 0,
         width: vv?.width ?? window.innerWidth,
         height: vv?.height ?? window.innerHeight,
-      }, options.length));
+      }, options.length + (multiple ? 1 : 0)));
     };
     const outside = (event) => {
       if (rootRef.current?.contains(event.target) || menuRef.current?.contains(event.target)) return;
       setOpen(false);
     };
-    const escape = (event) => { if (event.key === "Escape") setOpen(false); };
+    const escape = (event) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      rootRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    };
     position();
     window.addEventListener("resize", position);
     window.addEventListener("scroll", position, true);
@@ -425,7 +436,7 @@ function ExpenseDestinationSelect({ value, onChange, options = [], allowManual =
       document.removeEventListener("mousedown", outside);
       document.removeEventListener("keydown", escape);
     };
-  }, [open, options.length]);
+  }, [open, options.length, multiple]);
 
   const toggle = () => {
     setMenuStyle(null);
@@ -433,12 +444,17 @@ function ExpenseDestinationSelect({ value, onChange, options = [], allowManual =
     setOpen((current) => !current);
   };
   const choose = (id) => {
-    onChange(id);
-    setOpen(false);
-    setQuery("");
+    if (multiple) {
+      if (selectedIds.includes(id)) onChange(selectedIds.filter(current => current !== id));
+      else if (!atLimit) onChange([...selectedIds, id]);
+    } else {
+      onChange(id);
+      setOpen(false);
+      setQuery("");
+    }
   };
   const menu = open && menuStyle && typeof document !== "undefined" ? createPortal(
-    <div ref={menuRef} className="expense-destination-menu" style={menuStyle} role="dialog" aria-label="Select destination user">
+    <div ref={menuRef} className="expense-destination-menu" style={menuStyle} role="dialog" id={menuId} aria-label={multiple ? "Select destinations" : "Select destination user"}>
       <div className="expense-destination-menu__search">
         <ClassicExpenseIcon name="search" size={18}/>
         <input
@@ -455,31 +471,33 @@ function ExpenseDestinationSelect({ value, onChange, options = [], allowManual =
           data-1p-ignore="true"
           data-lpignore="true"
         />
-        <span className="expense-destination-menu__count">{filtered.length} users</span>
+        <span className="expense-destination-menu__count" aria-live={multiple ? "polite" : undefined}>{multiple ? `${selectedIds.length} selected` : `${filtered.length} users`}</span>
       </div>
-      <div className="expense-destination-menu__list" role="listbox" aria-label="Destination users">
+      <div className="expense-destination-menu__list" role="listbox" aria-label="Destinations" aria-multiselectable={multiple || undefined}>
         {showOtherOption ? <button
           type="button"
-          className={`expense-destination-menu__card expense-destination-menu__card--other${isOtherDestination ? " is-selected" : ""}`}
+          className={`expense-orders-menu__manual${isOtherDestination ? " is-selected" : ""}`}
           role="option"
           aria-selected={isOtherDestination}
+          disabled={multiple && atLimit && !isOtherDestination}
           onClick={() => choose(OTHER_DESTINATION_ID)}
         >
-          <span className="expense-destination-menu__person" aria-hidden="true"><ClassicExpenseIcon name="edit-3" size={19}/></span>
-          <span className="expense-destination-menu__copy">
+          <span className="expense-orders-menu__manual-icon" aria-hidden="true"><ClassicExpenseIcon name="edit-3" size={19}/></span>
+          <span className="expense-orders-menu__manual-copy">
             <strong>Other destination</strong>
             <small>Write destination manually</small>
           </span>
-          {isOtherDestination ? <span className="expense-destination-menu__selected" aria-hidden="true">✓</span> : null}
+          {multiple || isOtherDestination ? <DestinationCheck checked={isOtherDestination}/> : null}
         </button> : null}
         {filtered.length ? filtered.map((option) => {
-          const active = option.value === value;
+          const active = selectedIds.includes(option.value);
           return <button
             type="button"
             key={option.value}
             className={`expense-destination-menu__card${active ? " is-selected" : ""}`}
             role="option"
             aria-selected={active}
+            disabled={multiple && atLimit && !active}
             onClick={() => choose(option.value)}
           >
             <span className="expense-destination-menu__person" aria-hidden="true"><ClassicExpenseIcon name="user" size={19}/></span>
@@ -487,24 +505,32 @@ function ExpenseDestinationSelect({ value, onChange, options = [], allowManual =
               <strong dir="auto">{option.label}</strong>
               {option.note ? <small dir="auto">{option.note}</small> : null}
             </span>
-            {active ? <span className="expense-destination-menu__selected" aria-hidden="true">✓</span> : null}
+            {multiple || active ? <DestinationCheck checked={active}/> : null}
           </button>;
         }) : !showOtherOption ? <div className="expense-destination-menu__empty">No matching users.</div> : null}
 
       </div>
+      {multiple ? <div className="expense-destination-menu__actions">
+        <button type="button" onClick={() => {setOpen(false); rootRef.current?.querySelector("button")?.focus({preventScroll:true});}}>Done</button>
+      </div> : null}
     </div>, document.body,
   ) : null;
 
   return <div className="expense-destination-picker" ref={rootRef}>
     <button
       type="button"
-      className={`expense-destination-picker__trigger${open ? " is-open" : ""}${selected ? " is-selected" : ""}`}
+      className={`expense-destination-picker__trigger${open ? " is-open" : ""}${selectedLabels.length ? " is-selected" : ""}`}
       aria-haspopup="dialog"
       aria-expanded={open}
+      aria-controls={open && menuStyle ? menuId : undefined}
       onClick={toggle}
     >
       <span className="expense-destination-picker__value">
-        {selected ? <><span className="expense-destination-picker__person" aria-hidden="true"><ClassicExpenseIcon name={isOtherDestination ? "edit-3" : "user"} size={17}/></span><span className="expense-destination-picker__name" dir="auto">{selected.label}</span></> : <span className="expense-destination-picker__placeholder">Select destination...</span>}
+        {selectedLabels.length ? <>
+          <span className="expense-destination-picker__person" aria-hidden="true"><ClassicExpenseIcon name={selectedLabels.length === 1 && isOtherDestination ? "edit-3" : "user"} size={17}/></span>
+          <span className="expense-destination-picker__name" dir="auto" title={selectedSummary}>{selectedSummary}</span>
+          {multiple && selectedLabels.length > 1 ? <span className="expense-destination-picker__count">{selectedLabels.length} selected</span> : null}
+        </> : <span className="expense-destination-picker__placeholder">{multiple ? "Select destinations..." : "Select destination..."}</span>}
       </span>
       <ClassicExpenseIcon name="chevron-down" size={18}/>
     </button>
@@ -809,7 +835,7 @@ function CashInModal({ options, onClose, onSaved, notify }) {
 function CashOutModal({ fundsTypes, orderOptions, destinationPeople = [], ownCarRate = DEFAULT_OWN_CAR_RATE_EGP_PER_KM, onClose, onSaved, notify }) {
   const [scopeIds, setScopeIds] = useState([]);
   const [date, setDate] = useState("");
-  const [destinationUserId, setDestinationUserId] = useState("");
+  const [destinationUserIds, setDestinationUserIds] = useState([]);
   const [destinationManualName, setDestinationManualName] = useState("");
   const [manualReason, setManualReason] = useState("");
   const [drafts, setDrafts] = useState([]);
@@ -821,7 +847,7 @@ function CashOutModal({ fundsTypes, orderOptions, destinationPeople = [], ownCar
   const [step, setStep] = useState("order");
   const [showOwnCarInfo, setShowOwnCarInfo] = useState(false);
   const isManual = scopeIds.includes(OTHER_SCOPE_ID);
-  const isManualDestination = destinationUserId === OTHER_DESTINATION_ID;
+  const isManualDestination = destinationUserIds.includes(OTHER_DESTINATION_ID);
   const selectedOrders = (Array.isArray(orderOptions) ? orderOptions : []).filter((item) => scopeIds.includes(text(item?.id)));
   const selectedOrderNames = selectedOrders.map((item) => text(item.orderId));
   const currentOrderLabel = isManual ? "Other reason" : selectedOrderNames.join(", ");
@@ -848,27 +874,27 @@ function CashOutModal({ fundsTypes, orderOptions, destinationPeople = [], ownCar
   })).filter((option) => option.value && option.label), [destinationPeople]);
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
 
+  const validateDestination = () => {
+    if (!destinationUserIds.length) return "Select at least one destination.";
+    if (destinationUserIds.some(id => id !== OTHER_DESTINATION_ID && !destinationOptions.some(option => option.value === id))) return "Select valid destinations.";
+    if (isManualDestination && !text(destinationManualName)) return "Write the destination manually.";
+    if (isManualDestination && text(destinationManualName).length > 160) return "Destination must be 160 characters or fewer.";
+    return "";
+  };
+
   const openExpenseStep = () => {
     if (!scopeIds.length || (!selectedOrders.length && !isManual)) return notify("Choose one or more orders or Other reason first.", "error");
     if (isManual && !text(manualReason)) return notify("Write the expense reason.", "error");
     if (!date) return notify("Choose the expense date first.", "error");
-    if (isManualDestination) {
-      if (!text(destinationManualName)) return notify("Write the destination manually.", "error");
-      if (text(destinationManualName).length > 160) return notify("Destination must be 160 characters or fewer.", "error");
-    } else if (!destinationUserId || !destinationOptions.some((option) => option.value === destinationUserId)) {
-      return notify("Select a destination user or Other destination.", "error");
-    }
+    const destinationError = validateDestination();
+    if (destinationError) return notify(destinationError, "error");
     setStep("expense");
   };
 
   const addDraft = async () => {
     if (!date || !form.fundsType) return notify("Date and funds type are required.", "error");
-    if (isManualDestination) {
-      if (!text(destinationManualName)) return notify("Write the destination manually.", "error");
-      if (text(destinationManualName).length > 160) return notify("Destination must be 160 characters or fewer.", "error");
-    } else if (!destinationOptions.some((option) => option.value === destinationUserId)) {
-      return notify("A valid destination is required.", "error");
-    }
+    const destinationError = validateDestination();
+    if (destinationError) return notify(destinationError, "error");
     if (!isOwnCar && number(form.amount) <= 0) return notify("Cash out amount is required.", "error");
     if (isOwnCar && (!text(form.kilometer) || number(form.kilometer) <= 0 || ownCarCostForKilometers(form.kilometer, ownCarRate) <= 0)) {
       return notify("Enter a valid distance greater than zero.", "error");
@@ -887,7 +913,9 @@ function CashOutModal({ fundsTypes, orderOptions, destinationPeople = [], ownCar
         selectedOrderKeys: isManual ? [] : selectedOrders.map((item) => text(item.id)),
         selectedOrderLabel: currentOrderLabel,
         expenseDate: date,
-        destinationUserId,
+        destinationUserIds: [...destinationUserIds],
+        destinationLabel: destinationUserIds.map(id => id === OTHER_DESTINATION_ID ? text(destinationManualName) :
+          destinationOptions.find(option => option.value === id)?.label).filter(Boolean).join(", "),
         destinationManualName: isManualDestination ? text(destinationManualName) : "",
         screenshots: shots,
       }]);
@@ -917,7 +945,7 @@ function CashOutModal({ fundsTypes, orderOptions, destinationPeople = [], ownCar
           reason: draft.reason,
           fundsType: draft.fundsType,
           date: draft.expenseDate,
-          destinationUserId: draft.destinationUserId,
+          destinationUserIds: draft.destinationUserIds,
           destinationManualName: draft.destinationManualName,
           from: draft.from,
           to: draft.to,
@@ -1010,8 +1038,9 @@ function CashOutModal({ fundsTypes, orderOptions, destinationPeople = [], ownCar
 
       <ClassicFieldLabel icon="user">Destination <span className="req-star">*</span></ClassicFieldLabel>
       <ExpenseDestinationSelect
-        value={destinationUserId}
-        onChange={setDestinationUserId}
+        value={destinationUserIds}
+        onChange={setDestinationUserIds}
+        multiple
         options={destinationOptions}
       />
       {isManualDestination ? <div className="cashout-manual-reason expense-manual-destination">
@@ -1047,6 +1076,7 @@ function CashOutModal({ fundsTypes, orderOptions, destinationPeople = [], ownCar
                 <span className="expense-ticket__route-arrow" aria-hidden="true"><ClassicExpenseIcon name="arrow-right" size={16}/></span>
                 <span className="expense-ticket__route-endpoint expense-ticket__route-endpoint--to" dir="auto" title={to}>{to}</span>
               </div>
+              {draft.destinationLabel ? <div className="expense-draft-card__destination" dir="auto" title={draft.destinationLabel}>{draft.destinationLabel}</div> : null}
             </div>
             <button type="button" className="expense-draft-card__remove" disabled={busy} onClick={() => setDrafts((current) => current.filter((item) => item.id !== draft.id))} aria-label="Remove expense"><ClassicExpenseIcon name="x" size={16}/></button>
           </div>;

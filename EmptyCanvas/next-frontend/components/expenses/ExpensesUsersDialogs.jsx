@@ -1,5 +1,6 @@
 "use client";
 
+import { expenseDestinationGroupKey } from "../../lib/expense-destinations.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { EMPTY_EXPENSE_FILTERS, expenseFilterCount, expenseFundsTypeOptions, matchesExpenseUserFilters } from "../../lib/expense-users-filters.mjs";
@@ -183,9 +184,8 @@ function groupUserExpenses(items, sortType = "newest") {
     const reason = userDisplayReason(item);
     const date = text(item?.date);
     const destinationName = text(item?.destinationUserName);
-    const destinationId = text(item?.destinationUserId);
     // A destination is part of the ticket identity, not a property of its first row.
-    const destinationKey = destinationId ? ["id", destinationId] : ["name", lower(destinationName)];
+    const destinationKey = expenseDestinationGroupKey(item);
     const key = JSON.stringify([date, normalizeGroupText(reason), destinationKey]);
     if (!grouped.has(key)) {
       grouped.set(key, { key, date, reason: reason || "No reason", destinationName, destinationCreatedSort: transactionTime(item), items: [], ordersMap: new Map(), totalCashIn: 0, totalCashOut: 0, totalKilometer: 0, createdSort: transactionTime(item) });

@@ -33,7 +33,7 @@ test('Cash Out money input displays EGP as a visual suffix only, preserving nume
   assert.match(dialogs, /<span className="expense-currency-field__unit" aria-hidden="true">EGP<\/span>/);
   assert.match(cashOut, /<ExpenseCurrencyInput value=\{form\.amount\} onChange=\{update\("amount"\)\}/);
   assert.match(cashOut, /amount: number\(form\.amount\)/);
-  assert.match(cashOut, /destinationUserId: draft\.destinationUserId/);
+  assert.match(cashOut, /destinationUserIds: draft\.destinationUserIds/);
 });
 
 test('Screenshots appear as per-image preview cards and can be deleted before saving', () => {

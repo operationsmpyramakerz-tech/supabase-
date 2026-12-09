@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { expenseDestinationMenuPosition } from "../../lib/expense-destination-menu-position.mjs";
 import { ClassicExpenseIcon, ClassicFieldLabel, ClassicSelect, FundsCardVisual, ExpenseDestinationSelect, ExpenseOrderMultiSelect, ClassicFileField, ExpenseCurrencyInput, fundsTypeOption, filesPayload, OTHER_SCOPE_ID, OTHER_DESTINATION_ID, SCREENSHOT_REQUIRED_KEYS } from "./ExpensesDialogs";
+import { expenseDestinationsForEdit } from "../../lib/expense-destinations.mjs";
 import { expenseOrderCode, sameExpenseSelection } from "../../lib/expense-user-edit.mjs";
 import { ownCarCostForKilometers } from "../../lib/own-car-expense.mjs";
 
@@ -98,11 +99,15 @@ function Editor({ item, ownCarRate, saveExpense, onSaved, onClose, notify, rows,
   const [support, setSupport] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const originalManualDestination = amount(item.cashOut) > 0 && !clean(item.destinationUserId) && !!clean(item.destinationUserName);
+  const settlement = isSettlement(item);
+  const cashIn = amount(item.cashIn) > 0;
+  const cashOut = !cashIn || amount(item.cashOut) > 0;
+  const editableOrders = !cashIn && !settlement;
+  const originalDestinations = expenseDestinationsForEdit(item, editableOrders);
   const [form, setForm] = useState(() => ({
     date: dateKey(item.date || item.createdTime),
-    destination: originalManualDestination ? OTHER_DESTINATION_ID : clean(item.destinationUserId),
-    destinationManualName: originalManualDestination ? clean(item.destinationUserName) : "",
+    destination: originalDestinations.ids,
+    destinationManualName: originalDestinations.manualName,
     fundsType: clean(item.fundsType), reason: clean(item.reason), from: clean(item.from), to: clean(item.to),
     cashInFrom: clean(item.cashInFrom || (amount(item.cashIn) > 0 ? item.from : "")),
     cashIn: amount(item.cashIn), cashOut: amount(item.cashOut), kilometer: amount(item.kilometer),
@@ -112,17 +117,16 @@ function Editor({ item, ownCarRate, saveExpense, onSaved, onClose, notify, rows,
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const settlement = isSettlement(item);
-  const cashIn = amount(item.cashIn) > 0;
-  const cashOut = !cashIn || amount(item.cashOut) > 0;
-  const editableOrders = !cashIn && !settlement;
-  const isManualDestination = editableOrders && form.destination === OTHER_DESTINATION_ID;
+  const isManualDestination = editableOrders && form.destination.includes(OTHER_DESTINATION_ID);
+  const destinationChanged = !sameExpenseSelection(form.destination, originalDestinations.ids) ||
+    (isManualDestination && clean(form.destinationManualName) !== originalDestinations.manualName);
   const ownCar = key(form.fundsType) === "owncar" && cashOut && !cashIn && !settlement;
   const ownCost = ownCarCostForKilometers(form.kilometer, ownCarRate);
   const manual = selectedOrders.includes(OTHER_SCOPE_ID);
   const orderChanged = !sameExpenseSelection(selectedOrders, initialScope(item));
-  const dirty = orderChanged || files.length > 0 || shots.length !== readShots(item).length || Object.entries(form).some(([field, value]) => {
-    const original = field === "date" ? dateKey(item.date || item.createdTime) : field === "destination" ? (originalManualDestination ? OTHER_DESTINATION_ID : clean(item.destinationUserId)) : field === "destinationManualName" ? (originalManualDestination ? clean(item.destinationUserName) : "") : field === "cashInFrom" ? clean(item.cashInFrom || (amount(item.cashIn) > 0 ? item.from : "")) : ["cashIn", "cashOut", "kilometer"].includes(field) ? amount(item[field]) : clean(item[field]);
+  const dirty = destinationChanged || orderChanged || files.length > 0 || shots.length !== readShots(item).length || Object.entries(form).some(([field, value]) => {
+    if (field === "destination" || field === "destinationManualName") return false;
+    const original = field === "date" ? dateKey(item.date || item.createdTime) : field === "cashInFrom" ? clean(item.cashInFrom || (amount(item.cashIn) > 0 ? item.from : "")) : ["cashIn", "cashOut", "kilometer"].includes(field) ? amount(item[field]) : clean(item[field]);
     return String(value) !== String(original);
   });
   const requiredShot = SCREENSHOT_REQUIRED_KEYS.has(key(form.fundsType)) || (cashIn && key(form.fundsType) === "onlinetransfer");
@@ -154,9 +158,11 @@ function Editor({ item, ownCarRate, saveExpense, onSaved, onClose, notify, rows,
   }, [support, item]);
   const destinations = useMemo(() => {
     const options = (support?.destinationPeople || []).map(member => ({ value: clean(member.id), label: clean(member.name), note: clean(member.department) })).filter(member => member.value && member.label);
-    if (item.destinationUserId && !options.some(option => option.value === item.destinationUserId)) options.push({ value: item.destinationUserId, label: item.destinationUserName || "Previous destination", note: "Existing destination" });
+    for (const entry of originalDestinations.entries) {
+      if (entry.id && !options.some(option => option.value === entry.id)) options.push({ value: entry.id, label: entry.name || "Previous destination", note: "Existing destination" });
+    }
     return options;
-  }, [support, item]);
+  }, [support, item, editableOrders]);
   const funds = useMemo(() => {
     const seen = new Set();
     const base = cashIn || settlement ? ["Cash Payment", "Online Transfer"] : [...DEFAULT_TYPES, ...(support?.fundsTypes || [])];
@@ -173,7 +179,7 @@ function Editor({ item, ownCarRate, saveExpense, onSaved, onClose, notify, rows,
     const fail = message => setError(message);
     if (!form.date || !form.fundsType) return fail("Date and funds type are required.");
     if (editableOrders && (!selectedOrders.length || (manual && !clean(form.reason)))) return fail("Select orders or enter Other reason.");
-    if (editableOrders && !form.destination) return fail("Select a destination user or Other destination.");
+    if (editableOrders && !form.destination.length) return fail("Select a destination user or Other destination.");
     if (isManualDestination && !clean(form.destinationManualName)) return fail("Write the destination manually.");
     if (isManualDestination && clean(form.destinationManualName).length > 160) return fail("Destination must be 160 characters or fewer.");
     if (cashIn && !settlement && !(Number(form.cashIn) > 0)) return fail("Enter a valid cash in amount.");
@@ -188,8 +194,11 @@ function Editor({ item, ownCarRate, saveExpense, onSaved, onClose, notify, rows,
       const orderSelection = editableOrders && orderChanged ? { orderIds: manual ? [] : [...new Set(selected.flatMap(option => option.relationIds))], orderKeys: manual ? [] : selectedOrders } : undefined;
       const reason = settlement ? "Settled my account" : editableOrders && orderChanged && !manual ? selected.map(option => option.label).join(", ") : form.reason;
       await saveExpense(item.id, {
-        date: form.date, destinationUserId: form.destination,
-        ...(isManualDestination ? { destinationManualName: clean(form.destinationManualName) } : {}),
+        date: form.date,
+        ...(destinationChanged ? {
+          destinationUserIds: form.destination,
+          ...(isManualDestination ? { destinationManualName: clean(form.destinationManualName) } : {}),
+        } : {}),
         fundsType: form.fundsType, reason,
         from: cashIn && !settlement ? form.cashInFrom : form.from, to: form.to, cashInFrom: cashIn ? form.cashInFrom : clean(item.cashInFrom),
         cashIn: cashIn ? Number(form.cashIn) : 0, cashOut: cashOut ? (ownCar ? ownCost : Number(form.cashOut)) : 0,
@@ -212,7 +221,10 @@ function Editor({ item, ownCarRate, saveExpense, onSaved, onClose, notify, rows,
           <fieldset disabled={busy || !support} className="expense-user-edit-fields">
             <div className="expense-user-edit-group"><h3>Expense details</h3>
               <ClassicFieldLabel icon="calendar">Date <span className="req-star">*</span></ClassicFieldLabel><input className="ex-input" type="date" aria-label="Date" value={form.date} onChange={input("date")}/>
-              <ClassicFieldLabel icon="user">Destination{editableOrders ? <span className="req-star">*</span> : null}</ClassicFieldLabel><ExpenseDestinationSelect value={form.destination} onChange={value => update("destination", value)} options={destinations} allowManual={editableOrders}/>
+              <ClassicFieldLabel icon="user">Destination{editableOrders ? <span className="req-star">*</span> : null}</ClassicFieldLabel><ExpenseDestinationSelect
+                value={editableOrders ? form.destination : form.destination[0] || ""}
+                onChange={value => update("destination", editableOrders ? value : [value])}
+                options={destinations} allowManual={editableOrders} multiple={editableOrders}/>
               {isManualDestination ? <div className="expense-manual-destination">
                 <ClassicFieldLabel icon="edit-3">Other destination <span className="req-star">*</span></ClassicFieldLabel>
                 <input className="ex-input" aria-label="Other destination name" type="text" maxLength={160}

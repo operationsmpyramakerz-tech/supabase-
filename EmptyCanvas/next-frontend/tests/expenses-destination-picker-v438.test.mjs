@@ -15,9 +15,9 @@ test('Destination uses its own searchable card picker, not generic ClassicSelect
   const end = dialogs.indexOf('      <button type="button" className="ex-btn ex-dark ex-btn--block ex-add-money"', start);
   const segment = dialogs.slice(start, end);
   assert.ok(start > -1);
-  assert.match(segment, /<ExpenseDestinationSelect\s+value=\{destinationUserId\}\s+onChange=\{setDestinationUserId\}\s+options=\{destinationOptions\}/);
+  assert.match(segment, /<ExpenseDestinationSelect\s+value=\{destinationUserIds\}\s+onChange=\{setDestinationUserIds\}\s+multiple\s+options=\{destinationOptions\}/);
   assert.doesNotMatch(segment, /<ClassicSelect/);
-  assert.match(dialogs, /destinationUserId: draft\.destinationUserId/);
+  assert.match(dialogs, /destinationUserIds: draft\.destinationUserIds/);
 });
 
 test('search stays at top, filters name and department, and avoids keyboard autofocus', () => {

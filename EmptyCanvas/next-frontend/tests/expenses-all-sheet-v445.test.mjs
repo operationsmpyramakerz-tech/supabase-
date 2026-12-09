@@ -1,3 +1,4 @@
+import * as destinations from "../lib/expense-destinations.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ const helpers = ['text', 'lower', 'number', 'transactionTime', 'displayReason'].
   const start = source.indexOf(`function ${name}(`);
   return source.slice(start, source.indexOf('\nfunction ', start + 1));
 }).join('\n');
-const groupTransactions = runInNewContext(`${helpers}\n${groupFunction}\ngroupTransactions`);
+const groupTransactions = runInNewContext(`${helpers}\n${groupFunction}\ngroupTransactions`, destinations);
 const entry = (id, destinationUserId, destinationUserName, cashOut, extra = {}) => ({ id, date: '2026-11-17', createdTime: '2026-11-17T10:00:00Z', reason: 'Delivery', cashOut, destinationUserId, destinationUserName, ...extra });
 test('same date and reason split by destination identity only in All Expenses; totals and order links survive', () => {
   const rows = [entry('1','a','ACIC',10,{orders:[{key:'ord-1'}]}), entry('2','a','ACIC',20,{orders:[{key:'ord-1'}]}), entry('3','b','Liberty',30), entry('4','','',40)];

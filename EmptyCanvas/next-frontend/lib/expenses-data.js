@@ -1,4 +1,5 @@
 import "server-only";
+import { expenseDestinationSelection, resolveExpenseDestinations, expenseDestinationColumns, readExpenseDestinationEntries, expenseDestinationsForEdit, OTHER_DESTINATION_ID } from "./expense-destinations.mjs";
 import { expenseOrderCode, retainedExpenseReceipts } from "./expense-user-edit.mjs";
 import { featureAllowed } from "./feature-permissions-registry";
 import { assertExpenseOrderReferences } from "./expense-order-access";
@@ -173,14 +174,17 @@ function expenseOrders(row = {}) {
 function serializeExpense(row = {}) {
   const screenshots = parseScreenshots(valueFor(row, ["screenshot", "Screenshot", "files_media"]));
   const createdTime = dateTimeValue(valueFor(row, ["notion_created_time", "created_at", "Created time"])) || new Date().toISOString();
+  const destinationUserId = text(valueFor(row, ["destination_user_id"]));
+  const destinationUserName = text(valueFor(row, ["destination_user_name"]));
   const item = {
     id: text(valueFor(row, ["id", "ID"])),
     createdTime,
     date: dateValue(valueFor(row, ["expense_date", "Date", "date"])),
     reason: text(valueFor(row, ["reason", "Reason"])),
     fundsType: text(valueFor(row, ["funds_type", "Funds Type"])),
-    destinationUserId: text(valueFor(row, ["destination_user_id"])),
-    destinationUserName: text(valueFor(row, ["destination_user_name"])),
+    destinationUserId,
+    destinationUserName,
+    destinationEntries: readExpenseDestinationEntries(valueFor(row, ["destination_entries"]), destinationUserId, destinationUserName),
     from: text(valueFor(row, ["from_location", "From", "cash_in_from"])),
     to: text(valueFor(row, ["to_location", "To"])),
     kilometer: number(valueFor(row, ["kilometer", "Kilometer"]), 0),
@@ -263,6 +267,7 @@ const EXPENSE_ROW_SELECT = [
   "funds_type",
   "destination_user_id",
   "destination_user_name",
+  "destination_entries",
   "from_location",
   "to_location",
   "kilometer",
@@ -1018,18 +1023,9 @@ export async function createExpenseCashOut(account = {}, payload = {}) {
   const fundsType = text(payload.fundsType);
   const date = text(payload.date);
   if (!fundsType || !date) throw expenseError("Missing required fields.", 400);
-  const destinationUserId = text(payload.destinationUserId);
-  if (!destinationUserId) throw expenseError("Destination is required.", 400);
-  let destination;
-  if (destinationUserId === "__expense_other_destination__") {
-    const name = text(payload.destinationManualName).replace(/\s+/g, " ");
-    if (!name) throw expenseError("Write the destination manually.", 400);
-    if (name.length > 160) throw expenseError("Destination must be 160 characters or fewer.", 400);
-    destination = { id: null, name };
-  } else {
-    destination = (await expenseDestinationOptions()).find((member) => member.id === destinationUserId);
-    if (!destination) throw expenseError("Select a valid destination user.", 400);
-  }
+  const destinationSelection = expenseDestinationSelection(payload);
+  const destination = resolveExpenseDestinations(destinationSelection,
+    destinationSelection.ids.some(id => id !== OTHER_DESTINATION_ID) ? await expenseDestinationOptions() : []);
   const fundsTypeKey = expenseFundsTypeKey(fundsType);
   const screenshotRequired = new Set(["owncar", "swvl", "gobus", "bybus", "train", "indrive", "uber", "uper", "didi"]);
   const hasScreenshot = (Array.isArray(payload.screenshots) && payload.screenshots.some((shot) => text(shot?.dataUrl || shot?.screenshotDataUrl))) || !!text(payload.screenshotDataUrl);
@@ -1065,8 +1061,7 @@ export async function createExpenseCashOut(account = {}, payload = {}) {
     reason,
     expense_date: date,
     funds_type: fundsType,
-    destination_user_id: destination.id,
-    destination_user_name: destination.name,
+    ...expenseDestinationColumns(destination),
     from_location: text(payload.from),
     to_location: text(payload.to),
     cash_out: cashOutAmount,
@@ -1153,22 +1148,20 @@ export async function updateExpenseForAdmin(expenseId, payload = {}, account = {
     throw expenseError("Enter a valid distance greater than zero for Own car.", 400);
   }
   const metadata = {};
-  if (Object.hasOwn(payload, "destinationUserId") &&
-      (text(payload.destinationUserId) !== old.destinationUserId
-        || text(payload.destinationUserId) === "__expense_other_destination__")) {
-    const nextId = text(payload.destinationUserId);
-    if (nextId === "__expense_other_destination__") {
-      if (old.cashIn > 0 || settlement) throw expenseError("Other destination is only available for Cash Out expenses.", 400);
-      const name = text(payload.destinationManualName).replace(/\s+/g, " ");
-      if (!name) throw expenseError("Write the destination manually.", 400);
-      if (name.length > 160) throw expenseError("Destination must be 160 characters or fewer.", 400);
-      metadata.destination_user_id = null;
-      metadata.destination_user_name = name;
-    } else {
-      const destination = (await expenseDestinationOptions({ fresh: true })).find(member => member.id === nextId);
-      if (!destination) throw expenseError("Select a valid destination user.", 400);
-      metadata.destination_user_id = destination.id;
-      metadata.destination_user_name = destination.name;
+  const hasMultiDestination = Object.hasOwn(payload, "destinationUserIds");
+  if (hasMultiDestination || (Object.hasOwn(payload, "destinationUserId") &&
+      (text(payload.destinationUserId) !== old.destinationUserId || text(payload.destinationUserId) === OTHER_DESTINATION_ID))) {
+    const allowCashOutDestinations = old.cashIn <= 0 && !settlement;
+    const existingDestinations = expenseDestinationsForEdit(old, allowCashOutDestinations);
+    if (!hasMultiDestination && existingDestinations.ids.length > 1) {
+      throw expenseError("Reopen this expense in the updated editor to change multiple destinations.", 409);
+    }
+    const selection = expenseDestinationSelection(payload, { allowManual: allowCashOutDestinations, allowMultiple: allowCashOutDestinations });
+    const unchanged = selection.ids.length === existingDestinations.ids.length &&
+      selection.ids.every(id => existingDestinations.ids.includes(id)) && selection.manualName === existingDestinations.manualName;
+    if (!unchanged) {
+      const directory = selection.ids.some(id => id !== OTHER_DESTINATION_ID) ? await expenseDestinationOptions({ fresh: true }) : [];
+      Object.assign(metadata, expenseDestinationColumns(resolveExpenseDestinations(selection, directory, existingDestinations.entries)));
     }
   }
   let reason = text(payload.reason);

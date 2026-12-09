@@ -20,8 +20,11 @@ export function buildExpenseDestinationFilters(items = [], directory = []) {
     const id = text(item.destinationUserId);
     const matches = byName.get(norm(item.destinationUserName));
     const resolved = id ? (byId.has(id) ? id : "") : (matches?.size === 1 ? [...matches][0] : "");
-    if (resolved) used.add(resolved);
-    return { ...item, destinationFilterId: resolved };
+    const ids = Array.isArray(item.destinationEntries) && item.destinationEntries.length
+      ? [...new Set(item.destinationEntries.map(entry => text(entry?.id)).filter(id => byId.has(id)))]
+      : resolved ? [resolved] : [];
+    for (const memberId of ids) used.add(memberId);
+    return { ...item, destinationFilterId: ids[0] || "", destinationFilterIds: ids };
   });
   return { items: rows, destinationOptions: [...used].map(id => byId.get(id)).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) };
 }
@@ -57,7 +60,8 @@ export function matchesExpenseUserFilters(item, filters = {}, dateKey) {
   }
   const fundsType = norm(text(item?.fundsType) || (Number(item?.cashIn) > 0 ? "Cash In" : "Cash Out"));
   if (filters.fundsType && fundsType !== filters.fundsType) return false;
-  if (filters.destination && text(item?.destinationFilterId) !== filters.destination) return false;
+  if (filters.destination && !(Array.isArray(item?.destinationFilterIds)
+    ? item.destinationFilterIds.includes(filters.destination) : text(item?.destinationFilterId) === filters.destination)) return false;
   if (filters.otherReason && !isOtherExpenseReason(item)) return false;
   return true;
 }

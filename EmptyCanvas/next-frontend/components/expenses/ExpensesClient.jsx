@@ -1,5 +1,6 @@
 "use client";
 
+import { expenseDestinationGroupKey } from "../../lib/expense-destinations.mjs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
@@ -251,8 +252,7 @@ function groupTransactions(items, { byDestination = false } = {}) {
     const date = text(item?.date);
     // All Expenses must not present two different destinations as one ticket.
     const destinationName = text(item?.destinationUserName);
-    const destinationId = text(item?.destinationUserId);
-    const destinationKey = destinationId ? ["id", destinationId] : ["name", lower(destinationName)];
+    const destinationKey = expenseDestinationGroupKey(item);
     const key = byDestination ? JSON.stringify([date, lower(reason), destinationKey]) : `${date}__${lower(reason)}`;
     if (!groups.has(key)) groups.set(key, { key, date, reason, destinationName, items: [], orders: new Map(), cashIn: 0, cashOut: 0, kilometers: 0, created: transactionTime(item) });
     const group = groups.get(key);

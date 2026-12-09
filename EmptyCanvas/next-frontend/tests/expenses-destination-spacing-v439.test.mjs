@@ -9,7 +9,7 @@ const dialogs = read('../components/expenses/ExpensesDialogs.jsx');
 
 test('Destination and Add Expense have a dedicated 16px vertical gap', () => {
   assert.match(css, /body\.expenses-page \.ex-modal-box--bottom-sheet \.expense-destination-picker \+ \.ex-add-money\s*\{\s*margin-top:\s*16px;/);
-  assert.match(dialogs, /<ExpenseDestinationSelect[\s\S]*?\/>\s*<button type="button" className="ex-btn ex-dark ex-btn--block ex-add-money"/);
+  assert.match(dialogs, /<ExpenseDestinationSelect[\s\S]*?\/>\s*\{isManualDestination \? <div[\s\S]*?: null\}\s*<button type="button" className="ex-btn ex-dark ex-btn--block ex-add-money"/);
 });
 
 test('The changed CSS URL is cache-busted for the latest spacing', () => {

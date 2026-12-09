@@ -1,3 +1,4 @@
+import * as destinations from "../lib/expense-destinations.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { selectAuthorizedExpenseExportRows } from '../lib/expense-export-input-p
 
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const jsx = source('../components/expenses/ExpensesUsersDialogs.jsx');
-const groupUserExpenses = vm.runInNewContext(jsx.slice(jsx.indexOf('const SETTLEMENT_KEY'), jsx.indexOf('function groupTotal(')) + '\ngroupUserExpenses;', { Date });
+const groupUserExpenses = vm.runInNewContext(jsx.slice(jsx.indexOf('const SETTLEMENT_KEY'), jsx.indexOf('function groupTotal(')) + '\ngroupUserExpenses;', { Date, ...destinations });
 const row = (id, destinationUserId, destinationUserName, cashOut = 100, extra = {}) => ({
   id, date: '2026-11-17', reason: 'ORD-129', fundsType: 'Indrive', cashIn: 0, cashOut,
   destinationUserId, destinationUserName, orders: [{ orderId: 'ORD-129' }], ...extra,

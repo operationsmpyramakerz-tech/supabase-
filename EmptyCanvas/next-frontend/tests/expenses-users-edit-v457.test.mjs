@@ -1,3 +1,4 @@
+import * as destinations from "../lib/expense-destinations.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -45,6 +46,7 @@ function fixture(overrides={}) {
   const calls={patches:[],uploads:0,verified:0};
   const text=value=>String(value??'').trim();
   const update=vm.runInNewContext(editSource+'\nupdateExpenseForAdmin;',{
+    ...destinations,
     text, number:(v,f=0)=>Number.isFinite(Number(v))?Number(v):f,
     expenseFundsTypeKey:v=>text(v).toLowerCase().replace(/[^a-z0-9]/g,''),expenseOrderCode,
     expenseError:(message,status)=>Object.assign(new Error(message),{status}),
@@ -96,4 +98,17 @@ test('API checks feature and record scope before edit; only delete invokes Admin
   assert.match(read('app/api/expenses/edit-options/route.js'),/assertExpenseRecordAccess[\s\S]*scopeExpenseOrderOptions\(gate.account/);
   const editor=read('components/expenses/EditUserExpense.jsx');assert.match(editor,/ExpenseOrderMultiSelect/);assert.match(editor,/ExpenseDestinationSelect/);assert.match(editor,/ClassicFileField/);assert.match(editor,/ExpenseCurrencyInput/);
   assert.match(read('components/expenses/ExpensesUsersDialogs.jsx'),/setAction\(\{ type: "edit", rows \}\)/);
+});
+
+test("edit keeps an existing retired destination, restores a manual entry, and replaces the selected set", async () => {
+  const oldEntries=[{id:"old",name:"Retired school"},{id:null,name:"Trip, North"}];
+  const {update,payload,calls}=fixture({destinationUserId:"",destinationUserName:"Retired school, Trip, North",destinationEntries:oldEntries});
+  await update("expense-1",{...payload,destinationUserIds:["old",destinations.OTHER_DESTINATION_ID],destinationManualName:"Trip, North"},account());
+  assert.equal(Object.hasOwn(calls.patches[0],"destination_entries"),false);
+  await update("expense-1",{...payload,destinationUserIds:["old","new",destinations.OTHER_DESTINATION_ID],destinationManualName:"Trip, West"},account());
+  assert.deepEqual(calls.patches[1].destination_entries,[{id:"old",name:"Retired school"},{id:"new",name:"New school"},{id:null,name:"Trip, West"}]);
+  assert.equal(calls.patches[1].destination_user_name,"Retired school, New school, Trip, West");
+  await update("expense-1",{...payload,destinationUserIds:["new"]},account());
+  assert.deepEqual(calls.patches[2].destination_entries,[{id:"new",name:"New school"}]);
+  assert.equal(calls.patches[2].destination_user_id,"new");
 });

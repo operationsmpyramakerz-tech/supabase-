@@ -1,3 +1,4 @@
+import * as destinations from "../lib/expense-destinations.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -145,6 +146,7 @@ test('server serialization attaches the signed path to stored legacy order label
   const helpers=source.slice(source.indexOf('function text('),source.indexOf('function screenshotPublicUrl('));
   const code=source.slice(source.indexOf('function expenseOrders('),source.indexOf('function memberIdentity('));
   const serialize=vm.runInNewContext(helpers+code+'\nserializeExpense;',{
+    ...destinations,
     parseScreenshots:()=>[],expenseOrderNumber,expensePublicOrderHref:(item,n)=>expensePublicOrderHref(item,n,opt),Date,
   });
   const record=serialize({id:'legacy-129',cash_out:137,orders_names:'ORD-129 - Request Maintenance',orders_raw:'["a"]',reason:'ORD-129 - Request Maintenance'});

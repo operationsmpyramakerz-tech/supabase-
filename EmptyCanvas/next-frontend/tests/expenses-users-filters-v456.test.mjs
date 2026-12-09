@@ -1,3 +1,4 @@
+import * as destinations from "../lib/expense-destinations.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -49,7 +50,7 @@ test('date, funds, destination and Other reason combine by AND with inclusive da
 const jsx=read('../components/expenses/ExpensesUsersDialogs.jsx');
 test('actual dialog filtering/sorting integrates with settlement split and signed ticket totals',()=>{
   const funcs=jsx.slice(jsx.indexOf('const SETTLEMENT_KEY'),jsx.indexOf('function groupTotal('));
-  const {splitBySettlement,filterAndSort,groupUserExpenses}=runInNewContext(funcs+'\n({splitBySettlement,filterAndSort,groupUserExpenses});',{Date,matchesExpenseUserFilters});
+  const {splitBySettlement,filterAndSort,groupUserExpenses}=runInNewContext(funcs+'\n({splitBySettlement,filterAndSort,groupUserExpenses});',{Date,matchesExpenseUserFilters,...destinations});
   const rows=buildExpenseDestinationFilters([row('recent',{createdTime:'2026-11-18T15:00:00Z',cashOut:50}),row('past',{date:'2026-11-17',createdTime:'2026-11-17T15:00:00Z'}),row('cash',{createdTime:'2026-11-18T09:00:00Z',fundsType:'Online Transfer',cashIn:90,cashOut:0})],directory).items;
   const split=splitBySettlement(rows,'2026-11-18T00:00:00Z','2026-11-18');
   const recent=filterAndSort(split.recent,{fundsType:'train',sortType:'newest'});
@@ -80,4 +81,14 @@ test('receipt portal clears actual sheet stacking level and sheet uses icon-only
   assert.match(jsx,/aria-label=\{`Filter expenses/);
   assert.match(jsx,/disabled=\{invalidDates\}/);
   assert.match(jsx,/inert=\{receiptItem \|\| action \? true : undefined\}/);
+});
+
+test("either listed recipient can find a multi-destination expense without counting it twice", () => {
+  const mixed = row("multi", {destinationUserId:"",destinationUserName:"ACIC, Liberty, Unused",
+    destinationEntries:[{id:"a",name:"ACIC"},{id:"b",name:"Liberty"},{id:null,name:"Unused"}]});
+  const {items,destinationOptions}=buildExpenseDestinationFilters([mixed],directory);
+  assert.equal(items.length,1);
+  assert.deepEqual(destinationOptions.map(entry=>entry.id),["a","b"]);
+  for (const id of ["a","b"]) assert.equal(matchesExpenseUserFilters(items[0],{destination:id},dateKey),true);
+  assert.equal(matchesExpenseUserFilters(items[0],{destination:"c"},dateKey),false);
 });

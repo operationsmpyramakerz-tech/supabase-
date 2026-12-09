@@ -1,3 +1,4 @@
+import * as destinations from "../lib/expense-destinations.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -41,6 +42,7 @@ function harness({ rows = fixtureRows, anchors = rows, cap = 1000, readPage } = 
     },
   });
   const create = vm.runInNewContext(createSource + "\ncreateExpenseCashOut", {
+    ...destinations,
     text: value => String(value ?? "").trim(),
     expenseError: (message, status) => Object.assign(new Error(message), { status }),
     resolveExpenseMember: async () => ({ id: "member-a" }),
