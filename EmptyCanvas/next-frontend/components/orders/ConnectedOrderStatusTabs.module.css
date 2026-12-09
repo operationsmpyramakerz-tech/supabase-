@@ -25,6 +25,7 @@
   isolation: isolate; position: relative;
   filter: drop-shadow(0 6px 6px var(--tabs-shadow));
 }
+.compact .rail { min-width: 0; }
 .group {
   position: relative; display: flex; align-items: center;
   flex: 1 0 auto; height: 58px;

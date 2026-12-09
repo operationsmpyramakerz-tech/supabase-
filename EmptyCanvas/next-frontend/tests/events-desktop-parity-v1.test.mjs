@@ -9,20 +9,20 @@ const dockCss = read("public/css/events-add-dock-v1.css");
 const loading = read("app/events-calendar/loading.jsx");
 const loadingCss = read("app/events-calendar/loading.module.css");
 
-test("desktop events uses the phone's stacked agenda and two-column summary", () => {
+test("desktop events uses the phone's stacked agenda and the compact monthly skeleton", () => {
   assert.match(page, /events-desktop-parity-v1\.css\?v=1/);
-  assert.match(css, /\.agenda-stats \{\s*grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.agenda-layout \{\s*grid-template-columns: minmax\(0,1fr\)/);
   assert.match(css, /max-width: 960px !important/);
-  assert.match(loadingCss, /\.stats \{ display: grid; grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(loading, /length: 35/);
+  assert.doesNotMatch(loading, /styles\.stats/);
   assert.match(loadingCss, /\.layout \{ display: grid; grid-template-columns: minmax\(0,1fr\)/);
   assert.doesNotMatch(loading, /styles\.add\}/);
 });
 
-test("selected date is dark at every width, with readable labels and existing today border", () => {
-  assert.match(css, /^\/\*[\s\S]*?\.agenda-day\.is-selected \{\s*background: #0b1020 !important/);
-  assert.match(css, /\.agenda-day\.is-selected > strong \{\s*color: #fff !important/);
-  assert.match(read("public/css/events.css"), /\.agenda-day\.is-today\.is-selected \{\s*outline: 2px solid #111214/);
+test("the monthly view has a distinct selected date and an outline for today", () => {
+  const monthCss = read("public/css/events-month-calendar-v1.css");
+  assert.match(monthCss, /event-month-day\[aria-pressed="true"\][^\n]*background: #ed700f/);
+  assert.match(monthCss, /event-month-day\[aria-current="date"\]:not\(\[aria-pressed="true"\]\)/);
 });
 
 test("the authorized event dock extends to desktop without changing the home rail or event options", () => {

@@ -5,11 +5,13 @@ import { createPortal } from "react-dom";
 import { navigateWithinApp } from "../../lib/client-navigation";
 import EventIcon from "./EventIcon";
 import EventsAddDock from "./EventsAddDock";
+import EventDateJump from "./EventDateJump";
+import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { AuthorizationModal, ConfirmationModal, EventsDetailsModal } from "./EventsDialogs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { eventRequestScopeFor } from "../../lib/event-request-scope.mjs";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
-import { localDay, startOfDay, startOfWeek, dateKey, sameDay, startDate, endDate, eventOnDate, isScheduledEvent, hasEventsNextWeek } from "../../lib/event-calendar-dates.mjs";
+import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, eventOnDate, isScheduledEvent, calendarMonthDays, shiftCalendarMonth, hasEventsNextMonth, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
 
 const TYPE_LABELS = {
   tech_day: "Tech Day",
@@ -58,87 +60,6 @@ async function requestJson(url, options = {}) {
 function StatusPill({ status }) {
   const key = eventConfirmation(status);
   return <span className={`agenda-status agenda-status--${key}`}><EventIcon name={key === "confirmed" ? "check-circle" : key === "cancelled" ? "x-circle" : "clock"} />{eventConfirmationLabel(status)}</span>;
-}
-
-// Keep the agenda controls in a single row; this popover replaces the native
-// mobile select without changing the confirmation status values.
-function AgendaStatusFilter({ activeList, value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const [opensAbove, setOpensAbove] = useState(false);
-  const rootRef = useRef(null);
-  const triggerRef = useRef(null);
-  const options = [
-    { key: "all", label: "All statuses", icon: "layers" },
-    { key: "pending", label: "Pending Confirmation", icon: "clock" },
-    { key: "confirmed", label: "Confirmed", icon: "check-circle" },
-    ...(activeList !== "upcoming" ? [{ key: "cancelled", label: "Cancelled", icon: "x-circle" }] : []),
-  ];
-  const selectedLabel = options.find(option => option.key === value)?.label || "All statuses";
-  useEffect(() => { setOpen(false); }, [activeList]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = event => {
-      if (!rootRef.current?.contains(event.target)) setOpen(false);
-    };
-    const positionMenu = () => {
-      const trigger = triggerRef.current;
-      const menu = rootRef.current?.querySelector(".agenda-status-menu");
-      if (!trigger || !menu) return;
-      const rect = trigger.getBoundingClientRect();
-      const viewport = window.visualViewport;
-      const top = viewport?.offsetTop || 0;
-      const bottom = top + (viewport?.height || window.innerHeight);
-      // Keep the menu clear of the mobile navigation dock when possible.
-      const clearance = window.matchMedia("(max-width: 1020px)").matches ? 92 : 12;
-      const needed = menu.getBoundingClientRect().height + 6;
-      setOpensAbove(bottom - rect.bottom - clearance < needed && rect.top - top > bottom - rect.bottom - clearance);
-    };
-    positionMenu();
-    document.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("resize", positionMenu);
-    window.addEventListener("scroll", positionMenu, true);
-    window.visualViewport?.addEventListener("resize", positionMenu);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("resize", positionMenu);
-      window.removeEventListener("scroll", positionMenu, true);
-      window.visualViewport?.removeEventListener("resize", positionMenu);
-    };
-  }, [open]);
-  function closeAndFocus() {
-    setOpen(false);
-    triggerRef.current?.focus();
-  }
-  function onKeyDown(event) {
-    if (event.key === "Escape" && open) {
-      event.preventDefault();
-      event.stopPropagation();
-      closeAndFocus();
-    }
-    if (open && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-      event.preventDefault();
-      const buttons = [...rootRef.current.querySelectorAll(".agenda-status-menu-option")];
-      if (!buttons.length) return;
-      const index = buttons.indexOf(document.activeElement);
-      const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : index < 0 ? (event.key === "ArrowDown" ? 0 : buttons.length - 1) : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
-      buttons[next]?.focus();
-    }
-  }
-  return (
-    <div className="agenda-status-filter" ref={rootRef} onKeyDown={onKeyDown} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-      <button ref={triggerRef} type="button" className={`agenda-status-filter-trigger${value !== "all" ? " is-filtered" : ""}${open ? " is-open" : ""}`} aria-label={`Filter confirmation status: ${selectedLabel}`} aria-expanded={open} title={`Filter: ${selectedLabel}`} onClick={() => setOpen(previous => !previous)}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg>
-        {value !== "all" ? <span className="agenda-filter-dot" aria-hidden="true"/> : null}
-      </button>
-      {open ? <div className={`agenda-status-menu${opensAbove ? " opens-above" : ""}`} role="group" aria-label="Confirmation status">
-        {options.map(option => <button key={option.key} type="button" className={`agenda-status-menu-option agenda-status-menu-option--${option.key}${value === option.key ? " is-active" : ""}`} aria-pressed={value === option.key} onClick={() => { onChange(option.key); closeAndFocus(); }}>
-          <span className="agenda-status-menu-icon"><EventIcon name={option.icon}/></span>
-          <span className="agenda-status-menu-label">{option.label}</span>
-          <span className="agenda-status-menu-check" aria-hidden="true">{value === option.key ? <EventIcon name="check"/> : null}</span>
-        </button>)}
-      </div> : null}
-    </div>
-  );
 }
 
 // Independent action trigger: never nest buttons inside the card button.
@@ -204,7 +125,7 @@ function DetailsModal({ event, canOpenRequests, canCancel, canConfirm, onConfirm
   return <EventsDetailsModal event={event} calendarMode canOpenRequests={canOpenRequests} canCancel={canCancel} canWorkflow={canConfirm} onConfirmEvent={onConfirmEvent} onRequestAction={onRequestAction} onClose={onClose} busy={busy} />;
 }
 
-export default function EventsCalendarClient({ account, initialEvents = [], canMutateRequests = false, canArchiveRequests = false, eventApprovalEnabled = false }) {
+export default function EventsCalendarClient({ account, initialEvents = [], canMutateRequests = false, canArchiveRequests = false, eventApprovalEnabled = false, initialTodayKey }) {
   const access = useMemo(() => allowedSet(account), [account]);
   const canCreate = canMutateRequests && access.has("event requests") && featureAllowed(account, "events.requests.view") && featureAllowed(account, "events.requests.create");
   const canOpenRequests = access.has("event requests") && featureAllowed(account, "events.requests.view")
@@ -223,11 +144,17 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   const [confirmation, setConfirmation] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [week, setWeek] = useState(() => startOfWeek(new Date()));
-  const [selectedKey, setSelectedKey] = useState(() => dateKey(new Date()));
+  const [todayKey, setTodayKey] = useState(() => initialTodayKey || dateKey(new Date()));
+  const [chosenKey, setChosenKey] = useState(null);
+  const selectedKey = chosenKey || todayKey;
+  useEffect(() => {
+    const syncToday = () => setTodayKey(dateKey(new Date()));
+    syncToday();
+    const timer = window.setInterval(syncToday, 30000);
+    window.addEventListener("focus", syncToday);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", syncToday); };
+  }, []);
   const [activeList, setActiveList] = useState("upcoming");
-  const [summaryView, setSummaryView] = useState(null);
-  const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   // The persistent shell's HeaderSearch dispatches an input event both when
   // typing and when closing/clearing. Use the same bridge as the other pages.
@@ -247,63 +174,43 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   const [activeEvent, setActiveEvent] = useState(null);
   const detailRequest = useRef(0);
   const deepLinkOpened = useRef(false);
-  const today = useMemo(() => startOfDay(new Date()), []);
+  const today = useMemo(() => localDay(todayKey) || startOfDay(), [todayKey]);
   const selectedDate = useMemo(() => localDay(selectedKey) || today, [selectedKey, today]);
   const scheduled = useMemo(() => events.filter(isScheduledEvent), [events]);
-  const nextWeekHasEvents = useMemo(() => hasEventsNextWeek(week, scheduled), [week, scheduled]);
+  const nextMonthHasEvents = useMemo(() => hasEventsNextMonth(selectedDate, scheduled), [selectedDate, scheduled]);
   const archived = useMemo(() => events.filter(event => event.isArchived), [events]);
   const upcoming = useMemo(() => scheduled.filter(event => endDate(event) && endDate(event) >= today).sort((a,b) => startDate(a) - startDate(b)), [scheduled,today]);
   const past = useMemo(() => events.filter(event => !event.isArchived && (eventConfirmation(event.status) === "cancelled" || (endDate(event) && endDate(event) < today))).sort((a,b) => (startDate(b)?.getTime() || 0) - (startDate(a)?.getTime() || 0)), [events,today]);
-  const calendarDays = useMemo(() => Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(week);
-    day.setDate(week.getDate() + index);
-    return day;
-  }), [week]);
-  const weekLabel = useMemo(() => {
-    const last = new Date(week);
-    last.setDate(week.getDate() + 6);
-    const from = week.toLocaleDateString("en-GB", { month: "short" });
-    const to = last.toLocaleDateString("en-GB", { month: "short" });
-    return `${week.getDate()} ${from} – ${last.getDate()} ${to}`;
-  }, [week]);
-  // Use the exact same authorized status groups as the existing
-  // counters. Total includes all events, while pending/confirmed exclude archives
-  // and cancellations. Summary browsing does not modify the normal tab/filter.
-  const summaryLists = useMemo(() => ({
-    all: events,
-    pending: scheduled.filter(event => eventConfirmation(event.status) === "pending"),
-    confirmed: scheduled.filter(event => eventConfirmation(event.status) === "confirmed"),
-    archived,
-  }), [events, scheduled, archived]);
-  const stats = [
-    { key: "all", label: "Total Events", icon: "calendar" },
-    { key: "pending", label: "Pending Confirmation", icon: "clock" },
-    { key: "confirmed", label: "Confirmed", icon: "check-circle" },
-    { key: "archived", label: "Archived", icon: "archive" },
-  ].map(stat => ({ ...stat, count: summaryLists[stat.key].length }));
-  const selectedSummary = stats.find(stat => stat.key === summaryView);
+  const calendarDays = useMemo(() => calendarMonthDays(selectedDate), [selectedDate]);
   const lists = { upcoming, past, archived };
-  const sourceRows = selectedSummary
-    ? [...summaryLists[selectedSummary.key]].sort((a,b) => (startDate(b)?.getTime() || 0) - (startDate(a)?.getTime() || 0))
-    : (lists[activeList] || []);
-  const list = sourceRows.filter(event => {
-    if (!selectedSummary) {
-      if (filter !== "all" && eventConfirmation(event.status) !== filter) return false;
-      if (activeList === "upcoming" && endDate(event) < selectedDate) return false;
-    }
+  const tabs = [
+    { key: "upcoming", label: "Upcoming", icon: "calendar" },
+    { key: "past", label: "Past", icon: "clock" },
+    { key: "archived", label: "Archived", icon: "archive" },
+  ].map(tab => ({ ...tab, label: `${tab.label} (${lists[tab.key].length})` }));
+  const list = lists[activeList].filter(event => {
+    if (activeList === "upcoming" && endDate(event) < selectedDate) return false;
     return [event.eventName,event.eventCode,event.organizationName,event.venueName,event.governorate,typeLabel(event)].map(lower).join(" ").includes(lower(search));
   });
   function selectDate(day) {
-    setSummaryView(null);
-    setSelectedKey(dateKey(day));
-    setWeek(startOfWeek(day));
+    setOpenMenuId(null);
+    setChosenKey(dateKey(day));
     setActiveList(day < today ? "past" : "upcoming");
-    if (day >= today && filter === "cancelled") setFilter("all");
   }
-  function shiftWeek(direction) {
-    const target = new Date(selectedDate);
-    target.setDate(target.getDate() + direction * 7);
-    selectDate(target);
+  function goToToday() {
+    setOpenMenuId(null);
+    setTodayKey(dateKey(new Date()));
+    setChosenKey(null);
+    setActiveList("upcoming");
+  }
+  function changeList(key) {
+    setOpenMenuId(null);
+    setActiveList(key);
+    if (key === "upcoming" && selectedDate < today) setChosenKey(null);
+  }
+  function shiftMonth(direction) {
+    const target = shiftCalendarMonth(selectedDate, direction);
+    if (target) selectDate(target);
   }
   async function openEventDetails(event) {
     if (!event?.id) return;
@@ -393,35 +300,52 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   }
   return (
     <section className="events-shell events-calendar-shell agenda-v2" aria-label="Event management">
-      <div className="agenda-top">
-        <section className="agenda-stats" aria-label="Event totals">{stats.map(stat => <button type="button" key={stat.key} className={`agenda-stat agenda-stat--${stat.key}`} aria-pressed={summaryView === stat.key} aria-controls="eventsAgendaRows" onClick={() => {setOpenMenuId(null);setSummaryView(current => current === stat.key ? null : stat.key);}}><span className="agenda-stat-icon"><EventIcon name={stat.icon}/></span><span><small>{stat.label}</small><strong>{stat.count}</strong></span></button>)}</section>
-      </div>
       {eventApprovalEnabled && <a className="secondary-button" href="/next/events-calendar/approval" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,margin:"0 0 12px",padding:"12px 14px"}}><span aria-hidden="true" style={{fontSize:18,lineHeight:1}}>✓</span>Event approvals</a>}
       <div className="agenda-layout">
         <aside className="agenda-left">
-          <section className="agenda-panel agenda-calendar" aria-label="Weekly event calendar">
-            <div className="agenda-month">
-              <button type="button" className="agenda-week-nav" aria-label="Previous week" onClick={() => shiftWeek(-1)}><EventIcon name="chevron-left"/></button>
-              <div className="agenda-month-title"><h3>{selectedDate.toLocaleDateString("en-GB",{month:"long"})} <span>{selectedDate.getFullYear()}</span></h3><small>{weekLabel}</small></div>
-              <button type="button" className={`agenda-week-nav${nextWeekHasEvents ? " has-next-week-events" : ""}`} aria-label={nextWeekHasEvents ? "Next week — events scheduled" : "Next week"} title={nextWeekHasEvents ? "Events scheduled next week" : "Next week"} onClick={() => shiftWeek(1)}><EventIcon name="chevron-right"/></button>
+          <section className="event-month-card" aria-label="Monthly event calendar">
+            <header className="event-month-heading">
+              <div className="event-month-title">
+                <div className="event-month-today">
+                  <button type="button" onClick={goToToday}>Today</button>
+                  <span>{formatDate(today, { weekday: "short", day: "numeric", month: "short" })}</span>
+                </div>
+                <h2 aria-live="polite">{formatDate(selectedDate, { month: "long", year: "numeric" })}</h2>
+              </div>
+              <div className="event-month-nav">
+                <button type="button" className="event-month-control" aria-label="Previous month" onClick={() => shiftMonth(-1)}
+                  disabled={selectedDate.getFullYear() === CALENDAR_FIRST_YEAR && selectedDate.getMonth() === 0}><EventIcon name="chevron-left" /></button>
+                <EventDateJump selectedDate={selectedDate} onJump={selectDate} />
+                <button type="button" className={`event-month-control${nextMonthHasEvents ? " has-next-month-events" : ""}`}
+                  aria-label="Next month" title={nextMonthHasEvents ? "Events scheduled next month" : "Next month"} onClick={() => shiftMonth(1)}
+                  disabled={selectedDate.getFullYear() === CALENDAR_LAST_YEAR && selectedDate.getMonth() === 11}><EventIcon name="chevron-right" /></button>
+              </div>
+            </header>
+            <div className="event-month-grid" aria-hidden="true">
+              {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(label => <span className="event-month-weekday" key={label}>{label}</span>)}
             </div>
-            <div className="agenda-days">{calendarDays.map(day => {
-              const matches = scheduled.filter(event => eventOnDate(event,day));
-              const states = [...new Set(matches.map(event => eventConfirmation(event.status)))];
-              const selected = dateKey(day) === selectedKey;
-              return <button type="button" key={dateKey(day)} className={`agenda-day${selected ? " is-selected" : ""}${sameDay(day,today) ? " is-today" : ""}`} aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined} aria-label={`${formatDate(day,{weekday:"long",day:"numeric",month:"long",year:"numeric"})}, ${matches.length} events${states.length ? `, ${states.map(state => state === "pending" ? "Pending Confirmation" : "Confirmed").join(", ")}` : ""}`} onClick={() => selectDate(day)}><small>{day.toLocaleDateString("en-GB",{weekday:"short"})}</small><strong>{day.getDate()}</strong><span className="agenda-dots">{states.map(state => <i key={state} className={`agenda-dot agenda-dot--${state}`}/>)}</span></button>;
-            })}</div>
-            <div className="agenda-legend"><span><i className="agenda-dot agenda-dot--pending"/>Pending Confirmation</span><span><i className="agenda-dot agenda-dot--confirmed"/>Confirmed</span></div>
+            <div className="event-month-grid">
+              {calendarDays.map(day => {
+                const matches = scheduled.filter(event => eventOnDate(event, day));
+                const states = [...new Set(matches.map(event => eventConfirmation(event.status)))];
+                const selected = sameDay(day, selectedDate);
+                return <button type="button" key={dateKey(day)} className={`event-month-day${day.getMonth() === selectedDate.getMonth() ? "" : " is-outside"}`}
+                  disabled={day.getFullYear() < CALENDAR_FIRST_YEAR || day.getFullYear() > CALENDAR_LAST_YEAR}
+                  aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined}
+                  aria-label={`${formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${matches.length} events${states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : ""}`}
+                  onClick={() => selectDate(day)}>
+                  <span>{day.getDate()}</span>
+                  <span className="event-month-dots" aria-hidden="true">{states.map(state => <i key={state} className={`agenda-dot agenda-dot--${state}`} />)}</span>
+                </button>;
+              })}
+            </div>
           </section>
+          <div className="agenda-legend event-month-legend"><span><i className="agenda-dot agenda-dot--pending"/>Pending Confirmation</span><span><i className="agenda-dot agenda-dot--confirmed"/>Confirmed</span></div>
           {canCreate ? <EventsAddDock onCreate={openNewEvent} canConfirm={canConfirm} /> : null}
         </aside>
-        <section className="agenda-panel agenda-list" aria-label="Event agenda">
-          {selectedSummary ? <div className="agenda-summary-head">
-            <div className="agenda-summary-title"><small>ALL DATES</small><h3 id="agendaSummaryTitle">{selectedSummary.label}</h3></div>
-            <button type="button" className="agenda-summary-clear" aria-label="Return to calendar view" onClick={() => {setSummaryView(null);setOpenMenuId(null);}}><EventIcon name="x"/>Clear</button>
-            <b className="agenda-summary-count" aria-label={`${list.length} events`}>{list.length}{lower(search) && list.length !== selectedSummary.count ? ` / ${selectedSummary.count}` : ""}</b>
-          </div> : <div className="agenda-toolbar"><div className="agenda-tabs" role="tablist" aria-label="Event history">{[{key:"upcoming",label:"Upcoming",icon:"calendar"},{key:"past",label:"Past",icon:"clock"},{key:"archived",label:"Archived",icon:"archive"}].map(tab => <button type="button" role="tab" aria-selected={activeList === tab.key} key={tab.key} className={activeList === tab.key ? "is-active" : ""} onClick={() => {setActiveList(tab.key);setFilter("all");if(tab.key === "upcoming" && selectedDate < today) {setSelectedKey(dateKey(today));setWeek(startOfWeek(today));}}}><EventIcon name={tab.icon}/>{tab.label} ({lists[tab.key].length})</button>)}</div><AgendaStatusFilter activeList={activeList} value={filter} onChange={setFilter}/></div>}
-          <div className="agenda-rows" id="eventsAgendaRows" data-summary-view={Boolean(selectedSummary)} role={selectedSummary ? "region" : "tabpanel"} aria-labelledby={selectedSummary ? "agendaSummaryTitle" : undefined} aria-live="polite">{list.length ? list.map(event => <article key={event.id} className={`agenda-row agenda-row--${eventConfirmation(event.status)}`}><button type="button" className="agenda-row-open" onClick={() => openEventDetails(event)}><span className="agenda-row-date"><small>{formatDate(startDate(event),{weekday:"short"})}</small><strong>{formatDate(startDate(event),{day:"2-digit",month:"short"})}</strong></span><span className="agenda-row-main"><strong>{event.eventName || "Untitled Event"}</strong><span><span><EventIcon name="map-pin"/>{event.venueName || event.organizationName || event.governorate || "Venue to be confirmed"}</span>{event.expectedAttendees != null ? <span><EventIcon name="user"/>{event.expectedAttendees} Attendees</span> : null}{selectedSummary?.key === "all" && event.isArchived ? <span className="agenda-summary-archived"><EventIcon name="archive"/>Archived</span> : null}</span></span><StatusPill status={event.status}/></button><EventCardActions event={event} canEdit={canEdit} canArchive={canArchive} canExport={canExport} busy={busy} open={openMenuId === event.id} onToggle={() => setOpenMenuId(current => current === event.id ? null : event.id)} onClose={() => setOpenMenuId(null)} onAction={beginRequestAction}/></article>) : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{selectedSummary ? (lower(search) ? "No matching events" : "No events in this category") : `No ${activeList} events`}</strong><span>{selectedSummary ? (lower(search) ? "Try changing your search." : "Select another status or tap Clear to return to the calendar.") : search || filter !== "all" ? "Try changing your search or filter." : "Events will appear here when available."}</span></div>}</div>
+        <section className="agenda-list event-month-list" aria-label="Event agenda">
+          <ConnectedOrderStatusTabs tabs={tabs} active={activeList} onChange={changeList} label="Event history" panelId="eventsAgendaRows" compact />
+          <div className="agenda-rows" id="eventsAgendaRows" role="tabpanel" aria-labelledby={`eventsAgendaRows-tab-${activeList}`} aria-live="polite">{list.length ? list.map(event => <article key={event.id} className={`agenda-row agenda-row--${eventConfirmation(event.status)}`}><button type="button" className="agenda-row-open" onClick={() => openEventDetails(event)}><span className="agenda-row-date"><small>{formatDate(startDate(event),{weekday:"short"})}</small><strong>{formatDate(startDate(event),{day:"2-digit",month:"short"})}</strong></span><span className="agenda-row-main"><strong>{event.eventName || "Untitled Event"}</strong><span><span><EventIcon name="map-pin"/>{event.venueName || event.organizationName || event.governorate || "Venue to be confirmed"}</span>{event.expectedAttendees != null ? <span><EventIcon name="user"/>{event.expectedAttendees} Attendees</span> : null}</span></span><StatusPill status={event.status}/></button><EventCardActions event={event} canEdit={canEdit} canArchive={canArchive} canExport={canExport} busy={busy} open={openMenuId === event.id} onToggle={() => setOpenMenuId(current => current === event.id ? null : event.id)} onClose={() => setOpenMenuId(null)} onAction={beginRequestAction}/></article>) : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{search ? "No matching events" : `No ${activeList} events`}</strong><span>{search ? "Try changing your search." : "Events will appear here when available."}</span></div>}</div>
         </section>
       </div>
       {!authorization && !confirmation ? <DetailsModal busy={busy} event={activeEvent} canOpenRequests={canOpenRequests} canCancel={canCancel} canConfirm={canConfirm} onConfirmEvent={beginConfirmation} onRequestAction={beginRequestAction} onClose={() => {detailRequest.current++;setActiveEvent(null);setActionError("");}} /> : null}

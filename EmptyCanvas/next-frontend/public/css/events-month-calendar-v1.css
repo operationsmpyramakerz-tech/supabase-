@@ -1,0 +1,78 @@
+/* Calendar route only. Leave legacy event requests and dialogs untouched. */
+.agenda-v2.events-calendar-shell .event-month-card {
+  min-width: 0; margin-inline: clamp(4px, 2vw, 22px); padding: 9px 10px 8px;
+  background: var(--ag-surface); color: var(--ag-ink); border: 1px solid var(--ag-border);
+  border-radius: 17px;
+}
+.event-month-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 5px;
+  border-bottom: 1px solid var(--ag-border); padding: 0 0 5px;
+}
+.event-month-title { min-width: 0; }
+.event-month-today { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; font-weight: 800; font-size: clamp(.77rem, 3.4vw, .94rem); }
+.agenda-v2.events-calendar-shell .event-month-today > button {
+  min-height: 32px; padding: 0; border: 0; border-radius: 4px; background: transparent;
+  box-shadow: none; color: #bf4b08; font: inherit; cursor: pointer;
+}
+.agenda-v2.events-calendar-shell .event-month-today > button:hover { text-decoration: underline; }
+.event-month-title h2 { margin: 0 0 2px; font-size: .72rem; line-height: 1.3; font-weight: 700; color: var(--ag-muted); }
+.event-month-nav { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+.event-month-control, .agenda-v2.events-calendar-shell .event-month-control {
+  display: inline-grid; place-items: center; width: 32px; height: 34px; min-width: 32px; min-height: 34px;
+  padding: 0; color: var(--ag-ink, #151923); background: var(--ag-soft, #f5f5f7);
+  border: 1px solid var(--ag-border, #e9ebef); border-radius: 9px; cursor: pointer;
+}
+.event-month-control svg { width: 16px; height: 16px; }
+.event-month-control:disabled { cursor: default; opacity: .45; }
+.event-month-control.has-next-month-events svg { color: #bf4b08; }
+.event-month-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; }
+.event-month-weekday { padding-block: 7px 3px; color: var(--ag-muted); font-size: .67rem; font-weight: 700; }
+.agenda-v2.events-calendar-shell .event-month-day {
+  min-width: 0; min-height: 25px; display: grid; place-items: center; position: relative;
+  padding: 0; border: 0; border-radius: 7px; background: none; box-shadow: none;
+  color: var(--ag-ink); font-size: .78rem; line-height: 1; font-weight: 750; cursor: pointer;
+}
+.event-month-day > span:first-child { min-width: 26px; padding: 4px; border-radius: 6px; }
+.event-month-day[aria-pressed="true"] > span:first-child { background: #ed700f; color: #17191c; }
+.event-month-day[aria-current="date"]:not([aria-pressed="true"]) > span:first-child { box-shadow: inset 0 0 0 1.5px currentColor; }
+.agenda-v2.events-calendar-shell .event-month-day.is-outside { color: var(--ag-muted); font-weight: 500; }
+.event-month-day:disabled { opacity: .4; cursor: default; }
+.event-month-dots { display: flex; gap: 3px; position: absolute; bottom: 0; inset-inline: 0; justify-content: center; }
+.event-month-dots > .agenda-dot { width: 4px; height: 4px; box-shadow: 0 0 0 1px var(--ag-surface); }
+.agenda-v2.events-calendar-shell .event-month-legend { border: 0; margin-top: 0; padding-top: 2px; font-size: .68rem; }
+.agenda-v2.events-calendar-shell .event-month-list { background: transparent; border: 0; box-shadow: none; padding: 0; min-width: 0; }
+.agenda-v2.events-calendar-shell .event-month-list .agenda-empty {
+  border: 1px solid var(--ag-border); border-radius: 16px; background: var(--ag-surface); min-height: 118px;
+}
+.event-date-jump {
+  --ag-surface: #fff; --ag-border: #e9ebef; --ag-ink: #151923; --ag-soft: #f5f5f7;
+  position: fixed; inset: 0; margin: auto; width: min(calc(100% - 28px), 380px); max-height: calc(100dvh - 28px);
+  box-sizing: border-box; padding: 16px; border: 1px solid var(--ag-border); border-radius: 18px;
+  background: var(--ag-surface); color: var(--ag-ink); box-shadow: 0 12px 40px #13172235;
+}
+.event-date-jump::backdrop { background: #11182760; }
+.event-date-jump-head { display: flex; align-items: center; gap: 9px; }
+.event-date-jump-head h2 { flex: 1; margin: 0; font-size: 1rem; }
+.event-date-jump-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #fff0e2; color: #bf4b08; }
+.event-date-jump-icon svg { width: 17px; height: 17px; }
+.event-date-jump-fields { display: grid; grid-template-columns: .7fr 1.3fr 1fr; gap: 7px; margin-top: 14px; }
+.event-date-jump-fields label { display: grid; gap: 5px; min-width: 0; font-size: .72rem; font-weight: 700; }
+.event-date-jump-fields :is(select,input) {
+  width: 100%; box-sizing: border-box; min-width: 0; height: 40px; padding: 0 6px;
+  font: inherit; font-size: 16px; color: var(--ag-ink); background: var(--ag-soft);
+  border: 1px solid var(--ag-border); border-radius: 8px;
+}
+.event-date-jump-error { color: #bc3627; font-size: .75rem; margin: 8px 0 0; }
+.event-date-jump-actions { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; margin-top: 14px; }
+.event-date-jump-actions button { min-height: 42px; border: 1px solid var(--ag-border); border-radius: 9px; background: var(--ag-soft); color: var(--ag-ink); font: inherit; font-size: .84rem; font-weight: 750; cursor: pointer; }
+.event-date-jump-actions button[type="submit"] { background: #f47a16; color: #17191c; border-color: #f47a16; }
+.event-date-jump-actions button:disabled { opacity: .55; cursor: default; }
+:is(.event-month-card, .event-date-jump) :is(button,select,input):focus-visible { outline: 2px solid #cf5a13; outline-offset: -2px; }
+html[data-theme="dark"] .agenda-v2.events-calendar-shell .event-month-today > button,
+html[data-theme="dark"] .event-month-control.has-next-month-events svg { color: #ff9d53; }
+html[data-theme="dark"] .event-date-jump { --ag-surface: #20242f; --ag-border: #3b4352; --ag-ink: #f3f4f7; --ag-soft: #292f3b; color-scheme: dark; }
+html[data-theme="dark"] .event-date-jump-error { color: #ff9e90; }
+@media (min-width: 701px) {
+  .agenda-v2.events-calendar-shell .event-month-card { padding-inline: 15px; }
+  .agenda-v2.events-calendar-shell .event-month-day { min-height: 29px; }
+}

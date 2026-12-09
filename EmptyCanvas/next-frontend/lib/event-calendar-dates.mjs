@@ -68,3 +68,44 @@ export function hasEventsNextWeek(week, events) {
     return Boolean(start && end && start <= end && start <= nextEnd && end >= nextStart);
   });
 }
+
+export const CALENDAR_FIRST_YEAR = 1900;
+export const CALENDAR_LAST_YEAR = 9999;
+
+export function daysInCalendarMonth(year, month) {
+  if (!Number.isInteger(year) || year < CALENDAR_FIRST_YEAR || year > CALENDAR_LAST_YEAR
+    || !Number.isInteger(month) || month < 1 || month > 12) return 0;
+  return new Date(year, month, 0).getDate();
+}
+
+export function calendarDate(year, month, day) {
+  const days = daysInCalendarMonth(year, month);
+  return Number.isInteger(day) && day >= 1 && day <= days ? new Date(year, month - 1, day) : null;
+}
+
+export function calendarMonthDays(date) {
+  const month = date.getMonth();
+  const year = date.getFullYear();
+  const first = new Date(year, month, 1);
+  const offset = (first.getDay() + 6) % 7;
+  const cells = Math.ceil((offset + daysInCalendarMonth(year, month + 1)) / 7) * 7;
+  return Array.from({ length: cells }, (_, index) => new Date(year, month, index + 1 - offset));
+}
+
+export function shiftCalendarMonth(date, direction) {
+  const target = new Date(date.getFullYear(), date.getMonth() + direction, 1);
+  const year = target.getFullYear();
+  const month = target.getMonth() + 1;
+  return calendarDate(year, month, Math.min(date.getDate(), daysInCalendarMonth(year, month)));
+}
+
+export function hasEventsNextMonth(date, events) {
+  const start = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+  const end = new Date(date.getFullYear(), date.getMonth() + 2, 0);
+  return events.some(event => {
+    if (!isScheduledEvent(event)) return false;
+    const first = startDate(event);
+    const last = endDate(event);
+    return Boolean(first && last && first <= last && first <= end && last >= start);
+  });
+}

@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { hasEventsNextWeek, startOfWeek, localDay, eventOnDate, isScheduledEvent } from '../lib/event-calendar-dates.mjs';
 
 const week = startOfWeek(localDay('2026-11-17'));
 const event = (start, end = null, fields = {}) => ({ eventStartDate: start, eventEndDate: end, status: 'submitted', ...fields });
-const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('hint includes Monday and Sunday of the next displayed week', () => {
   for (const date of ['2026-11-23','2026-11-24','2026-11-29']) assert.equal(hasEventsNextWeek(week, [event(date)]), true);
@@ -40,18 +38,4 @@ test('date matching remains consistent with existing calendar dots', () => {
   assert.equal(eventOnDate(item,localDay('2026-11-27')),false);
   assert.equal(hasEventsNextWeek(week,[item]),true);
   assert.equal(hasEventsNextWeek(week,[event('invalid'),event(null),event('2026-11-27','2026-11-24')]),false);
-});
-test('arrows remain wired to previous and next week and only next receives event hint', () => {
-  const source = read('components/events/EventsCalendarClient.jsx');
-  assert.match(source,/hasEventsNextWeek\(week, scheduled\), \[week, scheduled\]/);
-  assert.match(source,/className="agenda-week-nav" aria-label="Previous week" onClick=\{\(\) => shiftWeek\(-1\)\}/);
-  assert.match(source,/nextWeekHasEvents \? " has-next-week-events" : ""/);
-  assert.match(source,/onClick=\{\(\) => shiftWeek\(1\)\}/);
-});
-test('scoped arrow styles reset button padding and respect reduced motion', () => {
-  const css = read('public/css/events.css');
-  assert.match(css,/\.agenda-month > \.agenda-week-nav \{[^}]*padding: 0 !important;/s);
-  assert.match(css,/\.agenda-week-nav\.has-next-week-events > svg \{\s*animation: agenda-next-week-nudge-v448/);
-  assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{[^}]*animation: none;/s);
-  assert.match(read('app/events-calendar/page.jsx'),/events\.css\?v=agenda-details-v460/);
 });
