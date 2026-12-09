@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
+import EventStaffingPanel from "./EventStaffingPanel";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
 
 const STATUS_LABELS = {
@@ -190,7 +191,7 @@ export function EventsDetailsModal(props) {
 function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onRequestAction,
   canRequestActions, canEdit = canRequestActions, canCancel = canRequestActions,
   canWorkflow = canRequestActions, canExport = true, calendarMode = false,
-  canOpenRequests = true, onConfirmEvent }) {
+  canOpenRequests = true, canViewStaffing = false, onConfirmEvent }) {
   const [activeTab, setActiveTab] = useState("overview");
   const [statusOpen, setStatusOpen] = useState(false);
   const [viewportStyle, setViewportStyle] = useState(null);
@@ -209,7 +210,10 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
     return () => { window.removeEventListener("resize", resize); viewport?.removeEventListener("resize", resize); viewport?.removeEventListener("scroll", resize); };
   }, [calendarMode]);
   const full = !calendarMode || canOpenRequests;
-  const tab = full ? activeTab : "overview";
+  const showStaffing = calendarMode && canViewStaffing;
+  const tab = full || (showStaffing && activeTab === "staffing") ? activeTab : "overview";
+  const defaultTabs = full ? DETAIL_TABS : DETAIL_TABS.filter(item => item.id === "overview");
+  const tabs = showStaffing ? [defaultTabs[0], { id: "staffing", label: "Staffing", icon: "user" }, ...defaultTabs.slice(1)] : defaultTabs;
   const mapUrl = full ? safeUrl(event.locationUrl) : "";
   const utilities = [event.requiresPower && "Power points", event.requiresInternet && "Internet", event.requiresSoundSystem && "Sound system"].filter(Boolean).join(" · ") || "No special utilities selected";
   const status = normalizeStatus(event.status);
@@ -268,11 +272,12 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {full && <><SummaryItem icon="user" label="Expected Attendees" value={event.expectedAttendees ?? "—"} /><SummaryItem icon="box" label="Projects" value={event.summaryFormat ? "—" : projects.length} /></>}
         </div>
 
-        {full && <nav className="event-detail-tabs" aria-label="Event detail sections">
-          {DETAIL_TABS.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => setActiveTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
+        {(full || showStaffing) && <nav className="event-detail-tabs" aria-label="Event detail sections">
+          {tabs.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => setActiveTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
         </nav>}
 
         <div className="event-detail-scroll" key={tab}>
+          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
             {full && <DetailPanel title="Contact Information" icon="user"><div className="event-detail-fields">
               <DetailField label="Contact person" icon={calendarMode ? "user" : undefined} value={event.contactPerson} /><DetailField label="Phone" icon={calendarMode ? "phone" : undefined} value={event.contactPhone} /><DetailField label="Email" icon={calendarMode ? "mail" : undefined} value={event.contactEmail} /><DetailField label="Requested by" icon={calendarMode ? "user" : undefined} value={event.requesterName} /><DetailField label="Created" icon={calendarMode ? "calendar" : undefined} wide={calendarMode} value={formatDateTime(event.createdAt)} />
