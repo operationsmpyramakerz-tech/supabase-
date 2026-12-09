@@ -1810,7 +1810,6 @@ export function ReceiveModal({ state, busy, error, onCancel, onSubmit, orderDial
   const overlay = useRef(null);
   const close = useRef(null);
   const titleId = useId();
-  const descriptionId = useId();
   const isOpen = Boolean(group);
   useLayoutEffect(() => {
     if (!isOpen) return undefined;
@@ -1945,15 +1944,12 @@ export function ReceiveModal({ state, busy, error, onCancel, onSubmit, orderDial
   const confirmDisabled = !hasReceiveQuantity || invalidQuantity || receiptMissing || (needsLegacyReview && !legacyLinkConfirmed);
   const withdraw = orderTypeKey(group.orderType) === "withdrawproducts";
   const [icon, accent, accentDark] = withdraw ? ["log-out", "#ef4444", "#b91c1c"] : ["shopping-cart", "#22c55e", "#15803d"];
-  const description = returnPickup
-    ? "Receive from the order owner. Confirming deducts these quantities from their Stocktaking."
-    : group.actionScope === "prepared-receipt" ? "Receive only the quantities prepared by Warehouse." : "Confirm the receipt details and the quantity received now.";
 
   return createPortal(<div className="next-classic-orders-parity next-classic-operations-parity handoff-detail-portal operations-receive-portal">
     <div ref={overlay} className={`co-modal-overlay is-open ${layout.operationsOverlay} handoff-detail-overlay`}
       onMouseDown={event => { if (event.currentTarget === event.target && !busy) onCancel(); }}>
       <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog operations-receive-sheet`}
-        role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={busy || undefined}>
+        role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy || undefined}>
         <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
         <button ref={close} type="button" className={layout.operationsClose} aria-label="Close receipt" onClick={onCancel} disabled={busy}><ClassicOrderIcon name="x"/></button>
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={titleId}>{group.orderIdLabel || "Order"}<span className="oh-receive-sr"> Receive components</span></div></div></div>
@@ -1961,9 +1957,7 @@ export function ReceiveModal({ state, busy, error, onCancel, onSubmit, orderDial
           event.preventDefault();
           if (!busy && !confirmDisabled) onSubmit({receiptNumber, issueDescription, quantities, files:pickupPhotos, legacyLinkConfirmed:needsLegacyReview && legacyLinkConfirmed});
         }}>
-          <div className="oh-preparation-heading"><strong>Receive components</strong></div>
           <div className="oh-preparation-scroll">
-            <p className="oh-receive-description" id={descriptionId}>{description}</p>
             {returnPickup ? <div className="oh-receive-fields">
               <label className="oh-receive-field">
                 <span>Pickup receipt from the owner <em>Required</em></span>
@@ -1986,20 +1980,14 @@ export function ReceiveModal({ state, busy, error, onCancel, onSubmit, orderDial
             <div className="oh-preparation-list">{visibleItems.length ? visibleItems.map(item => {
               const id = text(item?.id);
               const name = text(item?.productName) || "Component";
-              const base = baseQuantity(item);
-              const received = receivedQuantity(item);
               const remaining = remainingQuantity(item);
               const maxNow = Math.abs(operationsPickupQuantity(item, remaining));
               const receiveNow = Math.min(maxNow, Math.max(0, finite(quantities[id])));
-              const sign = base < 0 ? -1 : 1;
-              const previewReceived = Math.abs(roundQty(received + (sign * receiveNow)));
-              const previewRemaining = Math.abs(roundQty(remaining - (sign * receiveNow)));
               const receiveAllSelected = maxNow > 1e-9 && receiveNow >= maxNow - 1e-9;
               return <OrderQuantityRow key={id} name={name} url={item?.productUrl ?? item?.product_url}
                 code={text(item?.idCode || item?.displayId)} selected={receiveNow > 1e-9}
                 checked={receiveAllSelected} disabled={busy || maxNow <= 1e-9}
                 checkboxLabel={`Receive full available quantity for ${name}`} onToggle={checked => setItemReceiveAll(item, checked)}
-                balance={`Received ${formatQuantity(previewReceived)} · Remaining ${formatQuantity(previewRemaining)}`}
                 limit={maxNow} limitLabel="Available" limitDisplay={formatQuantity(maxNow)}
                 inputLabel="Received" inputAriaLabel={`Quantity received now for ${name}`} value={quantities[id] ?? ""}
                 invalid={Number(quantities[id]) > maxNow || Number(quantities[id]) < 0}

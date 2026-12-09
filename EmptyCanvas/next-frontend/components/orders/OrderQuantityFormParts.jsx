@@ -31,7 +31,7 @@ export function OrderQuantitySummary({selected, total, checked, disabled, onChan
 }
 
 export function OrderQuantityRow({
-  name, code, url, checked, selected = checked, disabled, onToggle, checkboxLabel, balance,
+  name, code, url, checked, selected = checked, disabled, onToggle, checkboxLabel,
   limitLabel, limitDisplay, inputLabel, inputAriaLabel, value, limit, invalid, onValueChange,
 }) {
   const componentUrl = safeHandoffComponentUrl(url);
@@ -51,7 +51,6 @@ export function OrderQuantityRow({
               title="No link is saved for this component" aria-label={`No saved link for ${name}`}><ComponentLinkIcon/></button>}
       </div>
       <small className="oh-preparation-code">Code: {code || "—"}</small>
-      {balance ? <small className="oh-preparation-balance">{balance}</small> : null}
     </div>
     <div className="oh-preparation-qty">
       <div className="oh-preparation-required"><span>{limitLabel}</span><strong>{limitDisplay}</strong></div>

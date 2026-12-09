@@ -17,7 +17,7 @@ test("both receipt modes use the exact same compact component, search and footer
   }
   assert.match(receive, /createPortal\(/);
   assert.match(receive, /operations-receive-sheet/);
-  assert.match(receive, /aria-describedby=\{descriptionId\}/);
+  assert.match(receive, /aria-labelledby=\{titleId\}/);
   assert.match(receive, /orderDialog\?\.setAttribute\("inert", ""\)/);
   assert.match(receive, /window.addEventListener\("keydown", onKeyDown, true\)/);
   assert.match(receive, /operations-visible-height/);
@@ -40,4 +40,12 @@ test("receipt modes keep prepared caps, optional request details, and required o
   const client = read("components/orders/OperationsOrdersClient.jsx");
   assert.match(client, /action: pickup \? "withdrawal-pickup" : "withdrawal-close"/);
   assert.match(client, /action: receiveAnotherBatch \? "receive-remaining" : "mark-shipped"/);
+});
+
+test("both receipt variants show only the order number in the visible header and omit row balance text", () => {
+  assert.match(receive, /group\.orderIdLabel \|\| "Order"\}<span className="oh-receive-sr"> Receive components<\/span>/);
+  assert.doesNotMatch(receive, /oh-preparation-heading|oh-receive-description|aria-describedby|balance=|previewReceived|previewRemaining/);
+  assert.doesNotMatch(shared, /oh-preparation-balance/);
+  assert.match(receive, /limitLabel="Available"/);
+  assert.match(receive, /inputLabel="Received"/);
 });
