@@ -1,5 +1,5 @@
 const RECEIPT_FILE_FIELDS = Object.freeze([
-  "orderReceiptEntries", "orderReceiptNames", "orderReceiptUrls", "orderReceiptName", "orderReceiptUrl",
+  "operationsPickupReceipts", "withdrawalReceipts", "orderReceiptEntries", "orderReceiptNames", "orderReceiptUrls", "orderReceiptName", "orderReceiptUrl",
   "maintenanceReceiptEntries", "maintenanceReceiptNames", "maintenanceReceiptUrls", "maintenanceReceiptName", "maintenanceReceiptUrl",
 ]);
 

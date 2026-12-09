@@ -1010,10 +1010,10 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
 
   async function beginAction(action, group) {
     if (action === "reject") return;
-    const permissionAction = action === "receive" && group.actionScope === "withdrawal-return" ? "ship" : ({ "technical-visit": "ship", "send-to-stock": "send_to_stock", deliver: "receive",
+    const permissionAction = action === "receive" ? "ship" : ({ "technical-visit": "ship", "send-to-stock": "send_to_stock", deliver: "receive",
       "maintenance-deliver": "receive", archive: "edit", unarchive: "edit", delete: "delete" })[action] || action;
     if (permissions?.[permissionAction] === false || !orderCardAllows(scopePolicy, permissionAction, group)) return;
-    if ((["deliver", "maintenance-deliver"].includes(action) || (action === "receive" && group.actionScope === "withdrawal-return"))
+    if ((["deliver", "maintenance-deliver", "receive"].includes(action))
       && (permissions?.upload_receipt === false || !orderCardAllows(scopePolicy, "upload_receipt", group))) return;
     setActionError("");
     setDeleteError("");
@@ -1080,7 +1080,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
   function actionLoadingConfig(action, group) {
     const configs = {
       approve: { title: "Approving order", message: "Saving the Operations approval…" },
-      receive: { title: "Receiving components", message: "Updating the received quantities…" },
+      receive: { title: "Receiving components", message: "Uploading the receipt and saving the quantities…" },
       "technical-visit": { title: "Saving technical visit", message: "Saving the technical visit details…" },
       "maintenance-log": { title: "Saving maintenance log", message: "Saving maintenance details…" },
       "maintenance-deliver": { title: "Marking maintenance delivered", message: "Uploading the signed maintenance report…" },
@@ -1142,13 +1142,14 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
         loadingSuccessMessage = pickup ? "Pickup confirmed. Stocktaking debited; sent to Warehouse." : "Withdrawal marked delivered to Warehouse.";
         await completeAction(loadingSuccessMessage, pickup ? "received" : "delivered");
       } else if (action === "receive") {
-        const quantities = {};
+        const quantities = {}, previousReceived = {};
         const preparedReceipt = group.actionScope === "prepared-receipt";
         const receiveAnotherBatch = preparedReceipt || group.actionScope === "remaining-batch";
         let hasReceiveQuantity = false;
         group.items.forEach((item) => {
           const id = text(item?.id);
           const receiveNow = Math.min(Math.abs(operationsPickupQuantity(item,remainingQuantity(item))), Math.max(0, finite(payload?.quantities?.[id])));
+          previousReceived[id] = receivedQuantity(item);
           if (receiveNow > 1e-9) hasReceiveQuantity = true;
           if (receiveAnotherBatch) {
             quantities[id] = roundQty(receiveNow);
@@ -1160,14 +1161,21 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
           }
         });
         if (!hasReceiveQuantity) throw new Error("Enter the quantity received for at least one component.");
+        const files = Array.isArray(payload?.files) ? payload.files : [];
+        if (!files.length || files.length > 5) throw new Error("Choose one to five receipt photos.");
+        const images = await Promise.all(files.map(file => fileToOptimizedDataUrl(file)));
+        if (images.reduce((sum, image) => sum + image.length, 0) > 4_000_000)
+          throw new Error("These photos are too large together. Use smaller images or fewer photos.");
         await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, {
-          action: receiveAnotherBatch ? "receive-remaining" : "mark-shipped",
+          action: "confirm-receipt", requestId: payload?.requestId,
+          receiptMode: preparedReceipt ? "prepared" : receiveAnotherBatch ? "remaining" : "initial",
           orderIds: group.orderIds,
-          receiptNumber: text(payload?.receiptNumber) || null,
-          issueDescription: text(payload?.issueDescription) || null,
-          quantities,
-          ...(receiveAnotherBatch ? { legacyLinkConfirmed: payload?.legacyLinkConfirmed === true } : {}),
-          ...(preparedReceipt ? {preparedReceipt:true,handoffRevision:group.items[0]?.handoffRevision} : {}),
+          quantities: receiveAnotherBatch ? Object.fromEntries(Object.entries(quantities).filter(([,qty]) => qty > 0)) : quantities,
+          previousReceived: preparedReceipt ? {} : previousReceived,
+          componentIssues: payload?.componentIssues || {},
+          orderReceiptDataUrls: images, orderReceiptFilenames: files.map(file => file.name),
+          legacyLinkConfirmed: payload?.legacyLinkConfirmed === true,
+          ...(preparedReceipt ? {handoffRevision:group.items[0]?.handoffRevision} : {}),
         });
         loadingSuccessMessage = "Components were received by operations.";
         await completeAction("Components were received by operations.", "received");

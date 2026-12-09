@@ -187,3 +187,25 @@ body.operations-orders-page .operations-receive-sheet .oh-primary {width:100%;ba
 @media(max-width:480px) {
   .oh-receive-fields {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Operations: the quantity sheet opens a shorter photo or component issue step. */
+body.operations-orders-page .operations-receive-portal .operations-receive-sheet--small {height:auto;max-height:min(87vh,620px)}
+@media(max-width:768px) {
+  body.order-modal-fit-screen.operations-orders-page .next-classic-orders-parity.operations-receive-portal .co-modal-overlay.handoff-detail-overlay > .co-modal-dialog.next-operations-order-modal.operations-receive-sheet--small {height:auto!important}
+}
+.oh-pickup-step-heading {font-size:17px;line-height:1.25;margin:3px 0 0;color:#111827}
+.oh-pickup-step-heading:focus {outline:none}
+.oh-pickup-step-hint {margin:0;color:#475569;font-size:12px;line-height:1.4}
+.oh-receive-form textarea.co-submodal-input {resize:vertical;line-height:1.4;padding:9px 11px}
+.operations-pickup-issue-button {flex:none;display:inline-grid;place-items:center;cursor:pointer}
+.operations-pickup-issue-button[data-has-issue="true"] {color:#92400e;background:#fffbeb;border:1px solid #f5c976}
+.operations-pickup-issue-button svg,.operations-pickup-issue-reader button svg {width:16px;height:16px}
+.operations-pickup-issue-reader {border:1px solid #e5e7eb;border-radius:18px;padding:16px;color:#111827;width:min(calc(100% - 24px),440px);max-height:75dvh}
+.operations-pickup-issue-reader::backdrop {background:rgba(15,23,42,.42)}
+.operations-pickup-issue-reader header {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.operations-pickup-issue-reader h2 {margin:0;font-size:17px}
+.operations-pickup-issue-reader button {display:grid;place-items:center;background:#f3f4f6;border:0;border-radius:8px;width:36px;height:36px}
+.operations-pickup-issue-history {display:grid;gap:8px;margin-top:8px;overflow-wrap:anywhere}
+.operations-pickup-issue-history > div {padding:8px 10px;border:1px solid #e5e7eb;border-radius:10px}
+.operations-pickup-issue-history p {margin:0 0 4px;white-space:pre-wrap;font-size:14px}
+.operations-pickup-issue-history small {color:#526174}

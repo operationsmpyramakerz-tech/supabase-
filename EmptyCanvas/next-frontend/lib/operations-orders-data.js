@@ -2748,6 +2748,86 @@ function opsReceiptStoragePath(file = {}, index = 0) {
   return `delivery-receipts/${Date.now()}-${index + 1}-${Math.random().toString(36).slice(2, 10)}.${text(file?.safeExt) || "jpg"}`;
 }
 
+export async function confirmOperationsPickupEvidence({ account, actor, body }) {
+  if (tableName() !== "orders") throw directOperationsMutationError("Pickup evidence requires the standard ERP orders table.", 503);
+  const ids = Array.isArray(body?.orderIds) ? body.orderIds.map(text) : [];
+  const requestId = text(body?.requestId);
+  const mode = text(body?.receiptMode);
+  const revision = text(body?.handoffRevision);
+  const qty = body?.quantities;
+  const previous = body?.previousReceived ?? {};
+  const notes = body?.componentIssues ?? {};
+  const files = body?.orderReceiptDataUrls;
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requestId) || !actor ||
+      !["initial", "prepared", "remaining"].includes(mode) ||
+      (mode === "prepared" && !/^[a-f0-9]{32}$/.test(revision)) ||
+      !ids.length || ids.length > 500 || new Set(ids).size !== ids.length || ids.some(id => !/^[1-9][0-9]{0,19}$/.test(id)) ||
+      !qty || typeof qty !== "object" || Array.isArray(qty) || !Object.keys(qty).length ||
+      Object.entries(qty).some(([id,n]) => !ids.includes(id) || typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > 1e9 || (mode !== "initial" && n <= 0)) ||
+      !previous || typeof previous !== "object" || Array.isArray(previous) ||
+      Object.entries(previous).some(([id,n]) => !ids.includes(id) || typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > 1e9) ||
+      !notes || typeof notes !== "object" || Array.isArray(notes) || JSON.stringify(notes).length > 60000 ||
+      Object.entries(notes).some(([id,note]) => !ids.includes(id) || typeof note !== "string" || !note.trim() || note.length > 1000)) {
+    throw directOperationsMutationError("Invalid receipt quantities or component notes. Reopen the order and retry.", 400);
+  }
+  if (!Array.isArray(files) || files.length < 1 || files.length > 5 || files.some(v => typeof v !== "string") ||
+      files.reduce((sum,v) => sum + v.length, 0) > 4_000_000) {
+    throw directOperationsMutationError("Choose one to five receipt photos. Use smaller images or fewer photos.", 400);
+  }
+  const loaded = await loadOperationRowsByIds(ids);
+  const raw = loaded?.rows || [];
+  const number = text(raw[0]?.order_number);
+  const kind = orderTypeKey(raw[0]?.order_type);
+  if (raw.length !== ids.length || !/^[1-9][0-9]{0,9}$/.test(number) ||
+      !["requestproducts", "withdrawproducts"].includes(kind) ||
+      raw.some(row => text(row.order_number) !== number || orderTypeKey(row.order_type) !== kind)) {
+    throw directOperationsMutationError("Select components from one verified pickup order.", 409);
+  }
+  const bucketName = text(getSupabaseConfig()?.storageBucket);
+  if (!bucketName) throw directOperationsMutationError("Receipt photo storage is not configured.", 503);
+  const inputs = opsReceiptUploadInput(files, body?.orderReceiptFilenames);
+  const photos = [], paths = [];
+  let submitted = false;
+  try {
+    for (const file of inputs) {
+      const path = `operations-pickup-receipts/${randomUUID()}.${file.safeExt}`;
+      const stored = await uploadStorageObject(path, file.buffer, { contentType: file.contentType, bucketName, upsert: false });
+      if (!stored?.publicUrl) throw directOperationsMutationError("The receipt photo could not be stored.", 503);
+      paths.push(path);
+      photos.push({ name: file.cleanName, url: stored.publicUrl });
+    }
+    submitted = true;
+    const result = await rpc("erp_operations_pickup_evidence_v1", {
+      p_request: requestId, p_actor: actor, p_name: (text(account?.username || account?.name) || "Operations").slice(0,160),
+      p_number: number, p_mode: mode, p_ids: ids, p_qty: qty, p_previous: previous, p_notes: notes, p_photos: photos,
+      p_revision: mode === "prepared" ? revision : null, p_legacy: body?.legacyLinkConfirmed === true,
+    }, { profileName: "orders.operations.pickup-evidence", timeoutMs: 40000 });
+    if (result?.success !== true) throw directOperationsMutationError("Pickup status is uncertain. Reopen the order before starting a new receipt.", 503);
+    if (result.alreadyCommitted) await deleteStorageObjects(paths, { bucketName }).catch(() => {});
+    if (!result.alreadyCommitted && result.reconciledLegacyIds?.length) {
+      const reconciled = result.reconciledLegacyIds;
+      await recordHistoryForAccount({
+        account, pageName: "Operations Orders", pageKey: "orders.operations",
+        actionLabel: `Confirmed historical Stocktaking link and received separate batch for ORD-${number} (components: ${reconciled.join(", ")})`,
+        actionKey: "orders.operations.receive_legacy_linked_batch",
+        entityType: "order", entityId: text(reconciled[0]), entityLabel: `ORD-${number}`,
+        method: "POST", path: "/next/api/orders/operations/mutations-direct", statusCode: 200,
+      }).catch(() => {});
+    }
+    await invalidateLegacyOperationsCaches(account).catch(() => {});
+    return result;
+  } catch (error) {
+    const pg = error?.details?.code;
+    // Never delete objects that may already be referenced by a committed receipt.
+    if (paths.length && (!submitted || ["22023","23514","23505","42501","PGRST202"].includes(pg))) {
+      await deleteStorageObjects(paths, { bucketName }).catch(() => {});
+    }
+    if (pg === "PGRST202") throw directOperationsMutationError("Install the Operations Pickup Evidence SQL before confirming receipts.", 503);
+    if (["22023","23514","23505","42501"].includes(pg)) throw directOperationsMutationError(error.message, pg === "42501" ? 403 : 409);
+    throw error;
+  }
+}
+
 // Do not reuse Mark Arrived: for legacy Withdraw Products it posts the
 // negative Stocktaking entry, which this dedicated workflow did at pickup.
 export async function commitWithdrawalReturn({ account, actor, action, body }) {

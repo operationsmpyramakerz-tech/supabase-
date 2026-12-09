@@ -8,6 +8,7 @@ import { captureOperationsHistoryTargets, recordOperationsHistory } from "../../
 import {
   createOperationsRepeatOrder,
   commitWithdrawalReturn,
+  confirmOperationsPickupEvidence,
   markOperationsArrived,
   markOperationsShipped,
   receiveOperationsRemainingBatch,
@@ -53,8 +54,9 @@ export async function POST(request) {
   if (action === "approval" && ["reject", "rejected"].includes(actionKey(body?.decision))) {
     return noStore({ error: "Reject is not available in Operations Orders. Use Orders Review." }, { status: 400 });
   }
+  const pickupEvidence = action === "confirm-receipt";
   const withdrawalAction = ["withdrawal-pickup", "withdrawal-close"].includes(action);
-  if (!["withdrawal-pickup", "withdrawal-close", "approval", "mark-shipped", "receive-remaining", "mark-arrived", "archive", "unarchive", "delete", "edit-init", "edit-save", "create-withdrawal", "create-delivery", "send-to-stock"].includes(action)) {
+  if (!["confirm-receipt", "withdrawal-pickup", "withdrawal-close", "approval", "mark-shipped", "receive-remaining", "mark-arrived", "archive", "unarchive", "delete", "edit-init", "edit-save", "create-withdrawal", "create-delivery", "send-to-stock"].includes(action)) {
     return noStore({ error: "Unsupported Operations Orders action." }, { status: 400 });
   }
 
@@ -65,6 +67,7 @@ export async function POST(request) {
 
   const actionPermission = {
     approval: "orders.operations.approve",
+    "confirm-receipt": "orders.operations.ship",
     "withdrawal-pickup": "orders.operations.ship",
     "withdrawal-close": "orders.operations.receive",
     "mark-shipped": "orders.operations.ship",
@@ -87,7 +90,7 @@ export async function POST(request) {
   }
   // mark-arrived uploads receipt images as part of the same mutation. A
   // separate Upload Receipt denial must not be bypassed by Receive access.
-  if (action === "mark-arrived" || withdrawalAction) {
+  if (action === "mark-arrived" || withdrawalAction || pickupEvidence) {
     const receiptPermission = featureGate(gate, "orders.operations.upload_receipt");
     if (!receiptPermission.ok) {
       return noStore({ error: receiptPermission.error }, { status: receiptPermission.status || 403 });
@@ -105,17 +108,21 @@ export async function POST(request) {
   try {
     // Require EVERY requested component to be in scope, including edit-init,
     // repeat-order creation and archive actions.
-    await assertOrderIdsInScope(gate.account, actionPermission, body?.ids ?? body?.orderIds);
-    if (action === "mark-arrived" || withdrawalAction) {
+    await assertOrderIdsInScope(gate.account, actionPermission, pickupEvidence ? body?.orderIds : (body?.ids ?? body?.orderIds));
+    if (action === "mark-arrived" || withdrawalAction || pickupEvidence) {
       await assertOrderIdsInScope(gate.account, "orders.operations.upload_receipt", body?.orderIds);
     }
     if (withdrawalAction) {
       const actor = text(gate.memberId || gate.account?.teamMemberId || gate.account?.userSupabaseId);
       return noStore(await commitWithdrawalReturn({ account: gate.account, actor, action: action === "withdrawal-pickup" ? "pickup" : "close", body }));
     }
-    const historyTargets = await captureOperationsHistoryTargets(action, body?.ids ?? body?.orderIds);
+    const historyAction = pickupEvidence ? (body?.receiptMode === "initial" ? "mark-shipped" : "receive-remaining") : action;
+    const historyTargets = await captureOperationsHistoryTargets(historyAction, pickupEvidence ? body?.orderIds : (body?.ids ?? body?.orderIds));
     let result = null;
-    if (action === "approval") {
+    if (pickupEvidence) {
+      result = await confirmOperationsPickupEvidence({ account: gate.account,
+        actor: text(gate.memberId || gate.account?.teamMemberId || gate.account?.userSupabaseId), body });
+    } else if (action === "approval") {
       result = await updateOperationsApproval({
         account: gate.account,
         ids: body?.ids ?? body?.orderIds,
@@ -195,8 +202,8 @@ export async function POST(request) {
     }
 
     if (result) {
-      await recordOperationsHistory(gate.account, historyTargets, action, result);
-      if (["approval", "mark-shipped", "receive-remaining", "mark-arrived"].includes(action) && result?.ok !== false && result?.success !== false) {
+      if (!result.alreadyCommitted) await recordOperationsHistory(gate.account, historyTargets, historyAction, result);
+      if (["approval", "mark-shipped", "receive-remaining", "mark-arrived"].includes(historyAction) && !result.alreadyCommitted && result?.ok !== false && result?.success !== false) {
         after(() => dispatchQueuedNotifications({ limit: 6 }).catch((error) =>
           console.warn("[notifications] Order event delivery deferred:", error?.message)));
       }

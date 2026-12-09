@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {warehouseTabOrder} from "../lib/warehouse-preparation-policy.mjs";
+import {randomUUID} from "node:crypto";
 const {PGlite}=await import(process.env.PGLITE_TEST_MODULE||"@electric-sql/pglite");
 const read=name=>readFileSync(new URL("../sql/"+name,import.meta.url),"utf8");
 test("partial warehouse quantities, overlapping tabs, atomic bounded receipts, and legacy compatibility",async()=>{
@@ -129,8 +130,64 @@ test("partial warehouse quantities, overlapping tabs, atomic bounded receipts, a
   assert.equal((await status(147)).managed,false);
   await db.exec("UPDATE orders SET status='Shipped',quantity_received_by_operations=3 WHERE order_number=144");
   assert.equal((await status(144)).state,"collected"); // pre-existing whole-order approval stays valid
+  const pickupMigration=read("2026-12-09-operations-pickup-evidence-v1.sql");
+  await db.exec(pickupMigration); await db.exec(pickupMigration);
+  const photos=[{name:"warehouse.jpg",url:"https://storage.example/operations-pickup-receipts/00000000-0000-0000-0000-000000000001.jpg"}];
+  const confirm=(id,mode,number,ids,qty,previous,notes,files=photos,revision=null,legacy=false)=>
+    call("erp_operations_pickup_evidence_v1",[id,"ops","Operator",String(number),mode,ids,qty,previous,notes,files,revision,legacy]);
+  const evidence=(ids,include)=>call("erp_operations_pickup_history_v1",[ids,include]);
+  await db.exec(`INSERT INTO orders(order_number,order_type,team_member_id,team_member_name,product_name,quantity_requested,quantity_progress,
+    quantity_received_by_operations,quantity_remaining,status,sv_approval,issue_description,order_receipt)
+    VALUES(201,'Request Products','owner','Owner','Legacy A',5,5,0,5,'In progress','Approved','Created from Proposal: A','[{"name":"historic"}]'),
+          (201,'Request Products','owner','Owner','Legacy B',3,3,0,3,'In progress','Approved','Created from Proposal: A',null),
+          (202,'Request Products','owner','Owner','Old shipped',5,5,2,3,'Shipped','Approved','Created from Proposal: A',null),
+          (203,'Request Products','owner','Owner','Already delivered',5,5,2,3,'Arrived','Approved','Created from Proposal: A','[{"name":"old-delivery"}]'),
+          (204,'Request Products','owner','Owner','Prepared A',5,5,0,5,'In progress','Approved',null,null),
+          (204,'Request Products','owner','Owner','Prepared B',5,5,0,5,'In progress','Approved',null,null)`);
+  const idsFor=async n=>(await db.query("SELECT id::text FROM orders o WHERE order_number=$1 ORDER BY o.id",[n])).rows.map(x=>x.id);
+  const [a,b]=await idsFor(201), [c]=await idsFor(202), [d]=await idsFor(203), [pa,pb]=await idsFor(204);
+  const request=randomUUID();
+  await assert.rejects(confirm(request,"initial",201,[a,b],{[a]:2,[b]:0},{[a]:0,[b]:0},{[a]:"broken"},[]),/photos are required/);
+  await assert.rejects(confirm(request,"initial",201,[a,b],{[a]:2,[b]:4},{[a]:0,[b]:0},{[a]:"broken"}),/exceeds/);
+  assert.equal((await db.query("SELECT quantity_received_by_operations::int q FROM orders WHERE id=$1",[a])).rows[0].q,0);
+  await assert.rejects(confirm(request,"initial",201,[a,b],{[a]:2,[b]:0},{[a]:0,[b]:0},{[c]:"wrong order"}),/Invalid component issue/);
+  const receipt=()=>confirm(request,"initial",201,[a,b],{[a]:2,[b]:0},{[a]:0,[b]:0},{[a]:"كسر", [b]:"not included"});
+  assert.equal((await receipt()).receivedCount,1);
+  assert.equal((await receipt()).alreadyCommitted,true);
+  assert.equal((await db.query("SELECT quantity_received_by_operations::int q FROM orders WHERE id=$1",[a])).rows[0].q,2);
+  assert.equal((await evidence([a],false)).length,1);
+  assert.deepEqual((await evidence([a],false))[0].notes,{[a]:"كسر"});
+  assert.deepEqual((await evidence([a],false))[0].photos,[]);
+  assert.deepEqual((await evidence([b],true))[0].notes,{[b]:"not included"});
+  assert.deepEqual((await evidence([a],true))[0].photos,photos);
+  assert.deepEqual(await evidence([c],true),[]);
+  await assert.rejects(confirm(randomUUID(),"remaining",202,[c],{[c]:1},{[c]:1},{}),/quantities changed/);
+  assert.equal((await confirm(randomUUID(),"remaining",202,[c],{[c]:1},{[c]:2},{})).success,true);
+  assert.equal((await confirm(randomUUID(),"remaining",203,[d],{[d]:1},{[d]:2},{[d]:"new batch"})).success,true);
+  const [,dNext]=await idsFor(203);
+  assert.deepEqual(await evidence([d],true),[]);
+  assert.equal((await evidence([dNext],true))[0].notes[dNext],"new batch");
+  assert.deepEqual((await db.query("SELECT order_receipt AS r FROM orders WHERE id=$1",[d])).rows[0].r,[{name:"old-delivery"}]);
+  await decide("accounts",204,(await exact("accounts",204)).revision);
+  await prepare(204,(await exact("warehouse",204)).revision,{[pa]:4,[pb]:2});
+  let rev=(await status(204)).revision;
+  await assert.rejects(confirm(randomUUID(),"prepared",204,[pa,pb],{[pa]:5},{},{[pb]:"missing"},photos,rev),/exceeds/);
+  assert.deepEqual(await evidence([pa,pb],true),[]);
+  assert.equal((await confirm(randomUUID(),"prepared",204,[pa,pb],{[pa]:2},{},{[pb]:"missing"},photos,rev)).success,true);
+  assert.equal((await evidence([pb],true))[0].notes[pb],"missing");
+  await db.exec(`UPDATE orders SET status='Arrived' WHERE id=${pa}`);
+  rev=(await status(204)).revision;
+  assert.equal((await confirm(randomUUID(),"prepared",204,[pa,pb],{[pa]:1,[pb]:1},{},{[pa]:"split note",[pb]:"same row"},photos,rev)).success,true);
+  const [, ,newPrepared]=await idsFor(204);
+  assert.equal((await evidence([newPrepared],false))[0].notes[newPrepared],"split note");
+  assert.equal((await evidence([pb],false))[0].notes[pb],"same row");
+  assert.equal((await evidence([pa],false)).some(row=>row.notes?.[pa]==="split note"),false);
+  await db.exec("SET ROLE service_role");
+  assert.equal((await evidence([newPrepared],true)).length,1);
+  await db.exec("RESET ROLE");
   await db.exec("SET ROLE authenticated");
   await assert.rejects(call("erp_order_handoff_prepare_v1",["warehouse","143","0".repeat(32),{1:1}]),/permission denied/);
+  await assert.rejects(evidence([a],true),/permission denied/);
   await db.exec("RESET ROLE");
  }finally{await db.close();}
 });

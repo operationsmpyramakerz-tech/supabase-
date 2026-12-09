@@ -17,7 +17,7 @@ test("legacy Warehouse preparation tabs remain; Returns tabs have independent st
 test("Operations sends only the dedicated pickup/close actions with distinct receipt evidence", () => {
   const modal=read("components/orders/OperationsOrdersHeavyModals.jsx");
   assert.match(modal,/Pickup receipt from the owner/);
-  assert.match(modal,/returnPickup && \(!pickupPhotos.length/);
+  assert.match(modal,/files.length > 5/);
   assert.match(modal,/returnRow\.withdrawalCanClose/);
   assert.match(modal,/Warehouse receipt photos/);
   const client=read("components/orders/OperationsOrdersClient.jsx");
@@ -26,6 +26,6 @@ test("Operations sends only the dedicated pickup/close actions with distinct rec
   const route=read("app/api/orders/operations/mutations-direct/route.js");
   assert.match(route,/withdrawal-pickup": "orders.operations.ship"/);
   assert.match(route,/withdrawal-close": "orders.operations.receive"/);
-  assert.match(route,/if \(action === "mark-arrived" \|\| withdrawalAction\)[\s\S]*orders.operations.upload_receipt/);
+  assert.match(route,/if \(action === "mark-arrived" \|\| withdrawalAction \|\| pickupEvidence\)[\s\S]*orders.operations.upload_receipt/);
   assert.match(route,/assertOrderIdsInScope[\s\S]*commitWithdrawalReturn\(\{/);
 });

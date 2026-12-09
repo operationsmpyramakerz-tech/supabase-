@@ -64,7 +64,7 @@ export default async function OperationsOrdersPage({ workspace }) {
       eyebrow="Operations fulfilment workspace"
       bodyClass="order-modal-fit-screen operations-orders-page"
       activePath={activePath}
-      pageStyles={["/next/css/order-handoff-v1.css?v=warehouse-preparation-v13-shared-receipt"]}
+      pageStyles={["/next/css/order-handoff-v1.css?v=operations-pickup-evidence-v14"]}
     >
       <OperationsOrdersClient
         key={type}

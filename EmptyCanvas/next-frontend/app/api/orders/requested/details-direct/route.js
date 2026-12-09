@@ -70,7 +70,37 @@ export async function POST(request) {
     const items = await loadOperationsOrderDetails(orderIds, { timings: stages });
     if (Array.isArray(items)) {
       const allowPhotos = featureAllowed(gate.account, "orders.documents.view_receipts");
-      const enriched = await attachProductOrderProgress(items, { enrichHandoff: true });
+      const pickupIds = items.filter(item => ["requestproducts", "withdrawproducts"].includes(
+        String(item?.orderType || "").toLowerCase().replace(/[^a-z]/g, "")
+      )).map(item => String(item.id)).filter(id => /^[1-9][0-9]{0,19}$/.test(id));
+      const [enriched, pickupHistory] = await Promise.all([
+        attachProductOrderProgress(items, { enrichHandoff: true }),
+        pickupIds.length ? rpc("erp_operations_pickup_history_v1", { p_ids: pickupIds, p_with_photos: allowPhotos },
+          { profileName: "orders.operations.pickup-history", timeoutMs: 2000 }).catch(() => null) : null,
+      ]);
+      if (Array.isArray(pickupHistory) && pickupHistory.length) {
+        for (let index = 0; index < enriched.length; index++) {
+          const item = enriched[index];
+          const issues = pickupHistory.flatMap(event => typeof event.notes?.[String(item.id)] === "string"
+            ? [{ id: event.id, at: event.at, actor: event.actor, text: event.notes[String(item.id)] }] : []);
+          if (issues.length) enriched[index] = { ...item, operationsPickupIssues: issues };
+        }
+        if (allowPhotos) {
+          const photoBatches = new Map();
+          for (const event of pickupHistory) {
+            if (!Array.isArray(event.photos) || !event.photos.length) continue;
+            const number = String(event.orderNumber || "");
+            if (!photoBatches.has(number)) photoBatches.set(number, []);
+            photoBatches.get(number).push({ id: event.id, at: event.at, actor: event.actor, photos: event.photos });
+          }
+          for (let index = 0; index < enriched.length; index++) {
+            const number = String(enriched[index]?.orderIdNumber || "");
+            if (!photoBatches.has(number)) continue;
+            enriched[index] = { ...enriched[index], operationsPickupReceipts: photoBatches.get(number) };
+            photoBatches.delete(number);
+          }
+        }
+      }
       const first = enriched[0];
       const number = String(first?.orderIdNumber ?? "");
       if (allowPhotos && /^[1-9]\d{0,9}$/.test(number) && first.withdrawalReturn &&
