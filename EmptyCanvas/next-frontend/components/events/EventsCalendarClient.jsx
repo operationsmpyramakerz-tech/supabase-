@@ -329,18 +329,18 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
                 const matches = scheduled.filter(event => eventOnDate(event, day));
                 const states = [...new Set(matches.map(event => eventConfirmation(event.status)))];
                 const selected = sameDay(day, selectedDate);
+                const frame = states.length > 1 ? "mixed" : states[0];
                 return <button type="button" key={dateKey(day)} className={`event-month-day${day.getMonth() === selectedDate.getMonth() ? "" : " is-outside"}`}
                   disabled={day.getFullYear() < CALENDAR_FIRST_YEAR || day.getFullYear() > CALENDAR_LAST_YEAR}
                   aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined}
                   aria-label={`${formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${matches.length} events${states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : ""}`}
                   onClick={() => selectDate(day)}>
-                  <span>{day.getDate()}</span>
-                  <span className="event-month-dots" aria-hidden="true">{states.map(state => <i key={state} className={`agenda-dot agenda-dot--${state}`} />)}</span>
+                  <span className="event-month-number" data-event-frame={frame}>{day.getDate()}</span>
                 </button>;
               })}
             </div>
           </section>
-          <div className="agenda-legend event-month-legend"><span><i className="agenda-dot agenda-dot--pending"/>Pending Confirmation</span><span><i className="agenda-dot agenda-dot--confirmed"/>Confirmed</span></div>
+          <div className="agenda-legend event-month-legend"><span><i className="event-month-key" data-event-frame="pending" aria-hidden="true"/>Pending Confirmation</span><span><i className="event-month-key" data-event-frame="confirmed" aria-hidden="true"/>Confirmed</span></div>
           {canCreate ? <EventsAddDock onCreate={openNewEvent} canConfirm={canConfirm} /> : null}
         </aside>
         <section className="agenda-list event-month-list" aria-label="Event agenda">

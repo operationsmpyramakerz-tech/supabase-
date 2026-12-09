@@ -45,7 +45,7 @@ export default async function EventsCalendarPage() {
   const events = (Array.isArray(pageData.events) ? pageData.events : []).map(event => ({ ...event, ...requestDetails.get(event.id) }));
 
   return (
-    <AppShell account={pageData.account} title="Events" eyebrow="Event execution schedule" activePath="/next/events-calendar" bodyClass="events-page events-calendar-page" pageStyles={["/next/css/events.css?v=agenda-details-v460-status-feed-v1", "/next/css/events-add-dock-v1.css?v=2", "/next/css/events-desktop-parity-v1.css?v=1", "/next/css/events-month-calendar-v1.css?v=1"]}>
+    <AppShell account={pageData.account} title="Events" eyebrow="Event execution schedule" activePath="/next/events-calendar" bodyClass="events-page events-calendar-page" pageStyles={["/next/css/events.css?v=agenda-details-v460-status-feed-v1", "/next/css/events-add-dock-v1.css?v=2", "/next/css/events-desktop-parity-v1.css?v=1", "/next/css/events-month-calendar-v1.css?v=2"]}>
       <EventsCalendarClient
         account={pageData.account}
         initialEvents={events}
