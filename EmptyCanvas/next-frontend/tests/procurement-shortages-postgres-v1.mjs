@@ -107,5 +107,58 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     await db.exec("UPDATE orders SET sv_approval='Rejected' WHERE order_number=193");
     assert.deepEqual((await list()).orders,[]);
     assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_procurement_orders_v1(text,text,bigint)','EXECUTE') AS allowed")).rows[0].allowed,false);
+
+    const statusMigration = read("2026-12-10-procurement-order-status-v1.sql");
+    await db.exec(statusMigration);
+    await db.exec(statusMigration);
+    const statuses = (by="buyer",tab="not_started",mode="procurement",n=null,cursor=null) =>
+      call("erp_procurement_orders_v2",[by,mode,tab,n,cursor]);
+    const move = (by,order,step) =>
+      call("erp_procurement_transition_v1",[by,order.referralId,step,order.revision]);
+    assert.deepEqual((await statuses("buyer","delivered")).orders,[]); // ordinary preparation is not a purchase
+    await db.exec("INSERT INTO team_members VALUES ('purchaser','Purchasing editor',true)");
+    await grant("purchaser","procurement-orders","edit");
+    await send(192,(await warehouse(192)).revision);
+    const beforePrep=(await statuses()).orders[0];
+    assert.equal(beforePrep.state,"not_started");
+    assert.equal(beforePrep.items[0].qty,2);
+    assert.equal((await statuses()).canPurchase,false);
+    assert.equal((await statuses("purchaser")).canPurchase,true);
+    await assert.rejects(move("buyer",beforePrep,"purchase"),/Procurement edit access required/);
+    await assert.rejects(move("purchaser",beforePrep,"receive"),/Warehouse edit access required/);
+    assert.equal((await move("warehouse",beforePrep,"receive")).ok,false);
+    const held=await warehouse(192);
+    const id=held.items[0].id;
+    assert.equal((await prepare(192,held.revision,{[id]:1})).ok,true);
+    assert.equal((await move("purchaser",beforePrep,"purchase")).ok,false); // stale snapshot
+    const left=(await statuses()).orders[0];
+    assert.equal(left.items[0].qty,1);
+    const revisionBefore=(await warehouse(192)).revision;
+    assert.deepEqual(await move("purchaser",left,"purchase"),{ok:true,state:"purchased"});
+    assert.equal((await warehouse(192)).revision,revisionBefore);
+    assert.equal((await move("purchaser",left,"purchase")).ok,false); // no double purchase
+    assert.deepEqual((await statuses()).orders,[]);
+    await assert.rejects(statuses("viewer","purchased","warehouse"),/Warehouse edit access required/);
+    const warehouseQueue=await statuses("warehouse","purchased","warehouse");
+    assert.equal(warehouseQueue.canReceive,true);
+    assert.equal(warehouseQueue.canPurchase,false);
+    const bought=warehouseQueue.orders[0];
+    assert.equal(bought.items[0].qty,1);
+    assert.ok(bought.purchasedAt);
+    await assert.rejects(statuses("warehouse","delivered","warehouse"),/Invalid Warehouse receipt filter/);
+    assert.equal((await prepare(192,(await warehouse(192)).revision,{[id]:1})).ok,true);
+    assert.equal((await statuses("warehouse","purchased","warehouse")).orders[0].items[0].qty,1);
+    const afterPrepare=(await warehouse(192)).revision;
+    assert.deepEqual(await move("warehouse",bought,"receive"),{ok:true,state:"delivered"});
+    assert.equal((await warehouse(192)).revision,afterPrepare);
+    assert.equal((await move("warehouse",bought,"receive")).ok,false);
+    assert.deepEqual((await statuses("warehouse","purchased","warehouse")).orders,[]);
+    const delivered=(await statuses("buyer","delivered")).orders[0];
+    assert.equal(delivered.state,"delivered");
+    assert.equal(delivered.items[0].qty,1);
+    assert.ok(delivered.receivedAt);
+    assert.equal((await statuses("buyer","any","procurement","192")).orders[0].referralId,delivered.referralId);
+    assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_procurement_transition_v1(text,bigint,text,text)','EXECUTE') AS allowed")).rows[0].allowed,false);
+
   } finally { await db.close(); }
 });

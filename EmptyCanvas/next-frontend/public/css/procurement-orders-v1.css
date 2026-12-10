@@ -26,3 +26,14 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primar
 .procurement-none {padding:16px;text-align:center}
 :is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-preview li {border-color:#343c4b}
 :is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-refresh {background:#171b24;color:#eef0f4;border-color:#343c4b}
+.procurement-workspace .procurement-toolbar {margin-top:8px}
+.procurement-warehouse-entry {display:flex;justify-content:flex-end;margin:0 0 8px}
+.procurement-warehouse-entry a {
+  display:inline-flex;align-items:center;min-height:40px;padding:0 14px;
+  border:1px solid #e2e7ef;border-radius:12px;color:inherit;font-size:13px;font-weight:750;text-decoration:none;
+}
+.procurement-detail-status {
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;margin:8px 0;
+  border:1px solid #e2e7ef;border-radius:12px;font-size:13px;
+}
+:is(html[data-theme="dark"],body[data-theme="dark"]) :is(.procurement-warehouse-entry a,.procurement-detail-status) {border-color:#343c4b}

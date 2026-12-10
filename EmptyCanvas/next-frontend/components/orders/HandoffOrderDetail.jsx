@@ -14,6 +14,7 @@ import ProgressiveOrderGroups from "./ProgressiveOrderGroups";
 import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 import layout from "./OperationsOrderLayout.module.css";
 import loadingStyles from "./HandoffOrderDetailLoading.module.css";
+import { procurementCardState } from "../../lib/procurement-status.mjs";
 import { safeHandoffComponentUrl } from "../../lib/handoff-order-component-metadata.mjs";
 import { WAREHOUSE_EXPORT_COLUMN_OPTIONS, WAREHOUSE_EXPORT_DEFAULT_COLUMNS } from "../../lib/warehouse-order-export-policy.mjs";
 
@@ -50,7 +51,7 @@ function HandoffLoadingBody() {
   </div>;
 }
 
-export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError }) {
+export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError }) {
   const accounts = mode === "accounts";
   const procurement = mode === "procurement";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
@@ -60,6 +61,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
     order.state === "withdrawal_receiving" && order.items.some(item => Number(item.inTransitQty) > 0);
   const canDecide = canReceiveWithdrawal || (!procurement && !loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0)));
   const [confirming, setConfirming] = useState(false);
+  const [confirmProcurement, setConfirmProcurement] = useState(false);
   const [referralOpen, setReferralOpen] = useState(false);
   const shortages = !accounts && !withdrawalReturn && order.state === "preparing"
     ? order.items.filter(item => Number(item.toPrepareQty) > 0) : [];
@@ -103,6 +105,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   useEffect(() => {
     const onKey = event => {
       if (event.key !== "Escape") return;
+      if (confirmProcurement && !busy) { setConfirmProcurement(false); return; }
       if (referralOpen && !busy) { setReferralOpen(false); onClearError?.(); return; }
       if (confirming && !accounts && !busy) { setConfirming(false); return; }
       if (historyOpen && canHistory) { setHistoryOpen(false); return; }
@@ -111,7 +114,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, busy, historyOpen, downloadOpen, canHistory, canExport, confirming, accounts, referralOpen, onClearError]);
+  }, [onClose, busy, historyOpen, downloadOpen, canHistory, canExport, confirming, accounts, referralOpen, onClearError, confirmProcurement]);
 
   async function download(options) {
     const response = await fetch(`/next/api/orders/${accounts ? "accounts" : "warehouse"}/export`, {
@@ -146,7 +149,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         {!url && missingLinkId === item.id ? <small className="handoff-component-link-note" role="status">No link is saved for this component.</small> : null}
       </div>
       <div className={layout.quantity}>{procurement
-        ? <><span>Missing</span><strong>{shortageQuantity.format(item.qty)}</strong></>
+        ? <><span>{order.state === "not_started" ? "Missing" : order.state === "delivered" ? "Received" : "Purchased"}</span><strong>{shortageQuantity.format(item.qty)}</strong></>
         : <><span>QTY</span><strong>{Math.abs(Number(item.qty)||0)}</strong></>}</div>
     </div>;
   };
@@ -176,13 +179,19 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           <div className="next-operations-order-modal-summary" aria-label="Order summary">
             <div><span>{procurement ? "Referred Date" : "Created Date"}</span><strong>{date(procurement ? order.sentAt : order.created)}</strong></div>
             <div><span>Delivery Date</span><strong>{date(order.delivery)}</strong></div>
-            <div><span>{procurement ? "Missing Items" : "Components"}</span><strong>{order.items.length}</strong></div>
+            <div><span>{procurement && order.state === "not_started" ? "Missing Items" : "Components"}</span><strong>{order.items.length}</strong></div>
             <div><span>Priority</span><OrderPriorityBadge value={order.priority || "Normal"}/></div>
           </div>
-          {!procurement ? <OrderProgressTrack stage={order.orderProgressStage}/> : null}
+          {!procurement ? <OrderProgressTrack stage={order.orderProgressStage}/> :
+            <div className="procurement-detail-status" aria-label="Procurement status">
+              <strong>{procurementCardState(order.state).label}</strong>
+              {order.purchasedAt ? <span>Purchased: {date(order.purchasedAt,true)}</span> : null}
+              {order.receivedAt ? <span>Warehouse received: {date(order.receivedAt,true)}</span> :
+                order.purchasedAt ? <span>Awaiting Warehouse receipt</span> : null}
+            </div>}
           <div className="co-modal-body">
           {!procurement ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{order.reason || "—"}</strong></div> : null}
-          <div className={`${layout.componentsFrame} ${query.trim() ? layout.filtered : ""}`} aria-label={procurement ? "Missing order components" : "Order components"}>
+          <div className={`${layout.componentsFrame} ${query.trim() ? layout.filtered : ""}`} aria-label={procurement && order.state === "not_started" ? "Missing order components" : "Order components"}>
             <ProgressiveOrderGroups groups={groups} mode={sortMode} query={query} sourceCount={order.items.length}
               onClearSearch={() => setQuery("")} resetKey={JSON.stringify([order.orderNumber, sortMode, query])} renderItem={renderItem}/>
           </div>
@@ -198,6 +207,18 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           </div>
           </>}
         </div>
+        {procurement && procurementAction ? <footer className="oh-action-footer">
+          {procurementError ? <p className="oh-error" role="alert">{procurementError}</p> : null}
+          {confirmProcurement ? <div className="oh-confirm">
+            <strong>{procurementAction === "purchase" ? "Confirm purchase of all listed quantities?" : "Confirm Warehouse received all listed quantities?"}</strong>
+            <div>
+              <button type="button" disabled={busy} onClick={()=>setConfirmProcurement(false)}>Cancel</button>
+              <button className="oh-primary" type="button" disabled={busy} onClick={onProcurementConfirm}>{busy ? "Saving…" : "Confirm"}</button>
+            </div>
+          </div> : <button className="oh-primary" type="button" disabled={busy} onClick={()=>setConfirmProcurement(true)}>
+            {procurementAction === "purchase" ? "Mark as Purchased" : "Confirm Warehouse Receipt"}
+          </button>}
+        </footer> : null}
         {!loadingContent && (canDecide || error) ? <footer className="oh-action-footer">
           {error ? <p className="oh-error" role="alert">{error}</p> : null}
           {referralOpen && canRefer ? <div className="oh-confirm"><div>

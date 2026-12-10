@@ -1,4 +1,6 @@
 import "server-only";
+import { handoffGate } from "./order-handoff-server";
+import { PROCUREMENT_TABS } from "./procurement-status.mjs";
 import { getDirectAccountGate } from "./products-auth";
 import { rpc } from "./supabase-rest";
 import { safeHandoffComponentUrl } from "./handoff-order-component-metadata.mjs";
@@ -16,21 +18,56 @@ export async function procurementGate() {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(actor)) throw failure("Verified member identity is unavailable.", 503);
   return { account: gate.account, actor };
 }
-export async function procurementOrders(actor, { number = null, cursor = null } = {}) {
+const validId = value => /^[1-9]\d{0,17}$/.test(String(value));
+const allowedTabs = new Set(PROCUREMENT_TABS.map(tab=>tab.key));
+export async function procurementWorkspaceGate(warehouse) {
+  return warehouse ? handoffGate("warehouse", "mark_ready") : procurementGate();
+}
+
+export async function procurementOrders(actor, { number = null, cursor = null, tab, warehouse = false } = {}) {
+  const activeFilter = tab || (warehouse ? "purchased" : number ? "any" : "not_started");
   if ((number !== null && !validNumber(number)) ||
-      (cursor !== null && !/^[1-9]\d{0,17}$/.test(String(cursor)))) throw failure("Invalid order filter.", 400);
-  const data = await rpc("erp_procurement_orders_v1", {
-    p_member: actor, p_number: number, p_before: cursor,
-  }, { profileName: "orders.procurement.list" });
-  if (!Array.isArray(data?.orders)) throw failure("Procurement Orders is unavailable.", 503);
+      (cursor !== null && !validId(cursor)) ||
+      (warehouse ? activeFilter !== "purchased" : !allowedTabs.has(activeFilter) && !(number && activeFilter === "any"))) {
+    throw failure("Invalid order filter.", 400);
+  }
+  const orders = [];
+  let before = cursor, data;
+  // Not-started referrals resolved through ordinary Warehouse preparation
+  // don't appear as purchased or delivered. Skip sparse candidate pages.
+  for (let page=0; page<3; page++) {
+    data = await rpc("erp_procurement_orders_v2", { p_member: actor, p_mode: warehouse ? "warehouse" : "procurement",
+      p_tab: activeFilter, p_number: number, p_before: before }, { profileName: "orders.procurement.status-list" });
+    if (!Array.isArray(data?.orders) || (data.cursor && (!validId(data.cursor) ||
+        (before && BigInt(data.cursor) >= BigInt(before))))) throw failure("Procurement Orders is unavailable.", 503);
+    orders.push(...data.orders);
+    if (orders.length || !data.cursor) break;
+    before = data.cursor;
+  }
+  const activeTab = activeFilter === "any" ? orders[0]?.state || "not_started" : activeFilter;
   return {
-    cursor: data.cursor || null,
-    orders: data.orders.map(({ orderNumber, sentAt, delivery, priority, items }) => ({
-      orderNumber, sentAt, delivery, priority,
+    tab: activeTab, cursor: data.cursor || null, canPurchase: data.canPurchase === true, canReceive: data.canReceive === true,
+    orders: orders.filter(order=>order.state===activeTab).map(
+      ({ referralId, orderNumber, state, revision, sentAt, purchasedAt, receivedAt, delivery, priority, items }) => ({
+      referralId, orderNumber, state, revision, sentAt, purchasedAt, receivedAt, delivery, priority,
       items: items.map(({ id, name, code, url, qty }) => ({ id, name, code, url: safeHandoffComponentUrl(url), qty })),
     })),
   };
 }
+
+export async function transitionProcurementOrder(actor, body) {
+  const { referralId, revision, action, verified } = body || {};
+  if (!validId(referralId) || !/^[a-f0-9]{32}$/.test(String(revision)) ||
+      !["purchase","receive"].includes(action) || verified !== true) throw failure("Review every quantity and confirm the status change.", 400);
+  const result = await rpc("erp_procurement_transition_v1", {
+    p_member: actor, p_id: referralId, p_action: action, p_revision: revision,
+  }, { profileName: "orders.procurement.transition" });
+  if (result?.ok !== true || result.state !== (action === "purchase" ? "purchased" : "delivered")) {
+    throw failure(result?.error || "Could not update order status.", 409);
+  }
+  return { state: result.state };
+}
+
 export async function procurementReferralStatus(actor, number) {
   try {
     const status = await rpc("erp_procurement_referral_status_v1", {

@@ -20,7 +20,7 @@ test("Procurement detail is limited to shortages, without unrelated workflow act
   assert.match(detail,/const canHistory = !procurement/);
   assert.match(detail,/const canDecide = canReceiveWithdrawal \|\| \(!procurement/);
   assert.match(detail,/enabled: !procurement && permissions\?\.export/);
-  assert.match(detail,/<span>Missing<\/span><strong>\{shortageQuantity\.format\(item.qty\)\}/);
+  assert.match(detail,/<span>\{order.state === "not_started" \? "Missing"[^\n]+shortageQuantity\.format\(item.qty\)/);
   assert.match(detail,/!procurement && !withdrawalReturn \? <div className=\{layout\.grandTotal\}/);
   assert.match(client,/fetch\(`\/next\/api\/orders\/procurement\?/);
 });
