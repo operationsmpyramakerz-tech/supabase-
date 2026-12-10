@@ -666,6 +666,21 @@ export const FEATURE_DEFINITIONS = Object.freeze(
   },
   {
     "module": "events.team",
+    "key": "events.team.payout_view",
+    "label": "View event team payouts"
+  },
+  {
+    "module": "events.team",
+    "key": "events.team.payout_prepare",
+    "label": "Set agreed shift amounts and print approved sheets"
+  },
+  {
+    "module": "events.team",
+    "key": "events.team.payout_accounts",
+    "label": "Approve and record event team payouts"
+  },
+  {
+    "module": "events.team",
     "key": "events.team.photo_upload",
     "label": "Upload event team ID"
   },
@@ -1125,6 +1140,12 @@ export function featureAllowed(account, key, { legacyAllowed = true, scopes = ["
   // The other modules remain on their previous authorization model until
   // their UI + backend entry points have been audited and switched together.
   const state = account?.featureAccess;
+  // Compensation is private. An older Team view/edit grant does not grant payouts.
+  if (key.startsWith("events.team.payout_")) {
+    const allowed = name => state?.grants?.[name]?.allowed === true
+      && (state.grants[name].scope || "all") === "all";
+    return state?.mode === "enforced" && allowed("events.team.view") && allowed("events.team.payout_view") && allowed(key);
+  }
   if (state?.mode === "enforced" && Object.hasOwn(OPTIONAL_FEATURE_FALLBACKS, key)
     && !Object.hasOwn(state.grants || {}, key)) {
     return featureAllowed(account, OPTIONAL_FEATURE_FALLBACKS[key], { legacyAllowed, scopes });
@@ -1350,6 +1371,7 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "events.components.delete", "events.components.upload",
   "events.team.view", "events.team.member_create", "events.team.member_edit",
   "events.team.member_delete", "events.team.attendance_manage", "events.team.photo_upload",
+  "events.team.payout_view", "events.team.payout_prepare", "events.team.payout_accounts",
   "notifications.view", "notifications.read_manage", "notifications.preferences",
   "account.view", "account.edit", "account.avatar", "account.password", "account.signature_settings_manage",
   "guide.view",
