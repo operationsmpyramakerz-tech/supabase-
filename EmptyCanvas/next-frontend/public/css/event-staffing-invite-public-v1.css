@@ -1,0 +1,16 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#eff1f4;color:#16181d;font:16px/1.45 Arial,sans-serif;padding:clamp(12px,4vw,30px)}
+main{margin:clamp(10px,9vh,85px) auto 0;max-width:460px;overflow:hidden;background:#fff;border:1px solid #dfe3e8;border-radius:16px;box-shadow:0 8px 24px #20263612}
+header{background:#22252c;color:white;padding:12px 16px;font-size:12px;font-weight:700;letter-spacing:1.2px}
+section{padding:16px}
+p{margin:0;color:#555e6d;overflow-wrap:anywhere}
+.kicker{font-size:10px;font-weight:800;letter-spacing:1.3px}
+h1{margin:4px 0 6px;font-size:clamp(20px,5.6vw,26px);line-height:1.2;overflow-wrap:anywhere}
+.shift{background:#f4f5f7;margin:14px 0;padding:10px 12px;border-radius:9px;font-size:14px;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+button{font:bold 13px Arial;min-height:44px;flex:1 0 120px;cursor:pointer;border:1px solid #d9dfe7;background:#fff;border-radius:8px;padding:0 12px;color:#20232a}
+button:last-child{background:#20232a;color:white;border-color:#20232a}
+button:disabled{opacity:.65;cursor:wait}
+button:focus-visible{outline:2px solid #b65316;outline-offset:2px}
+#retry{margin-top:12px}

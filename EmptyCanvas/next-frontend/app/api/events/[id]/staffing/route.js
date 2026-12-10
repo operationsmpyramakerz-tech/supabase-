@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getDirectAccountGate } from "../../../../../lib/products-auth";
 import { directPageMutationAccess } from "../../../../../lib/order-action-auth";
@@ -5,12 +6,66 @@ import { featureGate } from "../../../../../lib/feature-permissions-server";
 import { getEvent } from "../../../../../lib/events-data";
 import { rpc, select } from "../../../../../lib/supabase-rest";
 import { validStaffingDay } from "../../../../../lib/event-staffing.mjs";
+import { inviteUrl, renderStaffingInviteEmail, validInviteId } from "../../../../../lib/event-staffing-invite.mjs";
+import { sendStaffingInviteMessage } from "../../../../../lib/users-center-email";
+
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 const PAGES = ["Event Calendar"];
-const errorStatus = { "22023": 400, "23514": 409, "23P01": 409, P0002: 404 };
+const errorStatus = { "22023": 400, "23514": 409, "23P01": 409, P0002: 404, "22P02": 400 };
 const json = (body, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const error = (message, status) => json({ ok: false, error: message }, status);
+const missingSchema = err => ["42P01","42883","PGRST202","PGRST205"].includes(err?.details?.code || err?.code);
+const inviteActions = ["invite-review", "invite-send"];
+
+async function handleInvite(event, day, action, payload, actor) {
+  if (!validInviteId(payload?.assignmentId)) return error("Invalid assignment.", 400);
+  const args = { p_event: event.id, p_date: day, p_assignment: payload.assignmentId, p_actor: actor };
+  const manage = (p_action, p_email = null, p_hash = null) => rpc("erp_event_staffing_invite_manage_v1",
+    { ...args, p_action, p_email, p_hash }, { attempts: 1 });
+  if (action === "invite-review") {
+    const row = await manage("review");
+    return json({ ok: true, review: { email: row.email, name: row.name, event: row.event, station: row.station,
+      day: row.day, start: row.start, end: row.end, role: row.role } });
+  }
+  const email = payload?.expectedEmail;
+  if (typeof email !== "string" || !email || email.length > 220) return error("Review the recipient before sending.", 400);
+  const token = randomBytes(32).toString("base64url");
+  const hash = createHash("sha256").update(token).digest("hex");
+  let url;
+  try {
+    const origin = process.env.ERP_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://operation.propyramakerz.com";
+    url = inviteUrl(origin.trim(), token);
+  } catch { return error("The public ERP address must use HTTPS.", 503); }
+  const row = await manage("issue", email, hash);
+  try {
+    await sendStaffingInviteMessage(renderStaffingInviteEmail(row, url));
+  } catch (err) {
+    await manage("unconfirmed", null, hash).catch(() => {});
+    if (err?.code === "ERP_MAIL_NOT_CONFIGURED") return error(err.message, 503);
+    return error("Email delivery could not be confirmed. Wait one minute before resending.", 502);
+  }
+  // Mail acceptance is already known. Do not prompt a duplicate if a status-only write fails.
+  const recorded = await manage("sent", null, hash).catch(() => null);
+  return json({ ok: true, deliveryRecorded: recorded?.recorded === true });
+}
+
+async function inviteSummaries(assignments) {
+  if (!assignments.length) return [];
+  const ids = assignments.map(row => row.id).filter(validInviteId);
+  const batches = [];
+  for (let index = 0; index < ids.length; index += 100) batches.push(ids.slice(index, index + 100));
+  try {
+    return (await Promise.all(batches.map(batch => select("erp_event_staffing_invites", {
+      select: "assignment_id,delivery,issued_at,expires_at", assignment_id: `in.(${batch.join(",")})`, limit: 100,
+    })))).flat();
+  } catch (err) {
+    // Keep Phase 2 usable if the invite migration is temporarily missing.
+    if (missingSchema(err)) return [];
+    throw err;
+  }
+}
 
 async function handle(request, params, write = false) {
   const gate = await getDirectAccountGate(PAGES);
@@ -34,9 +89,14 @@ async function handle(request, params, write = false) {
     const editable = canManage && !event.isArchived && event.status !== "cancelled";
     if (write) {
       if (!editable) return error("This event is read-only.", 409);
-      if (!["need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
+      if (![...inviteActions, "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
       const actor = String(gate.memberId || gate.account.userSupabaseId || gate.account.teamMemberId || gate.account.id || "").slice(0, 120);
       if (!actor) return error("Your account is missing an identifier.", 403);
+      if (inviteActions.includes(body.action)) {
+        if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site")
+          return error("Invalid invitation request.", 400);
+        return await handleInvite(event, day, body.action, body.payload, actor);
+      }
       await rpc("erp_event_staffing_write_v1", { p_event: event.id, p_date: day, p_action: body.action, p_payload: body.payload || {}, p_actor: actor }, { attempts: 1 });
       return json({ ok: true });
     }
@@ -48,11 +108,12 @@ async function handle(request, params, write = false) {
         ? select(String(process.env.SUPABASE_EVENT_TEAM_TABLE || "event_team_members").trim(), { select: "id,name,role,governorate,station", is_active: "eq.true", order: "name.asc", limit: "5000" })
         : [],
     ]);
-    return json({ ok: true, editable, needs, assignments, members });
+    const invitations = editable ? await inviteSummaries(assignments) : [];
+    return json({ ok: true, editable, needs, assignments, members, invitations });
   } catch (err) {
     const code = err?.details?.code || err?.code;
     if (Object.hasOwn(errorStatus, code)) return error(err.message, errorStatus[code]);
-    if (["42P01","42883","PGRST202","PGRST205"].includes(code)) return error("Staffing setup is required. Run the Staffing SQL update first.", 503);
+    if (missingSchema(err)) return error(inviteActions.includes(body?.action) ? "Run the Staffing Invitations SQL update first." : "Staffing setup is required. Run the Staffing SQL update first.", 503);
     return error("Staffing could not be loaded or saved. Try again.", 502);
   }
 }

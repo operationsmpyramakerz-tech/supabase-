@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
 import { STAFFING_ROLES, STAFFING_ATTENDANCE, staffingCoverage } from "../../lib/event-staffing.mjs";
+
+import { inviteDate, inviteTime } from "../../lib/event-staffing-invite.mjs";
 
 const nowDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const labels = { pending: "Awaiting reply", confirmed: "Confirmed", declined: "Declined", present: "Present", late: "Late", absent: "Absent", excused: "Excused" };
@@ -18,6 +20,10 @@ export default function EventStaffingPanel({ event }) {
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [invitation, setInvitation] = useState(null);
+  const [inviteError, setInviteError] = useState("");
+  const [notice, setNotice] = useState("");
+  const dialog = useRef(null);
   const [needed, setNeeded] = useState(null);
   const [assign, setAssign] = useState(false);
   const [search, setSearch] = useState("");
@@ -29,6 +35,8 @@ export default function EventStaffingPanel({ event }) {
   const loadingDirectory = assign && (view?.assign !== true || view?.day !== day);
   const editable = Boolean(data?.editable);
   const list = data?.assignments || [];
+  const summaries = new Map((data?.invitations || []).map(item => [item.assignment_id, item]));
+  const watchReplies = list.some(item => item.response === "pending" && summaries.has(item.id));
   const needFor = key => data?.needs?.find(row => row.role === key)?.needed ?? 0;
 
   useEffect(() => {
@@ -43,6 +51,45 @@ export default function EventStaffingPanel({ event }) {
       }).catch(err => { if (!controller.signal.aborted) setLoadError(err.message || "Could not load staffing."); });
     return () => controller.abort();
   }, [endpoint, day, version, assign, from, to]);
+
+  useEffect(() => {
+    if (!watchReplies || assign || busy || invitation || needed !== null) return undefined;
+    const check = () => { if (!document.hidden) refresh(n => n + 1); };
+    const timer = setInterval(check, 30000);
+    window.addEventListener("focus", check);
+    return () => { clearInterval(timer); window.removeEventListener("focus", check); };
+  }, [watchReplies, assign, busy, invitation, needed]);
+
+  useEffect(() => {
+    if (invitation && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [invitation]);
+
+  function closeInvite() {
+    if (busy) return;
+    dialog.current?.close();
+    setInvitation(null);
+    setInviteError("");
+  }
+
+  async function invite(item, send = false) {
+    if (!editable || busy) return;
+    setBusy(true); setSaveError(""); setInviteError(""); setNotice("");
+    try {
+      const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: send ? "invite-send" : "invite-review", day,
+          payload: { assignmentId: item.id, ...(send ? { expectedEmail: item.email } : {}) } }) });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error(body.error || "Could not process this invitation.");
+      if (send) {
+        dialog.current?.close();
+        setInvitation(null);
+        setNotice(body.deliveryRecorded ? "Invitation sent." : "Email submitted. The status could not be recorded; avoid resending immediately.");
+        refresh(n => n + 1);
+      } else setInvitation({ ...body.review, id: item.id, resend: summaries.has(item.id) });
+    } catch (err) {
+      (send ? setInviteError : setSaveError)(err.message || "Could not process this invitation.");
+    } finally { setBusy(false); }
+  }
 
   async function save(action, payload) {
     if (!editable || busy) return;
@@ -81,6 +128,7 @@ export default function EventStaffingPanel({ event }) {
     </div>
 
     {loadError ? <div className="event-staffing-error" role="alert">{loadError} <button type="button" onClick={() => refresh(n => n + 1)}>Retry</button></div> : null}
+    {notice ? <p className="event-staffing-note" role="status">{notice}</p> : null}
     {saveError ? <div className="event-staffing-error" role="alert">{saveError} <button type="button" onClick={() => { setSaveError(""); refresh(n => n + 1); }}>Refresh</button></div> : null}
     {!data && !loadError ? <p className="event-staffing-empty" role="status">Loading staffing…</p> : null}
     {data ? <>
@@ -118,11 +166,21 @@ export default function EventStaffingPanel({ event }) {
         <button type="submit" className="event-staffing-primary" disabled={busy || !person || !start || !end || end <= start}>Save assignment</button>
       </form> : null}
       <div className="event-staffing-rows">
+        {watchReplies ? <button type="button" className="event-staffing-refresh" disabled={busy} onClick={() => refresh(n => n + 1)}>Refresh responses</button> : null}
         {!list.some(item => item.role === role) ? <p className="event-staffing-empty">No assignments for this role and day.</p> : null}
-        {list.filter(item => item.role === role).map(item => (
+        {list.filter(item => item.role === role).map(item => {
+          const inviteState = summaries.get(item.id);
+          return (
           <article key={item.id} className="event-staffing-person">
             <div className="event-staffing-person-title"><div><strong>{item.member_name}</strong><small>{item.starts_at.slice(0,5)}–{item.ends_at.slice(0,5)}{item.station ? ` · ${item.station}` : ""}</small></div>
               <span className={`event-staffing-state is-${item.response}`}>{labels[item.response]}</span></div>
+            {editable && item.response === "pending" && day >= nowDay() ? <div className="event-staffing-invite-action">
+              {inviteState ? <small>{Date.parse(inviteState.expires_at) <= Date.now() ? "Previous invite expired" : ({ sent: "Invitation sent", unconfirmed: "Delivery not confirmed", sending: "Delivery not yet confirmed" })[inviteState.delivery]}</small> : null}
+              <button type="button" className="event-staffing-primary" disabled={busy} onClick={() => invite(item)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                {inviteState ? "Resend invite" : "Invite by Email"}
+              </button>
+            </div> : null}
             <div className="event-staffing-person-actions">
               {editable && item.response === "pending" ? <button type="button" disabled={busy} onClick={() => save("response", { assignmentId: item.id, value: "confirmed", expectedResponse: item.response })}>Confirm</button> : null}
               {editable && item.response !== "declined" && !item.attendance ? <button type="button" disabled={busy} onClick={() => save("response", { assignmentId: item.id, value: "declined", expectedResponse: item.response })}>Mark declined</button> : null}
@@ -133,8 +191,26 @@ export default function EventStaffingPanel({ event }) {
                 </select></label> : item.attendance ? <span>{labels[item.attendance]}</span> : null}
             </div>
           </article>
-        ))}
+        ); })}
       </div>
     </> : null}
+    {invitation ? <dialog ref={dialog} className="event-staffing-invite-dialog" aria-labelledby="event-staffing-invite-title"
+      onKeyDown={e => { if (e.key === "Escape") e.stopPropagation(); }}
+      onCancel={e => { e.preventDefault(); closeInvite(); }}>
+      <h3 id="event-staffing-invite-title">Send Invitation</h3>
+      <p>Check the recipient and shift before sending.</p>
+      <div className="event-staffing-invite-details">
+        <strong>{invitation.name}</strong>
+        <span><b>To:</b> {invitation.email}</span>
+        <span>{invitation.event}{invitation.station ? ` · ${invitation.station}` : ""}</span>
+        <span>{inviteDate(invitation.day)} · {inviteTime(invitation.start)} to {inviteTime(invitation.end)} (Cairo)</span>
+      </div>
+      {invitation.resend ? <p>A new email replaces the previous link.</p> : null}
+      {inviteError ? <div className="event-staffing-error" role="alert">{inviteError}</div> : null}
+      <div className="event-staffing-invite-buttons">
+        <button type="button" autoFocus disabled={busy} onClick={closeInvite}>Cancel</button>
+        <button type="button" className="event-staffing-primary" disabled={busy} onClick={() => invite(invitation, true)}>{busy ? "Sending…" : "Send Invite"}</button>
+      </div>
+    </dialog> : null}
   </section>;
 }

@@ -34,3 +34,14 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-staffing-roles .is-missing {
 .event-staffing-person-actions:empty { display:none; }
 .event-staffing-error { padding:9px; border:1px solid #f2a999; border-radius:9px; color:var(--staff-ink); background:var(--staff-card); font-size:.8rem; }
 .event-staffing-empty,.event-staffing-note { color:var(--staff-muted,#626b7d); font-size:.8rem; margin:4px 0; }
+.event-staffing-invite-action { display:grid; gap:5px; min-width:0; }
+.event-staffing-invite-action small { font-size:.72rem; color:var(--staff-muted); }
+.event-staffing .event-staffing-invite-action button { min-height:44px; width:100%; }
+.event-staffing button.event-staffing-refresh { justify-self:end; }
+.event-staffing-invite-dialog { width:min(calc(100% - 28px),400px); max-height:calc(100dvh - 28px); margin:auto; border:1px solid var(--staff-line); border-radius:15px; padding:16px; background:var(--staff-card); color:var(--staff-ink); box-sizing:border-box; box-shadow:0 16px 60px #0d12283d; }
+.event-staffing-invite-dialog::backdrop { background:#12182780; }
+.event-staffing-invite-dialog h3 { margin:0; font-size:1rem; }
+.event-staffing-invite-dialog p { margin:4px 0; color:var(--staff-muted); font-size:.78rem; }
+.event-staffing-invite-details { display:grid; gap:3px; margin:10px 0; padding:9px; background:var(--staff-soft); border-radius:9px; font-size:.8rem; overflow-wrap:anywhere; }
+.event-staffing-invite-buttons { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.event-staffing-invite-buttons button { flex:1 0 100px; min-height:44px; }

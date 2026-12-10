@@ -28,6 +28,7 @@ async function sendWithResend({ to, subject, text: plainText, html }) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(15000),
     body: JSON.stringify({ from, to, subject, text: plainText, html }),
   });
   const raw = await response.text();
@@ -140,4 +141,14 @@ export async function sendUsersCenterMemberInviteEmail({ to, name, username, pas
   const resend = await sendWithResend(email);
   if (resend) return { provider: "resend" };
   const error = new Error("Email is not configured. Configure RESEND_API_KEY or SMTP_HOST, SMTP_USER and SMTP_PASS."); error.status = 503; throw error;
+}
+
+
+/** Use the same company mail transport for shift invitations, never account credentials. */
+export async function sendStaffingInviteMessage(email) {
+  if (await sendWithSmtp(email)) return;
+  if (await sendWithResend(email)) return;
+  const error = new Error("Email is not configured. Configure the Users Center mail service first.");
+  error.code = "ERP_MAIL_NOT_CONFIGURED";
+  throw error;
 }
