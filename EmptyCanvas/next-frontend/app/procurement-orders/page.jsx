@@ -16,7 +16,8 @@ export default async function Page({ searchParams }) {
       initial = { orders: [], cursor: null, error: "Procurement Orders is unavailable. Verify the database update is installed." };
     }
     return <AppShell account={account} title={PROCUREMENT_TITLE} eyebrow="Order fulfillment" activePath={PROCUREMENT_PATH}
-      pageStyles={["/next/css/order-handoff-v1.css?v=warehouse-preparation-v13-shared-receipt", "/next/css/procurement-orders-v1.css"]}>
+      bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page"
+      pageStyles={["/next/css/order-handoff-v1.css?v=warehouse-preparation-v13-shared-receipt", "/next/css/procurement-orders-v1.css?v=order-cards"]}>
       <ProcurementOrdersClient key={number || "all"} initial={initial} number={number}/>
     </AppShell>;
   } catch (error) {

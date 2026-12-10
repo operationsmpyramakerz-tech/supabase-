@@ -110,7 +110,7 @@ function routeDefaults(localPath) {
     "/orders-review": { title: "Orders Review", activePath: "/next/orders-review" },
     "/operations-orders": { title: "Operations Orders", activePath: "/next/operations-orders" },
     "/accounts-orders": { title: "Accounts Orders", activePath: "/next/accounts-orders", bodyClass: "order-modal-fit-screen operations-orders-page order-handoff-page" },
-    "/procurement-orders": { title: "Procurement Orders", activePath: "/next/procurement-orders" },
+    "/procurement-orders": { title: "Procurement Orders", activePath: "/next/procurement-orders", bodyClass: "order-modal-fit-screen operations-orders-page order-handoff-page" },
     "/warehouse-orders": { title: "Warehouse Orders", activePath: "/next/warehouse-orders", bodyClass: "order-modal-fit-screen operations-orders-page order-handoff-page" },
     "/maintenance-orders": { title: "Maintenance Orders", activePath: "/next/maintenance-orders" },
     "/stocktaking": { title: "Stocktaking", activePath: "/next/stocktaking", bodyClass: "stocktaking-page" },

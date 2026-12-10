@@ -5,27 +5,24 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primar
 .oh-preparation-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .oh-preparation-actions .oh-primary {padding:8px 6px;line-height:1.25;overflow-wrap:anywhere}
 .procurement-preview {display:grid;gap:12px;padding:10px 0 18px}
-.procurement-preview h2,.procurement-preview p,.procurement-order h2 {margin:0}
+.procurement-preview h2,.procurement-preview p {margin:0}
 .procurement-preview p {font-size:13px;line-height:1.45}
-.procurement-preview ul,.procurement-order ul {list-style:none;padding:0;margin:0;display:grid;gap:8px}
-.procurement-preview li,.procurement-order li {
+.procurement-preview ul {list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.procurement-preview li {
   display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;
   border:1px solid #e2e7ef;border-radius:14px;padding:10px;overflow-wrap:anywhere;
 }
 .procurement-preview li span {font-variant-numeric:tabular-nums;text-align:center;font-weight:800;padding:0 10px}
-.procurement-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-.procurement-toolbar a {color:inherit;font-weight:700}
-.procurement-orders {display:grid;gap:13px}
-.procurement-order {border:1px solid #dfe5ee;padding:13px;border-radius:19px;background:#fff;color:#15171c}
-.procurement-order header {display:flex;justify-content:space-between;align-items:start;gap:10px;margin-bottom:10px}
-.procurement-order h2 {font-size:18px}
-.procurement-order header span:not([class]),.procurement-item-text small {color:#525d70;font-size:12px}
-.procurement-item-title {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:14px}
-.procurement-order li .co-item-link {display:inline-flex;align-items:center;justify-content:center;flex:0 0 28px;height:28px}
-.procurement-quantity {border-left:1px solid #e2e7ef;padding-left:9px;min-width:57px;display:grid;gap:3px;text-align:center}
-.procurement-quantity span {text-transform:uppercase;letter-spacing:.05em;font-size:10px;font-weight:750;color:#525d70}
-.procurement-quantity strong {font-size:17px;font-variant-numeric:tabular-nums}
+.procurement-toolbar {display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-bottom:10px}
+.procurement-toolbar a {margin-right:auto;color:inherit;font-weight:700}
+.procurement-refresh {
+  flex:none;width:40px;height:40px;display:inline-grid;place-items:center;
+  border:1px solid #e2e7ef;border-radius:50%;background:#fff;color:#131823;cursor:pointer;
+}
+.procurement-refresh:disabled {opacity:.55;cursor:default}
+.procurement-order-card .procurement-card-meta {
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
+}
 .procurement-none {padding:16px;text-align:center}
-:is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-order {background:#171b24;color:#eef0f4}
-:is(html[data-theme="dark"],body[data-theme="dark"]) :is(.procurement-order,.procurement-order li,.procurement-preview li,.procurement-quantity) {border-color:#343c4b}
-:is(html[data-theme="dark"],body[data-theme="dark"]) :is(.procurement-order header span:not([class]),.procurement-item-text small,.procurement-quantity span) {color:#bbc2d0}
+:is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-preview li {border-color:#343c4b}
+:is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-refresh {background:#171b24;color:#eef0f4;border-color:#343c4b}

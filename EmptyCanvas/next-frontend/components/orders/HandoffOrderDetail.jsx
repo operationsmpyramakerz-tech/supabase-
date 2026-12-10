@@ -22,6 +22,7 @@ const typeBadges = {
   requestproducts: ["shopping-cart", "#22c55e", "#15803d"],
   withdrawproducts: ["log-out", "#ef4444", "#b91c1c"],
 };
+const shortageQuantity = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 6 });
 const money = value => "EGP " + (Number(value) || 0).toLocaleString("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const cost = item => Math.abs(Number(item.qty)||0) * Math.abs(Number(item.unitPrice)||0);
 const date = (value, time = false) => {
@@ -51,12 +52,13 @@ function HandoffLoadingBody() {
 
 export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError }) {
   const accounts = mode === "accounts";
+  const procurement = mode === "procurement";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
   const headingId = `handoff-${mode}-order-title`;
-  const withdrawalReturn = !accounts && order.withdrawalReturn === true;
+  const withdrawalReturn = !accounts && !procurement && order.withdrawalReturn === true;
   const canReceiveWithdrawal = !loading && canAct && withdrawalReturn && permissions?.mark_ready === true &&
     order.state === "withdrawal_receiving" && order.items.some(item => Number(item.inTransitQty) > 0);
-  const canDecide = canReceiveWithdrawal || (!loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0)));
+  const canDecide = canReceiveWithdrawal || (!procurement && !loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0)));
   const [confirming, setConfirming] = useState(false);
   const [referralOpen, setReferralOpen] = useState(false);
   const shortages = !accounts && !withdrawalReturn && order.state === "preparing"
@@ -70,11 +72,11 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const [missingLinkId, setMissingLinkId] = useState(null);
   const overlay = useRef(null);
   const close = useRef(null);
-  const canHistory = !loading && permissions?.history === true;
-  const canExport = !loading && permissions?.export === true;
+  const canHistory = !procurement && !loading && permissions?.history === true;
+  const canExport = !procurement && !loading && permissions?.export === true;
   const { signatures: approvalSignatures, pending: signaturesPending } = useOrderApprovalSignatures({
     scope: mode, orderLabel: `ORD-${order.orderNumber}`,
-    enabled: permissions?.export === true && permissions?.view_details === true, refreshKey: order.revision,
+    enabled: !procurement && permissions?.export === true && permissions?.view_details === true, refreshKey: order.revision,
   });
   const loadingContent = loading || signaturesPending;
   const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
@@ -139,11 +141,13 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
               aria-label={`Product link unavailable for ${item.name}`} aria-expanded={missingLinkId === item.id}
               onClick={() => setMissingLinkId(previous => previous === item.id ? null : item.id)}><ClassicOrderIcon name="external-link"/></button>}
         </div>
-        {withdrawalReturn ? <div className="co-item-sub">Received: {item.warehouseReceivedQty} · In transit: {item.inTransitQty} · Pending pickup: {item.pickupQty}</div>
+        {procurement ? (item.code ? <div className="co-item-sub" dir="auto">{item.code}</div> : null) : withdrawalReturn ? <div className="co-item-sub">Received: {item.warehouseReceivedQty} · In transit: {item.inTransitQty} · Pending pickup: {item.pickupQty}</div>
           : <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div>}
         {!url && missingLinkId === item.id ? <small className="handoff-component-link-note" role="status">No link is saved for this component.</small> : null}
       </div>
-      <div className={layout.quantity}><span>QTY</span><strong>{Math.abs(Number(item.qty)||0)}</strong></div>
+      <div className={layout.quantity}>{procurement
+        ? <><span>Missing</span><strong>{shortageQuantity.format(item.qty)}</strong></>
+        : <><span>QTY</span><strong>{Math.abs(Number(item.qty)||0)}</strong></>}</div>
     </div>;
   };
   return <>
@@ -167,22 +171,22 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
             <OrderComponentSearch value={query} onChange={setQuery} disabled={busy} collapseOnToggle />
             {canExport ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" disabled={busy} onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download"/></button> : null}
             {canHistory ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Order history" title="History" aria-haspopup="dialog" disabled={busy} onClick={() => setHistoryOpen(true)}><HistoryIcon/></button> : null}
-            <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag/>
+            {!procurement ? <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag/> : null}
           </div>
           <div className="next-operations-order-modal-summary" aria-label="Order summary">
-            <div><span>Created Date</span><strong>{date(order.created)}</strong></div>
+            <div><span>{procurement ? "Referred Date" : "Created Date"}</span><strong>{date(procurement ? order.sentAt : order.created)}</strong></div>
             <div><span>Delivery Date</span><strong>{date(order.delivery)}</strong></div>
-            <div><span>Components</span><strong>{order.items.length}</strong></div>
+            <div><span>{procurement ? "Missing Items" : "Components"}</span><strong>{order.items.length}</strong></div>
             <div><span>Priority</span><OrderPriorityBadge value={order.priority || "Normal"}/></div>
           </div>
-          <OrderProgressTrack stage={order.orderProgressStage}/>
+          {!procurement ? <OrderProgressTrack stage={order.orderProgressStage}/> : null}
           <div className="co-modal-body">
-          <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{order.reason || "—"}</strong></div>
-          <div className={`${layout.componentsFrame} ${query.trim() ? layout.filtered : ""}`} aria-label="Order components">
+          {!procurement ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{order.reason || "—"}</strong></div> : null}
+          <div className={`${layout.componentsFrame} ${query.trim() ? layout.filtered : ""}`} aria-label={procurement ? "Missing order components" : "Order components"}>
             <ProgressiveOrderGroups groups={groups} mode={sortMode} query={query} sourceCount={order.items.length}
               onClearSearch={() => setQuery("")} resetKey={JSON.stringify([order.orderNumber, sortMode, query])} renderItem={renderItem}/>
           </div>
-          {!withdrawalReturn ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
+          {!procurement && !withdrawalReturn ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
           {!accounts && order.state==="preparing" && !order.managedPreparation ? <div className="oh-error" role="status">Install the Warehouse preparation database update to select ready quantities.</div> : null}
           {order.accountsAt && !approvalSignatures.length ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
           {order.warehouseAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Last preparation" : "Ready for Pickup"}</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
