@@ -25,6 +25,9 @@ export default function WarehousePreparationForm({ order, busy, error, onCancel,
   }}>
     <div className="oh-preparation-heading"><strong>{procurement ? "Purchase components" : "Prepare components"}</strong></div>
     <div className="oh-preparation-scroll">
+      {!procurement && order.procurement?.sentAt ? <p className="oh-preparation-code">
+        Only confirm quantities physically in Warehouse. Matching purchases will be marked Delivered.
+      </p> : null}
       <OrderQuantitySearch value={search} onChange={setSearch} disabled={busy}/>
       <OrderQuantitySummary selected={selected} total={items.length} checked={all} disabled={busy || !items.length}
         label={procurement ? "Purchase all" : "Prepare all"} onChange={checked => setDraft(checked ? Object.fromEntries(items.map(item => [item.id, fmt(item.toPrepareQty)])) : {})}/>

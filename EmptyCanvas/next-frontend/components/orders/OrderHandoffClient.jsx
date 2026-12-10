@@ -143,8 +143,8 @@ export default function OrderHandoffClient({ mode, initial }) {
     try {
       const returns = mode === "warehouse" && order.withdrawalReturn === true;
       const url = returns ? "/next/api/orders/warehouse/withdrawal-receive" : "/next/api/orders/handoff";
-      await readResponse(await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities}:{})})}));
-      setSelected(null);setNotice(returns ? "Warehouse receipt recorded." : mode==="accounts"?"Approved — sent to Warehouse.":"Selected quantities prepared — visible to Operations.");
+      const result = await readResponse(await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities}:{})})}));
+      setSelected(null);setNotice(returns ? "Warehouse receipt recorded." : mode==="accounts"?"Approved — sent to Warehouse.":result.procurementReceived ? "Selected quantities prepared. Matching purchases marked Delivered." : "Selected quantities prepared — visible to Operations.");
       await refresh();
     } catch(e){setModalError(e.message);}
     finally {setBusy(false);}

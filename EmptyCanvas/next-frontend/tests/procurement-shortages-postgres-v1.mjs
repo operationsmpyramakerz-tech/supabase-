@@ -260,5 +260,86 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     assert.equal((await panel("buyer","procurement","delivered","192")).state,"delivered"); // old status data untouched
 
 
+    const integrated=read("2026-12-10-procurement-receive-on-ready-v1.sql");
+    await db.exec(integrated);await db.exec(integrated);
+    const ready=(order,qty,actor="warehouse")=>call("erp_order_handoff_prepare_with_procurement_v1",[actor,order.orderNumber,order.revision,qty]);
+    await db.exec(`INSERT INTO orders(order_number,order_type,team_member_id,team_member_name,product_name,product_id,customize_id,product_url,
+      quantity_requested,quantity_progress,quantity_remaining,status,sv_approval,unit_price) VALUES
+      (196,'Request Products','owner','Owner','Sourced wire','wire','W-1','https://example.com/wire',5,5,5,'In progress','Approved',2),
+      (196,'Request Products','owner','Owner','Sourced wire','other-wire','W-2','https://example.com/other',3,3,3,'In progress','Approved',3),
+      (197,'Request Products','owner','Owner','Legacy purchased','LP',null,null,4,4,4,'In progress','Approved',6),
+      (198,'Request Products','owner','Owner','No referral','NR',null,null,2,2,2,'In progress','Approved',6),
+      (199,'Request Products','owner','Owner','Split wire','split','S-1','https://example.com/split',6,6,6,'In progress','Approved',2)`);
+    for (const n of [196,197,198,199]) {
+      assert.equal((await call("erp_order_handoff_decide_v1",["accounts","accounts",String(n),(await exact("accounts",n)).revision])).ok,true);
+      if (n!==198) assert.equal((await send(n,(await warehouse(n)).revision)).ok,true);
+    }
+    const view=(n,state)=>panel("buyer","procurement",state,String(n));
+    const outstanding=await view(196,"not_started");
+    const wire=outstanding.items.find(i=>i.code==="W-1").id;
+    assert.equal((await change("purchaser",outstanding,"purchase",{[wire]:4.5})).ok,true);
+    const warehouseBefore=await warehouse(196);
+    const [real,unrelated]=warehouseBefore.items.map(i=>i.id);
+    await assert.rejects(ready(warehouseBefore,{[real]:1},"viewer"),/Edit access required/);
+    assert.equal((await ready(warehouseBefore,{[real]:2,[unrelated]:4})).ok,false);
+    assert.deepEqual((await view(196,"purchased")).items.map(i=>i.qty),[4.5]);
+    assert.equal(await view(196,"delivered"),undefined);
+    const unbought=await ready(warehouseBefore,{[unrelated]:2});
+    assert.equal(unbought.ok,true);assert.equal(unbought.procurementReceived,undefined);
+    assert.deepEqual((await view(196,"purchased")).items.map(i=>i.qty),[4.5]); // same name, different item
+    assert.equal((await ready(warehouseBefore,{[real]:2})).ok,false); // stale, no duplicate
+    const warehouseNext=await warehouse(196);
+    await db.exec(`CREATE FUNCTION public.test_receipt_failure() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'simulated receipt failure'; END $$;
+      CREATE TRIGGER test_receipt_failure BEFORE UPDATE OF received ON erp_order_handoff_private.procurement_components
+      FOR EACH ROW EXECUTE FUNCTION public.test_receipt_failure();`);
+    await assert.rejects(ready(warehouseNext,{[real]:2.25}),/simulated receipt failure/);
+    assert.equal((await warehouse(196)).revision,warehouseNext.revision); // prep rolled back with receipt
+    assert.equal(await view(196,"delivered"),undefined);
+    await db.exec(`DROP TRIGGER test_receipt_failure ON erp_order_handoff_private.procurement_components;
+      DROP FUNCTION public.test_receipt_failure();`);
+    const firstReady=await ready(warehouseNext,{[real]:2.25});
+    assert.equal(firstReady.procurementReceived,true);
+    assert.deepEqual((await view(196,"purchased")).items.map(i=>i.qty),[2.25]);
+    assert.deepEqual((await view(196,"delivered")).items.map(i=>i.qty),[2.25]);
+    assert.equal((await ready(warehouseNext,{[real]:2.25})).ok,false);
+    assert.equal((await ready(await warehouse(196),{[real]:2.75})).procurementReceived,true);
+    assert.equal(await view(196,"purchased"),undefined);
+    const delivered196=await view(196,"delivered");
+    assert.deepEqual(delivered196.items.map(i=>i.qty),[4.5]); // .5 ordinary stock, not recorded as bought/received
+    assert.deepEqual((await history("buyer",delivered196)).events.map(e=>e.action),
+      ["procurement_referred","procurement_purchased","procurement_received","procurement_received"]);
+
+    const legacy197=(await statuses("buyer","not_started","procurement","197")).orders[0];
+    assert.equal((await move("purchaser",legacy197,"purchase")).ok,true);
+    const w197=await warehouse(197);
+    assert.equal((await ready(w197,{[w197.items[0].id]:1})).procurementReceived,true);
+    assert.equal((await view(197,"purchased")).items[0].qty,3);
+    assert.equal((await view(197,"delivered")).items[0].qty,1);
+    assert.equal((await ready(await warehouse(197),{[w197.items[0].id]:3})).procurementReceived,true);
+    assert.equal(await view(197,"purchased"),undefined);
+    const done197=await view(197,"delivered");
+    assert.equal(done197.items[0].qty,4);
+    assert.deepEqual((await history("buyer",done197)).events.map(e=>e.action),
+      ["procurement_referred","procurement_purchased","procurement_received","procurement_received"]);
+
+    const w198=await warehouse(198);
+    const plain=await ready(w198,{[w198.items[0].id]:2});
+    assert.equal(plain.ok,true);assert.equal(plain.procurementReceived,undefined);
+    const toSplit=await view(199,"not_started");
+    assert.equal((await change("purchaser",toSplit,"purchase",{[toSplit.items[0].id]:3})).ok,true);
+    const w199=await warehouse(199);
+    const id199=w199.items[0].id;
+    assert.equal((await ready(w199,{[id199]:2})).procurementReceived,true);
+    const op=await receive(199,(await warehouse(199)).revision,{[id199]:1});
+    assert.equal(op.success,true);
+    await db.query("UPDATE orders SET status='Arrived' WHERE id=$1",[id199]);
+    const opSplit=await receive(199,(await warehouse(199)).revision,{[id199]:1});
+    assert.equal(opSplit.newRowIds.length,1);
+    assert.equal((await ready(await warehouse(199),{[String(opSplit.newRowIds[0])]:1})).procurementReceived,true);
+    assert.equal((await view(199,"delivered")).items[0].qty,3);
+    assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_order_handoff_prepare_with_procurement_v1(text,text,text,jsonb)','EXECUTE') allowed")).rows[0].allowed,false);
+
+
   } finally { await db.close(); }
 });

@@ -7,7 +7,7 @@ function respond(payload, status = 200) {
   return NextResponse.json(payload, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 function failure(error) {
-  const status = Number(error?.status);
+  const status = error?.details?.code === "42501" ? 403 : Number(error?.status);
   return respond({ error: status === 401 ? "Sign in required." : status === 403 ? "Page access or edit permission required." :
     [400,409,413,415].includes(status) ? error.message : "Unable to access the order workflow. Verify the handoff SQL is installed." },
     [400,401,403,409,413,415].includes(status) ? status : 503);
@@ -26,6 +26,7 @@ export async function POST(request) {
     const body = await readReviewSignRequest(request);
     const mode = body.mode;
     const { actor } = await handoffGate(mode, mode === "warehouse" ? "mark_ready" : "approve");
+    if (mode === "warehouse") await handoffGate("warehouse", "view_details");
     return respond(await decideHandoffOrder(actor, mode, body.orderNumber, body.revision, body.quantities));
   } catch (error) { return failure(error); }
 }

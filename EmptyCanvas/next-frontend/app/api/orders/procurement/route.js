@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { procurementWorkspaceGate, procurementOrders, transitionProcurementOrder } from "../../../../lib/procurement-orders-server";
+import { procurementGate, procurementOrders, transitionProcurementOrder } from "../../../../lib/procurement-orders-server";
 import { readReviewSignRequest } from "../../../../lib/orders-review-sign-policy.mjs";
 
 export const dynamic = "force-dynamic";
@@ -12,18 +12,19 @@ function unavailable(error) {
 export async function GET(request) {
   try {
     const params = new URL(request.url).searchParams;
-    const warehouse = params.get("warehouse") === "1";
-    const { actor } = await procurementWorkspaceGate(warehouse);
+    if (params.get("warehouse") === "1") return reply({error:"Use Warehouse Orders to mark components ready."},409);
+    const { actor } = await procurementGate();
     return reply(await procurementOrders(actor, {
-      number: params.get("number"), cursor: params.get("cursor"), tab: params.get("tab"), warehouse,
+      number: params.get("number"), cursor: params.get("cursor"), tab: params.get("tab"),
     }));
   } catch (error) { return unavailable(error); }
 }
 export async function POST(request) {
   try {
     const body = await readReviewSignRequest(request,{maxBytes:60000});
-    if (!["purchase","receive"].includes(body?.action)) return reply({error:"Invalid status action."},400);
-    const { actor } = await procurementWorkspaceGate(body.action === "receive");
+    if (body?.action === "receive") return reply({error:"Use Mark as Ready for Pickup in Warehouse Orders."},409);
+    if (body?.action !== "purchase") return reply({error:"Invalid status action."},400);
+    const { actor } = await procurementGate();
     return reply(await transitionProcurementOrder(actor, body));
   } catch (error) { return unavailable(error); }
 }

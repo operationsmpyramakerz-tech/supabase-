@@ -87,7 +87,7 @@ export async function decideHandoffOrder(actor, mode, number, revision, quantiti
         !Object.keys(quantities).length || Object.keys(quantities).length > 500 ||
         Object.entries(quantities).some(([id, qty]) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
           typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > 1e9)) error("Select valid component quantities to prepare.", 400);
-    result = await rpc("erp_order_handoff_prepare_v1", {
+    result = await rpc("erp_order_handoff_prepare_with_procurement_v1", {
       p_member: actor, p_number: String(number), p_revision: revision, p_quantities: quantities,
     }, { profileName: "orders.handoff.prepare" });
   } else result = await rpc("erp_order_handoff_decide_v1", {

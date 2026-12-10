@@ -245,15 +245,9 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         </div>
         {procurement && procurementAction ? <footer className="oh-action-footer">
           {procurementError ? <p className="oh-error" role="alert">{procurementError}</p> : null}
-          {confirmProcurement && procurementAction==="receive" ? <div className="oh-confirm">
-            <strong>Confirm Warehouse received all listed quantities?</strong>
-            <div>
-              <button type="button" disabled={busy} onClick={()=>setConfirmProcurement(false)}>Cancel</button>
-              <button className="oh-primary" type="button" disabled={busy} onClick={()=>onProcurementConfirm()}>{busy ? "Saving…" : "Confirm"}</button>
-            </div>
-          </div> : <button className="oh-primary" type="button" disabled={busy} onClick={()=>setConfirmProcurement(true)}>
-            {procurementAction === "purchase" ? "Mark as Purchased" : "Confirm Warehouse Receipt"}
-          </button>}
+          <button className="oh-primary" type="button" disabled={busy} onClick={()=>setConfirmProcurement(true)}>
+            Mark as Purchased
+          </button>
         </footer> : null}
         {!loadingContent && (canDecide || error) ? <footer className="oh-action-footer">
           {error ? <p className="oh-error" role="alert">{error}</p> : null}
