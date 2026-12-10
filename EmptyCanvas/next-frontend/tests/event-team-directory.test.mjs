@@ -30,3 +30,24 @@ test("role tabs, quick profile, and registration coexist with no legacy table", 
   assert.match(client, /canUpdateMember && \(selected.nationalId/);
   assert.doesNotMatch(client, /<table/);
 });
+
+test("the authorized Event Team add control uses the shared dock and preselects the requested role", () => {
+  const client = source("components/events/EventTeamClient.jsx");
+  const dock = source("components/events/EventsAddDock.jsx");
+  assert.match(client, /canCreateMember \? <EventsAddDock onCreate=\{openAdd\} memberOptions=\{ADD_ROLES\}/);
+  assert.match(client, /setMemberDialog\(\{ role, member: null \}\)/);
+  assert.match(client, /setTab\(saved.role\)/);
+  assert.match(dock, /memberOptions.map/);
+  assert.match(dock, /return createPortal\(/);
+  assert.match(source("app/event-team/page.jsx"), /events-add-dock-v1.css/);
+  assert.match(source("components/events/EventTeamDialogs.jsx"), /return createPortal\([\s\S]+document.body/);
+});
+test("the member profile remains a native modal laid out from the lower edge", () => {
+  const client = source("components/events/EventTeamClient.jsx");
+  const css = source("public/css/event-team-directory-v1.css");
+  assert.match(client, /profile.current.showModal\(\)/);
+  assert.match(css, /position: fixed; inset: auto 0 0 !important; margin: 0 auto !important/);
+  assert.match(css, /animation: team-profile-slide-up/);
+  assert.match(css, /overflow-y: auto; overscroll-behavior: contain/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+});

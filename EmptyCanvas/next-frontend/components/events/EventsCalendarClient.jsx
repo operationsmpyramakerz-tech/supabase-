@@ -11,7 +11,7 @@ import { AuthorizationModal, ConfirmationModal, EventsDetailsModal } from "./Eve
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { eventRequestScopeFor } from "../../lib/event-request-scope.mjs";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
-import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, eventOnDate, isScheduledEvent, calendarMonthDays, shiftCalendarMonth, hasEventsNextMonth, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
+import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, eventOnDate, calendarFrameForDay, isScheduledEvent, calendarMonthDays, shiftCalendarMonth, hasEventsNextMonth, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
 
 const TYPE_LABELS = {
   tech_day: "Tech Day",
@@ -326,21 +326,18 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
             </div>
             <div className="event-month-grid">
               {calendarDays.map(day => {
-                const matches = scheduled.filter(event => eventOnDate(event, day));
-                const states = [...new Set(matches.map(event => eventConfirmation(event.status)))];
+                const { count, states, frame } = calendarFrameForDay(events, day);
                 const selected = sameDay(day, selectedDate);
-                const frame = states.length > 1 ? "mixed" : states[0];
                 return <button type="button" key={dateKey(day)} className={`event-month-day${day.getMonth() === selectedDate.getMonth() ? "" : " is-outside"}`}
                   disabled={day.getFullYear() < CALENDAR_FIRST_YEAR || day.getFullYear() > CALENDAR_LAST_YEAR}
                   aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined}
-                  aria-label={`${formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${matches.length} events${states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : ""}`}
+                  aria-label={`${formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${count} ${count === 1 ? "event" : "events"}${states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : ""}`}
                   onClick={() => selectDate(day)}>
                   <span className="event-month-number" data-event-frame={frame}>{day.getDate()}</span>
                 </button>;
               })}
             </div>
           </section>
-          <div className="agenda-legend event-month-legend"><span><i className="event-month-key" data-event-frame="pending" aria-hidden="true"/>Pending Confirmation</span><span><i className="event-month-key" data-event-frame="confirmed" aria-hidden="true"/>Confirmed</span></div>
           {canCreate ? <EventsAddDock onCreate={openNewEvent} canConfirm={canConfirm} /> : null}
         </aside>
         <section className="agenda-list event-month-list" aria-label="Event agenda">

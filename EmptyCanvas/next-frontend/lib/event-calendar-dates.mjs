@@ -49,7 +49,15 @@ export function eventOnDate(event, day) {
   return time >= start.getTime() && time <= end.getTime();
 }
 
-// Use the same visibility rules for the calendar dots and next-week hint.
+// Cancelled events have calendar frames, but do not become scheduled or upcoming.
+export function calendarFrameForDay(events, day) {
+  const matches = events.filter(event => event && !event.isArchived && eventOnDate(event, day));
+  const present = new Set(matches.map(event => eventConfirmation(event.status)));
+  const states = ["confirmed","pending","cancelled"].filter(state => present.has(state));
+  return { count: matches.length, states, frame: states.join("-") || undefined };
+}
+
+// Only events that can still take place affect the upcoming list and next-period hints.
 export function isScheduledEvent(event) {
   return Boolean(event && !event.isArchived && eventConfirmation(event.status) !== "cancelled");
 }

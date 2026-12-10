@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
 import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
 
@@ -73,7 +74,9 @@ function Modal({ children, onClose, label }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  if (typeof document === "undefined") return null;
+  // Keep form actions above the separate dock, outside the shell stacking context.
+  return createPortal(
     <div
       className="events-modal-overlay event-team-modal-overlay"
       role="presentation"
@@ -84,7 +87,8 @@ function Modal({ children, onClose, label }) {
       <section className="events-modal event-team-modal" role="dialog" aria-modal="true" aria-label={label}>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

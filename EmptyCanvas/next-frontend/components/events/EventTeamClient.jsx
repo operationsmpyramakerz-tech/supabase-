@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import EventIcon from "./EventIcon";
+import EventsAddDock from "./EventsAddDock";
 import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { matchesTeamMember } from "../../lib/event-team-directory.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
@@ -18,6 +19,8 @@ const TABS = Object.freeze([
 ]);
 
 const ROLE_LABELS = Object.freeze({ instructor: "Instructor", usher: "Usher", organizer: "Organizer" });
+
+const ADD_ROLES = TABS.map(({ key, icon }) => ({ key, icon, label: ROLE_LABELS[key] }));
 
 function text(value) {
   return String(value ?? "").trim();
@@ -115,10 +118,10 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
     }
   }
 
-  function openAdd() {
-    if (!canCreateMember || !requireEdit()) return;
+  function openAdd(role) {
+    if (!canCreateMember || !ADD_ROLES.some(item => item.key === role) || !requireEdit()) return;
     preloadEventTeamDialogs();
-    setMemberDialog({ role: tab, member: null });
+    setMemberDialog({ role, member: null });
   }
 
   function openMemberEdit(member) {
@@ -137,6 +140,12 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
     setMembers((current) => editing
       ? current.map((item) => text(item?.id) === text(saved.id) ? saved : item)
       : [saved, ...current]);
+    if (!editing && ADD_ROLES.some(item => item.key === saved.role)) {
+      setTab(saved.role);
+      setQuery("");
+      const input = document.querySelector(".classic-app-shell .main-header .searchbar input");
+      if (input) input.value = "";
+    }
     setToast({ type: "success", title: "Event Team", message: editing ? "Team member updated." : "Team member added." });
   }
 
@@ -161,10 +170,7 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
           label="Event team roles" compact panelId="event-team-directory" />
         <div className="team-directory-actions">
           <button type="button" onClick={copyPublicLink}><EventIcon name="external-link" /> Registration link</button>
-          {canCreateMember ? <button type="button" className="team-directory-primary"
-            onMouseEnter={preloadEventTeamDialogs} onFocus={preloadEventTeamDialogs} onClick={openAdd}>
-            <EventIcon name="plus-circle" /> Add member
-          </button> : null}
+          {canCreateMember ? <EventsAddDock onCreate={openAdd} memberOptions={ADD_ROLES} /> : null}
         </div>
       </div>
 
@@ -187,7 +193,9 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
         </div> : null}
       </section>
 
-      <dialog className="team-directory-profile" ref={profile} onClose={() => setProfileId(null)} aria-labelledby="team-directory-profile-name">
+      <dialog className="team-directory-profile" ref={profile} onClose={() => setProfileId(null)} aria-labelledby="team-directory-profile-name"
+        onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+
         {selected ? <>
           <div className="team-directory-profile-head">
             <div><span>{ROLE_LABELS[selected.role] || "Team member"}</span><h2 id="team-directory-profile-name">{selected.name || "Unnamed member"}</h2></div>

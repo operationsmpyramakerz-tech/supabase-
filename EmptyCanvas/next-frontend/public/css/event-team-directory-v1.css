@@ -65,3 +65,33 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
 
 .team-directory-private { margin-top: 12px; }
 .team-directory-private summary { cursor: pointer; color: var(--team-muted); font-size: .8rem; font-weight: 750; }
+
+/* Native dialog keeps focus, keyboard dismiss and permissions. Position the
+   top-layer sheet explicitly so other app-wide dialog styles cannot pin it up top. */
+.event-team-shell dialog.team-directory-profile {
+  position: fixed; inset: auto 0 0 !important; margin: 0 auto !important;
+  width: min(100%, 560px); max-width: 100%; max-height: min(82dvh, 740px);
+  overflow: hidden; border-radius: 22px 22px 0 0; overscroll-behavior: contain;
+  box-shadow: 0 -14px 50px #10182736;
+}
+.event-team-shell dialog.team-directory-profile[open] {
+  display: flex; flex-direction: column;
+  animation: team-profile-slide-up .24s cubic-bezier(.22, 1, .36, 1) both;
+}
+.team-directory-profile-head, .team-directory-profile-actions { flex: 0 0 auto; }
+.team-directory-profile-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.team-directory-profile-actions,
+.team-directory-profile-body:last-child { padding-bottom: max(15px, calc(12px + env(safe-area-inset-bottom, 0px))); }
+html:has(.team-directory-profile[open]) { overflow: hidden; }
+@keyframes team-profile-slide-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@media (min-width: 769px) {
+  .event-team-shell dialog.team-directory-profile { bottom: 12px !important; max-width: calc(100% - 36px); border-radius: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-team-shell dialog.team-directory-profile[open] { animation: none; }
+}
+
+body.event-team-page > .event-team-modal-overlay { z-index: 2147482950; }

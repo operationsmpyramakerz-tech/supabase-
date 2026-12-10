@@ -295,3 +295,15 @@
     width: min(calc(100% - 44px), max(var(--events-add-dock-min), calc(var(--desktop-dock-home-width) + var(--desktop-dock-gap) + var(--desktop-dock-pages-width, 766px)))) !important;
   }
 }
+
+/* Event Team uses the same Add rail; only the role glyphs differ. */
+.events-add-menu__icon.is-team-instructor { color: #b6caff; background: #26334f; }
+.events-add-menu__icon.is-team-usher { color: #ffbc71; background: #3d2c19; }
+.events-add-menu__icon.is-team-organizer { color: #69d69a; background: #163a2a; }
+@media (max-width: 768px) {
+  body.event-team-page:has(.events-add-dock > .events-add-menu[data-open="true"]) .event-team-shell > :is(.team-directory-controls,.team-directory-list) {
+    filter: blur(3.5px);
+    opacity: .78;
+    pointer-events: none;
+  }
+}

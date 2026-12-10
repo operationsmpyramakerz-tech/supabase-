@@ -57,7 +57,7 @@ export default async function EventTeamPage() {
       eyebrow="Event workforce"
       activePath="/next/event-team"
       bodyClass="events-page event-team-page"
-      pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/event-team.css?v=event-team-public-portal-v3", "/next/css/event-team-directory-v1.css?v=1"]}
+      pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/event-team.css?v=event-team-public-portal-v3", "/next/css/events-add-dock-v1.css?v=3", "/next/css/event-team-directory-v1.css?v=2"]}
     >
       <EventTeamClient
         account={gate.account}

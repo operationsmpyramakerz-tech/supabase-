@@ -5,8 +5,10 @@ import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
 
 // Keep the existing authorized navigation list intact. The separate creation
-// rail is a portal into its real dock, mounted only for the authorized Events calendar.
-export default function EventsAddDock({ onCreate, canConfirm }) {
+// rail is a portal into the real dock, mounted by the authorized page.
+export default function EventsAddDock({ onCreate, canConfirm, memberOptions }) {
+  const isMember = Array.isArray(memberOptions);
+  const noun = isMember ? "member" : "event";
   const [host, setHost] = useState(null);
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -97,8 +99,14 @@ export default function EventsAddDock({ onCreate, canConfirm }) {
   };
 
   const panel = (
-    <div className="events-add-menu" id={panelId} role="group" aria-label="Add event type"
+    <div className="events-add-menu" id={panelId} role="group" aria-label={isMember ? "Add member role" : "Add event type"}
       data-open={open} aria-hidden={!open} inert={!open}>
+      {isMember ? memberOptions.map(({ key, label, icon }) => (
+        <button type="button" key={key} className="events-add-menu__choice" onClick={() => choose(key)}>
+          <span className={`events-add-menu__icon is-team-${key}`}><EventIcon name={icon} /></span>
+          <strong>{label}</strong>
+        </button>
+      )) : <>
       <button type="button" className="events-add-menu__choice" disabled={!canConfirm}
         title={canConfirm ? undefined : "Event confirmation permission is required"}
         onClick={() => choose("confirmed")}>
@@ -109,6 +117,7 @@ export default function EventsAddDock({ onCreate, canConfirm }) {
         <span className="events-add-menu__icon is-pending"><EventIcon name="clock" /></span>
         <strong>Pending Confirmation</strong>
       </button>
+      </>}
     </div>
   );
 
@@ -116,7 +125,7 @@ export default function EventsAddDock({ onCreate, canConfirm }) {
     <div className="events-add-inline" ref={rail}>
       <button type="button" className="agenda-add" ref={trigger} aria-expanded={open}
         aria-controls={panelId} onClick={() => setOpen(value => !value)}>
-        <EventIcon name="plus-circle" />Add New Event
+        <EventIcon name="plus-circle" />{isMember ? "Add Member" : "Add New Event"}
       </button>
       {panel}
     </div>
@@ -128,7 +137,7 @@ export default function EventsAddDock({ onCreate, canConfirm }) {
         className="events-add-dock__trigger"
         type="button"
         ref={trigger}
-        aria-label={open ? "Close add event menu" : "Add new event"}
+        aria-label={open ? `Close add ${noun} menu` : isMember ? "Add member" : "Add new event"}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(previous => !previous)}
