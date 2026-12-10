@@ -1,11 +1,13 @@
 import { rpc } from "../../../../../lib/supabase-rest";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { handoffGate, warehouseOrderPermissions } from "../../../../../lib/order-handoff-server";
 import { loadWarehouseOrderSnapshot, loadWarehouseOrderHistory, assertWarehouseOrderFresh } from "../../../../../lib/warehouse-order-details-server";
 import { renderAccountsOrderExport } from "../../../../../lib/order-export-service";
 import { warehouseExportColumns } from "../../../../../lib/warehouse-order-export-policy.mjs";
 import { exportDocumentOrigin } from "../../../../../lib/export-product-resource.mjs";
 import { canDownloadSharedOrderInstructions } from "../../../../../lib/order-instructions-access";
+import { dispatchQueuedNotifications } from "../../../../../lib/notification-event-worker";
+import { procurementReferralStatus, sendProcurementShortages } from "../../../../../lib/procurement-orders-server";
 import { readReviewSignRequest } from "../../../../../lib/orders-review-sign-policy.mjs";
 
 export const dynamic = "force-dynamic";
@@ -31,12 +33,27 @@ export async function GET(request, context) {
     const number = params.get("number");
     if (action === "history") return respond(await loadWarehouseOrderHistory(actor, number));
     const snapshot = await loadWarehouseOrderSnapshot(actor, number, { includeFinancialDetails: true });
-    return respond({ order: snapshot.order, permissions: warehouseOrderPermissions(account), canAct: snapshot.order.canAct === true });
+    const permissions = warehouseOrderPermissions(account);
+    const order = snapshot.order;
+    if (permissions.mark_ready && order.canAct && order.managedPreparation && !order.withdrawalReturn &&
+        order.items.some(item => Number(item.toPrepareQty) > 0)) {
+      order.procurement = await procurementReferralStatus(actor, number);
+    }
+    return respond({ order, permissions, canAct: order.canAct === true });
   } catch (error) { return failure(error); }
 }
 export async function POST(request, context) {
   try {
     const { action } = await context.params;
+    if (action === "send-to-procurement") {
+      const { actor } = await handoffGate("warehouse", "mark_ready");
+      const result = await sendProcurementShortages(actor, await readReviewSignRequest(request));
+      if (!result.alreadySent && result.referralId) after(async () => {
+        try { await dispatchQueuedNotifications({ limit: 20, procurementReferral: result.referralId }); }
+        catch { /* The durable queue is retried by the existing worker. */ }
+      });
+      return respond({ sentAt: result.sentAt, alreadySent: result.alreadySent });
+    }
     if (action === "withdrawal-receive") {
       const { actor } = await handoffGate("warehouse", "mark_ready");
       await handoffGate("warehouse", "view_details");

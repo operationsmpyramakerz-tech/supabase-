@@ -164,6 +164,10 @@ export default function AppShell({
     if (link.href === "/next/projects-preparing") return featureAllowed(account, "preparing.view");
     if (link.href === "/next/operations-orders") return featureAllowed(account, "orders.operations.view");
     if (link.href === "/next/accounts-orders") return featureAllowed(account, "orders.accounts.view");
+    if (link.href === "/next/procurement-orders") return account?.pageAccess?.pages?.some(page =>
+      page.isEnabled !== false && [page.pageKey, page.routePath].some(value =>
+        ["procurement-orders","/next/procurement-orders"].includes(String(value))) &&
+      ["view","edit","admin"].includes(String(page.accessLevel).toLowerCase()));
     if (link.href === "/next/warehouse-orders") return featureAllowed(account, "orders.warehouse.view");
     if (link.href === "/next/orders-review") return featureAllowed(account, "orders.review.view");
     if (link.href === "/next/task-management") return featureAllowed(account, "tasks.view");

@@ -49,7 +49,7 @@ function HandoffLoadingBody() {
   </div>;
 }
 
-export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm }) {
+export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError }) {
   const accounts = mode === "accounts";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
   const headingId = `handoff-${mode}-order-title`;
@@ -58,6 +58,11 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
     order.state === "withdrawal_receiving" && order.items.some(item => Number(item.inTransitQty) > 0);
   const canDecide = canReceiveWithdrawal || (!loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0)));
   const [confirming, setConfirming] = useState(false);
+  const [referralOpen, setReferralOpen] = useState(false);
+  const shortages = !accounts && !withdrawalReturn && order.state === "preparing"
+    ? order.items.filter(item => Number(item.toPrepareQty) > 0) : [];
+  const canRefer = canDecide && shortages.length > 0 && order.procurement?.available === true &&
+    !order.procurement.sentAt && typeof onSendToProcurement === "function";
   const [query, setQuery] = useState("");
   const [sortMode, setSortMode] = useState("no-tag");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -96,6 +101,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   useEffect(() => {
     const onKey = event => {
       if (event.key !== "Escape") return;
+      if (referralOpen && !busy) { setReferralOpen(false); onClearError?.(); return; }
       if (confirming && !accounts && !busy) { setConfirming(false); return; }
       if (historyOpen && canHistory) { setHistoryOpen(false); return; }
       if (downloadOpen && canExport || document.querySelector(".order-sort-portal-scope")) return;
@@ -103,7 +109,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, busy, historyOpen, downloadOpen, canHistory, canExport, confirming, accounts]);
+  }, [onClose, busy, historyOpen, downloadOpen, canHistory, canExport, confirming, accounts, referralOpen, onClearError]);
 
   async function download(options) {
     const response = await fetch(`/next/api/orders/${accounts ? "accounts" : "warehouse"}/export`, {
@@ -149,7 +155,14 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
         {preparing && withdrawalReturn ? <WarehouseReturnReceiptForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
         <div className="co-modal-scroll-region">
-          {loadingContent ? <HandoffLoadingBody/> : <>
+          {loadingContent ? <HandoffLoadingBody/> : referralOpen && canRefer ? <section className="procurement-preview">
+            <h2>Review shortages</h2>
+            <p>Confirm that all available quantities have been marked ready. Only the shortages below will go to Procurement.</p>
+            <ul>{shortages.map(item => <li key={item.id}>
+              <strong dir="auto">{item.name}</strong>
+              <span aria-label={`Missing quantity: ${item.toPrepareQty}`}>{item.toPrepareQty}</span>
+            </li>)}</ul>
+          </section> : <>
           <div className={layout.toolbar}>
             <OrderComponentSearch value={query} onChange={setQuery} disabled={busy} collapseOnToggle />
             {canExport ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" disabled={busy} onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download"/></button> : null}
@@ -174,17 +187,30 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           {order.accountsAt && !approvalSignatures.length ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
           {order.warehouseAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Last preparation" : "Ready for Pickup"}</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
           {order.collectedAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Collection recorded" : "Collected by Operations"}</strong><span>{date(order.collectedAt,true)}</span></div> : null}
+          {order.procurement?.sentAt && shortages.length > 0 ? <div className="oh-audit" role="status">
+            <strong>✓ Sent to Procurement</strong><span>{date(order.procurement.sentAt,true)}</span>
+          </div> : null}
           <OrderApprovalSignatureCards signatures={approvalSignatures}/>
           </div>
           </>}
         </div>
         {!loadingContent && (canDecide || error) ? <footer className="oh-action-footer">
           {error ? <p className="oh-error" role="alert">{error}</p> : null}
-          {canDecide ? confirming && accounts ?
+          {referralOpen && canRefer ? <div className="oh-confirm"><div>
+            <button type="button" disabled={busy} onClick={() => {setReferralOpen(false); onClearError?.();}}>Cancel</button>
+            <button type="button" className="oh-primary oh-procurement-button" disabled={busy} onClick={async () => {
+              if (await onSendToProcurement(order)) setReferralOpen(false);
+            }}>{busy ? "Sending…" : "Confirm Send"}</button>
+          </div></div> : canDecide ? confirming && accounts ?
             <div className="oh-confirm"><strong>Confirm financial approval?</strong><div>
               <button type="button" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
               <button type="button" className="oh-primary" disabled={busy} onClick={() => onConfirm(order)}>{busy ? "Saving…" : "Confirm"}</button>
-            </div></div> : <button type="button" className="oh-primary" disabled={busy} onClick={() => setConfirming(true)}>{accounts ? "Approve" : withdrawalReturn ? "Received in Warehouse" : "Mark as Ready for Pickup"}</button> : null}
+            </div></div> : <div className={canRefer ? "oh-preparation-actions" : undefined}>
+              <button type="button" className="oh-primary" disabled={busy} onClick={() => {onClearError?.(); setConfirming(true);}}>{accounts ? "Approve" : withdrawalReturn ? "Received in Warehouse" : "Mark as Ready for Pickup"}</button>
+              {canRefer ? <button type="button" className="oh-primary oh-procurement-button" disabled={busy} onClick={() => {
+                onClearError?.(); setReferralOpen(true);
+              }}>Send to Procurement</button> : null}
+            </div> : null}
         </footer> : null}
         </>}
       </section>

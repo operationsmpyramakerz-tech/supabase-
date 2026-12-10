@@ -69,12 +69,14 @@ async function deliver(event) {
   if (!memberId || !event.id) throw new Error("Invalid notification event recipient");
   const returnedOrderEmail = event._supervisionQueue === true && Boolean(event.revision_request_id);
   if (event._supervisionQueue === true) {
-    const current = await supabaseRequest(returnedOrderEmail ? "/rpc/erp_order_revision_notice_current_v1" : "/rpc/erp_order_supervision_notice_current_v464", {
+    const procurement = event.id.startsWith("procurement:");
+    const current = await supabaseRequest(procurement ? "/rpc/erp_procurement_notice_current_v1" :
+      returnedOrderEmail ? "/rpc/erp_order_revision_notice_current_v1" : "/rpc/erp_order_supervision_notice_current_v464", {
       method: "POST", body: { p_id: event.id, p_lease_token: event.lease_token },
       profileName: "notifications.order-supervision.current",
     });
-    if (current !== true || (!returnedOrderEmail && !await canReceiveOrderReviewNotice(memberId))) {
-      const skipReason = returnedOrderEmail ? "Order revision is no longer active" : "Order no longer awaiting approval or supervisor access revoked";
+    if (current !== true || (!procurement && !returnedOrderEmail && !await canReceiveOrderReviewNotice(memberId))) {
+      const skipReason = procurement ? "Shortage resolved or Procurement Orders access revoked" : returnedOrderEmail ? "Order revision is no longer active" : "Order no longer awaiting approval or supervisor access revoked";
       const outcomes = { ...(event.delivery_outcomes || {}) };
       for (const channel of ["in_app", "push", "email"]) if (!event[`${channel}_done`]) {
         outcomes[channel] = { outcome: "skipped", detail: skipReason, provider: "", attemptedAt: new Date().toISOString() };
@@ -221,7 +223,7 @@ async function recover(event, error) {
   console.warn("[notification-event] Delivery deferred", message);
 }
 
-export async function dispatchQueuedNotifications({ limit = 6, supervisionOnly = false } = {}) {
+export async function dispatchQueuedNotifications({ limit = 6, supervisionOnly = false, procurementReferral = null } = {}) {
   // The supplementary queue is optional until the V464 SQL is installed.
   // Keep the original queue's bounded work budget and isolate failures.
   const size = Math.max(1, Math.min(20, Number(limit) || 6));
@@ -242,11 +244,18 @@ export async function dispatchQueuedNotifications({ limit = 6, supervisionOnly =
       }
     }
   }
-  await collect(supabaseRequest("/rpc/erp_claim_order_supervision_notifications_v464", {
-    method: "POST", body: { p_limit: supervisionOnly ? size : Math.max(1, Math.floor(size / 2)) },
-    profileName: "notifications.order-supervision.claim",
-  }), true);
-  if (!supervisionOnly && events.length < size) await collect(claim(size - events.length), false);
+  if (procurementReferral !== null) {
+    await collect(supabaseRequest("/rpc/erp_procurement_claim_notices_v1", {
+      method: "POST", body: { p_referral: procurementReferral, p_limit: size },
+      profileName: "notifications.procurement.claim",
+    }), true);
+  } else {
+    await collect(supabaseRequest("/rpc/erp_claim_order_supervision_notifications_v464", {
+      method: "POST", body: { p_limit: supervisionOnly ? size : Math.max(1, Math.floor(size / 2)) },
+      profileName: "notifications.order-supervision.claim",
+    }), true);
+    if (!supervisionOnly && events.length < size) await collect(claim(size - events.length), false);
+  }
   if (!installed && unexpectedError) throw unexpectedError;
   let delivered = 0;
   for (let index = 0; index < events.length; index += 3) {

@@ -1,0 +1,111 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const { PGlite } = await import(process.env.PGLITE_TEST_MODULE || "@electric-sql/pglite");
+const read = name => readFileSync(new URL("../sql/" + name, import.meta.url), "utf8");
+test("one authorized referral per approval, only live shortages, durable scoped notices", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+      CREATE TABLE team_members(id text PRIMARY KEY,name text,is_active boolean DEFAULT true);
+      CREATE TABLE app_pages(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,page_key text UNIQUE,page_name text,route_path text,module_name text,sort_order integer,is_active boolean,is_assignable boolean,visible_in_sidebar boolean);
+      CREATE TABLE team_member_page_access(team_member_id text,page_id bigint,is_enabled boolean,access_level text);
+      CREATE TABLE team_member_sv_schools(team_member_id text,visible_team_member_id text);
+      CREATE TABLE orders(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,order_number bigint,order_type text,team_member_id text,team_member_name text,
+        product_name text,product_id text,customize_id text,product_url text,unit_price numeric,quantity_requested numeric,quantity_progress numeric,
+        quantity_edited_by_supervisor numeric,quantity_received_by_operations numeric DEFAULT 0,quantity_remaining numeric,status text,
+        sv_approval text,operations_approval text,rejected_reason text,issue_description text,order_receipt jsonb,maintenance_receipt jsonb,person_received_by_operations text,receipt_number text);
+      CREATE TABLE stocktaking(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,source_order_id bigint);
+      INSERT INTO team_members VALUES ('accounts','Accountant',true),('warehouse','Storekeeper',true),('buyer','Buyer',true),
+        ('inactive','Old buyer',false),('other','Unrelated',true),('viewer','Warehouse viewer',true),('owner','Order owner',true);
+      INSERT INTO orders(order_number,order_type,team_member_id,team_member_name,product_name,product_id,customize_id,product_url,
+        quantity_requested,quantity_progress,quantity_remaining,status,sv_approval)
+      VALUES(190,'Request Products','owner','Order owner','Belt','B','B-002','https://example.com/belt',10,10,10,'In progress','Approved'),
+        (190,'Request Products','owner','Order owner','Ready cardboard','C','C-001',null,2,2,2,'In progress','Approved'),
+        (190,'Request Products','owner','Order owner','Zero prepared component','Z','Z-003',null,3.5,3.5,3.5,'In progress','Approved'),
+        (190,'Request Products','owner','Order owner','Rejected component','X',null,null,1,1,1,'In progress','Rejected'),
+        (191,'Withdraw Products','owner','Order owner','Return',null,null,null,-2,-2,-2,'In progress','Approved'),
+        (192,'Request Products','owner','Order owner','Unreferred',null,null,null,2,2,2,'In progress','Approved'),
+        (193,'Request Products','owner','Order owner','Duplicate no stock',null,null,null,2,2,2,'In progress','Approved'),
+        (193,'Request Products','owner','Order owner','Duplicate no stock',null,null,null,4,4,4,'In progress','Approved');`);
+    for (const migration of ["2026-11-18-order-supervision-notifications-v464.sql", "2026-12-01-order-accounts-warehouse-handoff-v1.sql",
+      "2026-12-02-order-handoff-list-pagination-v2.sql", "2026-12-03-order-handoff-legacy-owner-v1.sql", "2026-12-03-warehouse-partial-preparation-v1.sql"]) {
+      await db.exec(read(migration));
+    }
+    await db.exec(readFileSync(new URL("../2026-11-24-operations-linked-receipts-v423.sql", import.meta.url), "utf8"));
+    const migration = read("2026-12-10-procurement-shortages-v1.sql");
+    await db.exec(migration); await db.exec(migration);
+    const grant = (member,page,level) => db.query("INSERT INTO team_member_page_access SELECT $1,id,true,$3 FROM app_pages WHERE page_key=$2",[member,page,level]);
+    await grant("accounts","accounts-orders","edit");
+    await grant("warehouse","warehouse-orders","edit");
+    await grant("viewer","warehouse-orders","view");
+    const call = async (fn, args) => (await db.query("SELECT public."+fn+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") AS result",args)).rows[0].result;
+    const exact = (mode,n) => call("erp_order_handoff_exact_v1",[mode,mode,String(n)]).then(r=>r.orders[0]);
+    const warehouse = n => exact("warehouse",n);
+    const prepare = (n,rev,qty) => call("erp_order_handoff_prepare_v1",["warehouse",String(n),rev,qty]);
+    const send = (n,rev,by="warehouse") => call("erp_procurement_send_shortages_v1",[by,String(n),rev]);
+    const status = n => call("erp_procurement_referral_status_v1",["warehouse",String(n)]);
+    const list = (by="buyer",n=null,cursor=null) => call("erp_procurement_orders_v1",[by,n,cursor]);
+    for(const n of [190,191,192,193]) {
+      assert.equal((await call("erp_order_handoff_decide_v1",["accounts","accounts",String(n),(await exact("accounts",n)).revision])).ok,true);
+    }
+    const base = await warehouse(190);
+    const [belt,cardboard,none] = base.items.map(x=>x.id);
+    assert.equal((await prepare(190,base.revision,{[belt]:4,[cardboard]:2})).ok,true);
+    const partial = await warehouse(190);
+    assert.deepEqual(await status(190),{});
+    await assert.rejects(send(190,partial.revision,"viewer"),/Warehouse edit access required/);
+    assert.equal((await send(190,base.revision)).ok,false);
+    assert.equal((await send(191,(await warehouse(191)).revision)).ok,false);
+    await assert.rejects(send(190,partial.revision),/at least one active team member/);
+    assert.deepEqual(await status(190),{});
+    await grant("buyer","procurement-orders","view");
+    await grant("inactive","procurement-orders","edit");
+    await assert.rejects(list("other"),/Procurement Orders access required/);
+    await assert.rejects(list("inactive"),/Procurement Orders access required/);
+    assert.deepEqual((await list()).orders,[]);
+    const sent = await send(190,partial.revision);
+    assert.equal(sent.ok,true);
+    assert.equal((await send(190,partial.revision)).alreadySent,true);
+    assert.equal((await status(190)).sentAt,sent.sentAt);
+    assert.equal((await warehouse(190)).revision,partial.revision);
+    assert.deepEqual((await list("buyer","190")).orders[0].items.map(i=>[i.name,i.code,i.qty]),
+      [["Belt","B-002",6],["Zero prepared component","Z-003",3.5]]);
+    assert.deepEqual((await list("buyer","192")).orders,[]);
+
+    const deliveries = await db.query("SELECT * FROM public.erp_procurement_claim_notices_v1($1,20)",[sent.referralId]);
+    assert.equal(deliveries.rows.length,1);
+    const notice = deliveries.rows[0];
+    assert.equal(notice.recipient_id,"buyer");
+    assert.equal(notice.email_done,true);
+    assert.equal(notice.url,"/next/procurement-orders?number=190");
+    assert.equal((await db.query("SELECT * FROM public.erp_procurement_claim_notices_v1($1,20)",[sent.referralId])).rows.length,0);
+    const current = () => call("erp_procurement_notice_current_v1",[notice.id,notice.lease_token]);
+    assert.equal(await current(),true);
+    await db.exec("UPDATE team_member_page_access SET is_enabled=false WHERE team_member_id='buyer'");
+    assert.equal(await current(),false);
+    await db.exec("UPDATE team_member_page_access SET is_enabled=true WHERE team_member_id='buyer'");
+    assert.equal(await current(),true);
+
+    const receive = (n,rev,qty) => call("erp_order_handoff_receive_v2",[String(n),qty,"Operator","R1",null,rev]);
+    await receive(190,partial.revision,{[belt]:3});
+    await db.query("UPDATE orders SET status='Arrived' WHERE id=$1",[belt]);
+    const split = await receive(190,(await warehouse(190)).revision,{[belt]:1});
+    assert.equal(split.newRowIds.length,1);
+    const nextBelt = String(split.newRowIds[0]);
+    assert.deepEqual((await list()).orders[0].items.map(i=>[i.name,i.qty]),[["Belt",6],["Zero prepared component",3.5]]);
+    await prepare(190,(await warehouse(190)).revision,{[nextBelt]:2,[none]:3.5});
+    assert.deepEqual((await list()).orders[0].items.map(i=>[i.name,i.qty]),[["Belt",4]]);
+    await prepare(190,(await warehouse(190)).revision,{[nextBelt]:4});
+    assert.deepEqual((await list()).orders,[]);
+    assert.equal(await current(),false);
+    assert.equal((await send(190,(await warehouse(190)).revision)).ok,false);
+
+    assert.equal((await send(193,(await warehouse(193)).revision)).ok,true);
+    assert.deepEqual((await list()).orders[0].items.map(i=>[i.name,i.qty]),[["Duplicate no stock",6]]);
+    await db.exec("UPDATE orders SET sv_approval='Rejected' WHERE order_number=193");
+    assert.deepEqual((await list()).orders,[]);
+    assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_procurement_orders_v1(text,text,bigint)','EXECUTE') AS allowed")).rows[0].allowed,false);
+  } finally { await db.close(); }
+});

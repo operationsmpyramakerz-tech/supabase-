@@ -148,6 +148,24 @@ export default function OrderHandoffClient({ mode, initial }) {
     } catch(e){setModalError(e.message);}
     finally {setBusy(false);}
   }
+  const sendingReferral = useRef(false);
+  async function sendToProcurement(order) {
+    if (busy || sendingReferral.current) return false;
+    sendingReferral.current = true;
+    setBusy(true); setModalError("");
+    try {
+      const result = await readResponse(await fetch("/next/api/orders/warehouse/send-to-procurement", {
+        method: "POST", credentials: "same-origin", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({orderNumber: order.orderNumber, revision: order.revision, verified: true}),
+      }));
+      if (!result.sentAt) throw new Error("Could not confirm the referral.");
+      setSelected(previous => previous?.orderNumber === order.orderNumber ?
+        {...previous, procurement: {available: true, sentAt: result.sentAt}} : previous);
+      setNotice("Shortages sent to Procurement.");
+      return true;
+    } catch (error) { setModalError(error.message); return false; }
+    finally { sendingReferral.current = false; setBusy(false); }
+  }
   const openOrder = async order => {
     if(!canOpen || busy || opening===order.orderNumber) return;
     setCreator(null);setModalError("");
@@ -209,6 +227,6 @@ export default function OrderHandoffClient({ mode, initial }) {
     </section>
     <UnifiedOrderCreatorPopover state={creator} onClose={()=>setCreator(null)}/>
     {selected && mode==="accounts" && canOpen ? <AccountsOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve}/> :
-      selected && mode==="warehouse" && canOpen ? <WarehouseOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve}/>:null}
+      selected && mode==="warehouse" && canOpen ? <WarehouseOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve} onSendToProcurement={sendToProcurement} onClearError={()=>setModalError("")}/>:null}
   </section>;
 }
