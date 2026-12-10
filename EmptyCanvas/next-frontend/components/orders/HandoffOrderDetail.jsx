@@ -14,9 +14,11 @@ import ProgressiveOrderGroups from "./ProgressiveOrderGroups";
 import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 import layout from "./OperationsOrderLayout.module.css";
 import loadingStyles from "./HandoffOrderDetailLoading.module.css";
-import { procurementCardState, PROCUREMENT_SORT_OPTIONS, sortProcurementItems, PROCUREMENT_EXPORT_COLUMNS, PROCUREMENT_DEFAULT_COLUMNS } from "../../lib/procurement-status.mjs";
+import { PROCUREMENT_SORT_OPTIONS, sortProcurementItems, PROCUREMENT_EXPORT_COLUMNS, PROCUREMENT_DEFAULT_COLUMNS } from "../../lib/procurement-status.mjs";
 import { safeHandoffComponentUrl } from "../../lib/handoff-order-component-metadata.mjs";
 import { WAREHOUSE_EXPORT_COLUMN_OPTIONS, WAREHOUSE_EXPORT_DEFAULT_COLUMNS } from "../../lib/warehouse-order-export-policy.mjs";
+
+import { procurementGrandTotal, procurementMoney, procurementUnitPrice } from "../../lib/procurement-prices.mjs";
 
 const OrderDownloadModal = dynamic(() => import("./OrderDownloadModal"), { ssr: false });
 const typeBadges = {
@@ -51,7 +53,7 @@ function HandoffLoadingBody() {
   </div>;
 }
 
-export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError, procurementDownload = false }) {
+export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError, procurementDownload = false, procurementDetails = false }) {
   const accounts = mode === "accounts";
   const procurement = mode === "procurement";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
@@ -74,7 +76,29 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const [missingLinkId, setMissingLinkId] = useState(null);
   const overlay = useRef(null);
   const close = useRef(null);
-  const canHistory = !procurement && !loading && permissions?.history === true;
+  const canHistory = !loading && (procurement ? procurementDetails : permissions?.history === true);
+  const [pricing, setPricing] = useState(null);
+  const [pricingRetry, setPricingRetry] = useState(0);
+  const pricingKey = procurement && procurementDetails && !loading ? [order.referralId, order.state, order.revision].join(":") : "";
+  const currentPricing = pricing?.key === pricingKey ? pricing : null;
+  const prices = currentPricing?.prices;
+  const procurementTotal = useMemo(() => procurementGrandTotal(order.items, prices), [order.items, prices]);
+  useEffect(() => {
+    if (!pricingKey) return;
+    const controller = new AbortController();
+    const [referralId, tab, revision] = pricingKey.split(":");
+    const params = new URLSearchParams({referralId, tab, revision, view:"pricing"});
+    fetch(`/next/api/orders/procurement/detail?${params}`, { cache:"no-store", credentials:"same-origin", signal:controller.signal })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok || !result.prices || typeof result.prices !== "object" || Array.isArray(result.prices)) throw Error(result.error);
+        if (!controller.signal.aborted) setPricing({key:pricingKey, prices:result.prices});
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setPricing({key:pricingKey, error:error.message || "Could not load prices."});
+      });
+    return () => controller.abort();
+  }, [pricingKey, pricingRetry]);
   const canExport = !loading && (procurement ? procurementDownload : permissions?.export === true);
   const { signatures: approvalSignatures, pending: signaturesPending } = useOrderApprovalSignatures({
     scope: mode, orderLabel: `ORD-${order.orderNumber}`,
@@ -139,6 +163,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const nested = historyOpen && canHistory || downloadOpen && canExport;
   const renderItem = item => {
     const url = safeHandoffComponentUrl(item.url);
+    const unit = procurementUnitPrice(prices,item.id);
     return <div className="co-item next-operations-order-item" key={item.id}>
       <div className="co-item-left">
         <div className="co-item-title">
@@ -148,7 +173,10 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
               aria-label={`Product link unavailable for ${item.name}`} aria-expanded={missingLinkId === item.id}
               onClick={() => setMissingLinkId(previous => previous === item.id ? null : item.id)}><ClassicOrderIcon name="external-link"/></button>}
         </div>
-        {procurement ? (item.code ? <div className="co-item-sub" dir="auto">{item.code}</div> : null) : withdrawalReturn ? <div className="co-item-sub">Received: {item.warehouseReceivedQty} · In transit: {item.inTransitQty} · Pending pickup: {item.pickupQty}</div>
+        {procurement ? <>
+          {procurementDetails && currentPricing ? <div className="co-item-sub">Unit: {unit === null ? "—" : procurementMoney(unit)} · Total: {unit === null ? "—" : procurementMoney(unit * Number(item.qty))}</div> : null}
+          {item.code ? <div className="co-item-sub" dir="auto">{item.code}</div> : null}
+        </> : withdrawalReturn ? <div className="co-item-sub">Received: {item.warehouseReceivedQty} · In transit: {item.inTransitQty} · Pending pickup: {item.pickupQty}</div>
           : <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div>}
         {!url && missingLinkId === item.id ? <small className="handoff-component-link-note" role="status">No link is saved for this component.</small> : null}
       </div>
@@ -164,7 +192,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
         <button type="button" ref={close} className={layout.operationsClose} aria-label="Close order details" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
-        {purchasing ? <WarehousePreparationForm procurement key={order.revision} order={order} busy={busy}
+        {purchasing ? <WarehousePreparationForm procurement prices={prices} key={order.revision} order={order} busy={busy}
           error={procurementError} onCancel={()=>setConfirmProcurement(false)}
           onConfirm={(_,quantities)=>onProcurementConfirm(quantities)}/> : preparing && withdrawalReturn ? <WarehouseReturnReceiptForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
         <div className="co-modal-scroll-region">
@@ -188,19 +216,21 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
             <div><span>{procurement && order.state === "not_started" ? "Missing Items" : "Components"}</span><strong>{order.items.length}</strong></div>
             <div><span>Priority</span><OrderPriorityBadge value={order.priority || "Normal"}/></div>
           </div>
-          {!procurement ? <OrderProgressTrack stage={order.orderProgressStage}/> :
-            <div className="procurement-detail-status" aria-label="Procurement status">
-              <strong>{procurementCardState(order.state).label}</strong>
-              {order.purchasedAt ? <span>Purchased: {date(order.purchasedAt,true)}</span> : null}
-              {order.receivedAt ? <span>Warehouse received: {date(order.receivedAt,true)}</span> :
-                order.purchasedAt ? <span>Awaiting Warehouse receipt</span> : null}
-            </div>}
+          {!procurement ? <OrderProgressTrack stage={order.orderProgressStage}/> : null}
           <div className="co-modal-body">
           {!procurement ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{order.reason || "—"}</strong></div> : null}
           <div className={`${layout.componentsFrame} ${query.trim() ? layout.filtered : ""}`} aria-label={procurement && order.state === "not_started" ? "Missing order components" : "Order components"}>
             <ProgressiveOrderGroups groups={groups} mode={grouping} query={query} sourceCount={order.items.length}
               onClearSearch={() => setQuery("")} resetKey={JSON.stringify([order.orderNumber, sortMode, query])} renderItem={renderItem}/>
           </div>
+          {procurementDetails && procurement ? <>
+            <div className={layout.grandTotal} aria-label="Grand total for all components in this tab">
+              <span>Grand Total</span><strong>{!currentPricing ? "…" : procurementTotal === null ? "—" : procurementMoney(procurementTotal)}</strong>
+            </div>
+            {currentPricing?.error ? <div className="oh-error" role="status">{currentPricing.error}{" "}
+              <button type="button" className="oh-retry" onClick={() => {setPricing(null);setPricingRetry(n=>n+1);}}>Retry prices</button>
+            </div> : prices && procurementTotal === null ? <small className="co-item-sub" role="status">A saved price is missing for one or more components.</small> : null}
+          </> : null}
           {!procurement && !withdrawalReturn ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
           {!accounts && order.state==="preparing" && !order.managedPreparation ? <div className="oh-error" role="status">Install the Warehouse preparation database update to select ready quantities.</div> : null}
           {order.accountsAt && !approvalSignatures.length ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
@@ -246,7 +276,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         </>}
       </section>
     </div></div>, document.body)}
-    {historyOpen && canHistory ? <OrderHistoryTimeline number={String(order.orderNumber)} label={`ORD-${order.orderNumber}`} audience={accounts ? "accounts" : "warehouse"} onClose={() => setHistoryOpen(false)}/> : null}
+    {historyOpen && canHistory ? <OrderHistoryTimeline number={String(order.orderNumber)} label={`ORD-${order.orderNumber}`} audience={procurement ? "procurement" : accounts ? "accounts" : "warehouse"} referralId={procurement ? order.referralId : undefined} onClose={() => setHistoryOpen(false)}/> : null}
     {downloadOpen && canExport ? createPortal(<OrderDownloadModal open title={`Download ORD-${order.orderNumber}`}
       defaultSignatureLabels={String(order.type).toLowerCase().includes("withdraw") ? withdrawalSignatures : signatures}
       showGrandTotalOption={accounts} showSignatureOptions={!procurement} showInstructionOptions={!procurement}

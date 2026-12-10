@@ -37,7 +37,7 @@ function EventCard({ event }) {
   </>;
 }
 
-export default function OrderHistoryTimeline({ number, label, onClose, audience = "operations" }) {
+export default function OrderHistoryTimeline({ number, label, onClose, referralId, audience = "operations" }) {
   const [payload, setPayload] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -55,11 +55,13 @@ export default function OrderHistoryTimeline({ number, label, onClose, audience 
     setError("");
     async function load() {
       try {
-        const path = audience === "warehouse" ? "/next/api/orders/warehouse/history"
+        const path = audience === "procurement" ? "/next/api/orders/procurement/detail"
+          : audience === "warehouse" ? "/next/api/orders/warehouse/history"
           : audience === "accounts" ? "/next/api/orders/accounts/history"
           : audience === "current" ? "/next/api/orders/current/history"
           : audience === "review" ? "/next/api/orders/review/history" : "/next/api/orders/operations/history";
-        const response = await fetch(`${path}?number=${encodeURIComponent(number)}`, {
+        const params = audience === "procurement" ? new URLSearchParams({view:"history",referralId}) : new URLSearchParams({number});
+        const response = await fetch(`${path}?${params}`, {
           cache: "no-store", credentials: "same-origin", signal: controller.signal,
         });
         const data = await response.json();
@@ -71,7 +73,7 @@ export default function OrderHistoryTimeline({ number, label, onClose, audience 
     }
     load();
     return () => controller.abort();
-  }, [number, retry, audience]);
+  }, [number, retry, audience, referralId]);
 
   // Keep keyboard navigation in the visible dialog. The parent handles Escape
   // before its own modal, so one press closes only History.

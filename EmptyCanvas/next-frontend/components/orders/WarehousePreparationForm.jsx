@@ -3,9 +3,11 @@ import { useState } from "react";
 import { OrderQuantityFooter, OrderQuantityRow, OrderQuantitySearch, OrderQuantitySummary } from "./OrderQuantityFormParts";
 import { preparationQuantities } from "../../lib/warehouse-preparation-policy.mjs";
 
+import { procurementMoney, procurementUnitPrice } from "../../lib/procurement-prices.mjs";
+
 const fmt = n => String(Math.round((Number(n) || 0) * 1e6) / 1e6);
 
-export default function WarehousePreparationForm({ order, busy, error, onCancel, onConfirm, procurement = false }) {
+export default function WarehousePreparationForm({ order, busy, error, onCancel, onConfirm, procurement = false, prices }) {
   const [draft, setDraft] = useState({});
   const [search, setSearch] = useState("");
   const items = (procurement ? order.items.map(item=>({...item,toPrepareQty:item.qty})) : order.items)
@@ -28,7 +30,9 @@ export default function WarehousePreparationForm({ order, busy, error, onCancel,
         label={procurement ? "Purchase all" : "Prepare all"} onChange={checked => setDraft(checked ? Object.fromEntries(items.map(item => [item.id, fmt(item.toPrepareQty)])) : {})}/>
       <div className="oh-preparation-list">{filtered.map(item => {
         const limit = Number(item.toPrepareQty);
+        const unit = procurement ? procurementUnitPrice(prices,item.id) : null;
         return <OrderQuantityRow key={item.id} name={item.name} url={item.url} code={String(item.idCode ?? "").trim()}
+          pricingNote={procurement && prices ? "Unit: "+(unit === null ? "—" : procurementMoney(unit)) : null}
           checked={Number(draft[item.id]) > 0} disabled={busy} checkboxLabel={`Select ${item.name} for ${procurement ? "purchase" : "preparation"}`}
           onToggle={checked => setQty(item.id, checked ? fmt(limit) : "")}
           limit={limit} limitLabel="Required" limitDisplay={fmt(limit)}

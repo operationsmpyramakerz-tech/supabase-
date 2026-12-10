@@ -119,6 +119,6 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
     {selected ? <HandoffOrderDetail key={keyFor(selected)} mode="procurement"
       order={{...selected,type:"Request Products",items:selected.items.map(item=>({...item,productName:item.name,idCode:item.code}))}}
       onClose={close} busy={saving}
-      procurementDownload={!warehouse} procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
+      procurementDownload={!warehouse} procurementDetails={!warehouse} procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
   </section>;
 }

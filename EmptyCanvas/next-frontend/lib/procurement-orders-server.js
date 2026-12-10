@@ -101,3 +101,18 @@ export async function sendProcurementShortages(actor, { orderNumber, revision, v
     throw error;
   }
 }
+
+export async function procurementDetail(actor, { referralId, view, tab, revision }) {
+  if (!validId(referralId) || !["pricing", "history"].includes(view)) throw failure("Invalid referral.", 400);
+  if (view === "history") {
+    const data = await rpc("erp_procurement_history_v1", { p_member: actor, p_id: referralId },
+      { profileName: "orders.procurement.history" });
+    if (!Array.isArray(data?.events)) throw failure("Referral not found.", 404);
+    return { events: data.events };
+  }
+  if (!allowedTabs.has(tab) || !/^[a-f0-9]{32}$/.test(String(revision))) throw failure("Invalid referral view.", 400);
+  const data = await rpc("erp_procurement_prices_v1", { p_member: actor, p_id: referralId, p_tab: tab, p_revision: revision },
+    { profileName: "orders.procurement.pricing" });
+  if (!data?.prices) throw failure("Quantities have changed. Reopen the order to see current prices.", 409);
+  return { prices: data.prices };
+}

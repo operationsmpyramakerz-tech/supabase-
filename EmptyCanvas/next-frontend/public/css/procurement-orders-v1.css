@@ -23,8 +23,4 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primar
   display:inline-flex;align-items:center;min-height:40px;padding:0 14px;
   border:1px solid #e2e7ef;border-radius:12px;color:inherit;font-size:13px;font-weight:750;text-decoration:none;
 }
-.procurement-detail-status {
-  display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;margin:8px 0;
-  border:1px solid #e2e7ef;border-radius:12px;font-size:13px;
-}
-:is(html[data-theme="dark"],body[data-theme="dark"]) :is(.procurement-warehouse-entry a,.procurement-detail-status) {border-color:#343c4b}
+:is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-warehouse-entry a {border-color:#343c4b}
