@@ -239,6 +239,7 @@ export default function OrderDownloadModal({
   columnOptions = null,
   defaultSignatureLabels = null,
   showSignatureOptions = true,
+  showInstructionOptions = true,
   showRepeatedComponentOptions = false,
   defaultRepeatedComponentMode = "merge",
   showCombinedOrderOptions = false,
@@ -308,7 +309,7 @@ export default function OrderDownloadModal({
   const [templates, setTemplates] = useState([]);
   const [templatesLoading, setTemplatesLoading] = useState(false);
   const [canManageInstructions, setCanManageInstructions] = useState(false);
-  const [canDownloadInstructions, setCanDownloadInstructions] = useState(true);
+  const [canDownloadInstructions, setCanDownloadInstructions] = useState(showInstructionOptions);
   const [selectedInstructionId, setSelectedInstructionId] = useState("");
   const [instructionOpen, setInstructionOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -334,18 +335,18 @@ export default function OrderDownloadModal({
     setOrderQuery("");
     setTemplates([]);
     setCanManageInstructions(false);
-    setCanDownloadInstructions(true);
-    setTemplatesLoading(true);
+    setCanDownloadInstructions(showInstructionOptions);
+    setTemplatesLoading(showInstructionOptions);
     setSelectedInstructionId("");
     setInstructionOpen(false);
     setComposerOpen(false);
     setEditingInstruction(null);
     setBusy(false);
     setError("");
-  }, [open, startingColumns, startingSignatures, defaultRepeatedComponentMode, effectiveCurrentOrderKey]);
+  }, [open, startingColumns, startingSignatures, defaultRepeatedComponentMode, effectiveCurrentOrderKey, showInstructionOptions]);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || !showInstructionOptions) return undefined;
     let cancelled = false;
 
     (async () => {
@@ -395,7 +396,7 @@ export default function OrderDownloadModal({
     })();
 
     return () => { cancelled = true; };
-  }, [open]);
+  }, [open,showInstructionOptions]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -634,7 +635,7 @@ export default function OrderDownloadModal({
           </div>
         ) : null}
 
-        {canDownloadInstructions ? <div className="order-download-section order-download-instructions">
+        {showInstructionOptions && canDownloadInstructions ? <div className="order-download-section order-download-instructions">
           <div className="order-download-instructions__heading">
             <span className="order-download-section__label">Instructions</span>
           </div>

@@ -58,7 +58,7 @@ export const REVIEW_SIGN_ERRORS=Object.freeze({
 });
 
 // Bound JSON even with chunked uploads; use the same origin policy as Account.
-export async function readReviewSignRequest(request){
+export async function readReviewSignRequest(request,{maxBytes=16384}={}){
  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")||""))throw reviewSignError("JSON required.",415);
  const site=request.headers.get("sec-fetch-site");
  if(site&&site!=="same-origin"&&site!=="none")throw reviewSignError("Cross-origin request denied.",403);
@@ -68,7 +68,7 @@ export async function readReviewSignRequest(request){
   const hosts=[new URL(request.url).host,request.headers.get("host"),request.headers.get("x-forwarded-host")].filter(Boolean);
   if(!["http:","https:"].includes(url.protocol)||!hosts.includes(url.host))throw reviewSignError("Cross-origin request denied.",403);
  }
- const max=16384;
+ const max=maxBytes;
  if(Number(request.headers.get("content-length"))>max||!request.body)throw reviewSignError("Invalid request size.",413);
  const reader=request.body.getReader(),chunks=[];
  let count=0;

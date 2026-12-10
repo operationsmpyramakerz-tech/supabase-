@@ -5,10 +5,11 @@ import { preparationQuantities } from "../../lib/warehouse-preparation-policy.mj
 
 const fmt = n => String(Math.round((Number(n) || 0) * 1e6) / 1e6);
 
-export default function WarehousePreparationForm({ order, busy, error, onCancel, onConfirm }) {
+export default function WarehousePreparationForm({ order, busy, error, onCancel, onConfirm, procurement = false }) {
   const [draft, setDraft] = useState({});
   const [search, setSearch] = useState("");
-  const items = order.items.filter(item => Number(item.toPrepareQty) > 0);
+  const items = (procurement ? order.items.map(item=>({...item,toPrepareQty:item.qty})) : order.items)
+    .filter(item => Number(item.toPrepareQty) > 0);
   const values = preparationQuantities(items, draft);
   const selected = items.filter(item => Number(draft[item.id]) > 0).length;
   const all = items.length > 0 && items.every(item => Number(draft[item.id]) === Number(item.toPrepareQty));
@@ -20,24 +21,24 @@ export default function WarehousePreparationForm({ order, busy, error, onCancel,
     event.preventDefault();
     if (!busy && values && selected) onConfirm(order, values);
   }}>
-    <div className="oh-preparation-heading"><strong>Prepare components</strong></div>
+    <div className="oh-preparation-heading"><strong>{procurement ? "Purchase components" : "Prepare components"}</strong></div>
     <div className="oh-preparation-scroll">
       <OrderQuantitySearch value={search} onChange={setSearch} disabled={busy}/>
       <OrderQuantitySummary selected={selected} total={items.length} checked={all} disabled={busy || !items.length}
-        label="Prepare all" onChange={checked => setDraft(checked ? Object.fromEntries(items.map(item => [item.id, fmt(item.toPrepareQty)])) : {})}/>
+        label={procurement ? "Purchase all" : "Prepare all"} onChange={checked => setDraft(checked ? Object.fromEntries(items.map(item => [item.id, fmt(item.toPrepareQty)])) : {})}/>
       <div className="oh-preparation-list">{filtered.map(item => {
         const limit = Number(item.toPrepareQty);
         return <OrderQuantityRow key={item.id} name={item.name} url={item.url} code={String(item.idCode ?? "").trim()}
-          checked={Number(draft[item.id]) > 0} disabled={busy} checkboxLabel={`Select ${item.name} for preparation`}
+          checked={Number(draft[item.id]) > 0} disabled={busy} checkboxLabel={`Select ${item.name} for ${procurement ? "purchase" : "preparation"}`}
           onToggle={checked => setQty(item.id, checked ? fmt(limit) : "")}
           limit={limit} limitLabel="Required" limitDisplay={fmt(limit)}
-          inputLabel="Available" inputAriaLabel={`Available quantity for ${item.name}`}
+          inputLabel={procurement ? "Purchased" : "Available"} inputAriaLabel={`${procurement ? "Purchased" : "Available"} quantity for ${item.name}`}
           value={draft[item.id] ?? ""} invalid={Number(draft[item.id]) > limit || Number(draft[item.id]) < 0}
           onValueChange={value => setQty(item.id, value)}/>;
       })}{!filtered.length ? <p>No components found.</p> : null}</div>
       {!values ? <p className="oh-error" role="alert">Enter a valid quantity within the remaining balance (up to 6 decimal places).</p> : null}
     </div>
     <OrderQuantityFooter error={error} busy={busy} disabled={!values || !selected} onCancel={onCancel}
-      submitLabel="Confirm ready" busyLabel="Saving…"/>
+      submitLabel={procurement ? "Confirm purchase" : "Confirm ready"} busyLabel="Saving…"/>
   </form>;
 }

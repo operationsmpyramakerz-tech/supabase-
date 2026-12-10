@@ -21,7 +21,7 @@ export async function GET(request) {
 }
 export async function POST(request) {
   try {
-    const body = await readReviewSignRequest(request);
+    const body = await readReviewSignRequest(request,{maxBytes:60000});
     if (!["purchase","receive"].includes(body?.action)) return reply({error:"Invalid status action."},400);
     const { actor } = await procurementWorkspaceGate(body.action === "receive");
     return reply(await transitionProcurementOrder(actor, body));

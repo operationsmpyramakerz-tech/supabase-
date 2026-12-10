@@ -67,18 +67,18 @@ function getSortPopupPosition(trigger, menu) {
   };
 }
 
-export function OrderSortButton({ value = "product-tag", onChange, align = "right", allowNoTag = false }) {
+export function OrderSortButton({ value = "product-tag", onChange, align = "right", allowNoTag = false, customOptions = null }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
   const wrapRef = useRef(null);
   const triggerRef = useRef(null);
   const popupRef = useRef(null);
   const menuRef = useRef(null);
-  const options = useMemo(() => [
+  const options = useMemo(() => customOptions || [
     ...(allowNoTag ? [{ value: "no-tag", title: "No tag", note: "Show components in their original order without grouping." }] : []),
     { value: "product-tag", title: "By products tag", note: "Group components by the tag saved on Products." },
     { value: "kit-tag", title: "By kits tag", note: "Group components by their Kits membership." },
-  ], [allowNoTag]);
+  ], [allowNoTag, customOptions]);
 
   const placeMenu = useCallback(() => {
     if (triggerRef.current) {
@@ -142,7 +142,7 @@ export function OrderSortButton({ value = "product-tag", onChange, align = "righ
       </button>
       {open && position && typeof document !== "undefined" ? createPortal(
         <div className="next-classic-orders-parity order-sort-portal-scope" style={position} ref={popupRef}>
-          <div className="order-sort-menu" role="menu" aria-label="Component grouping options" ref={menuRef}>
+          <div className="order-sort-menu" role="menu" aria-label={customOptions ? "Component sorting options" : "Component grouping options"} ref={menuRef}>
             {options.map((option) => (
               <button
                 type="button"

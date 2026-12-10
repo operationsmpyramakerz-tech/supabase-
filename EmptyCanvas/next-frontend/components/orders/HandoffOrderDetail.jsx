@@ -14,7 +14,7 @@ import ProgressiveOrderGroups from "./ProgressiveOrderGroups";
 import OrderHistoryTimeline, { HistoryIcon } from "./OrderHistoryTimeline";
 import layout from "./OperationsOrderLayout.module.css";
 import loadingStyles from "./HandoffOrderDetailLoading.module.css";
-import { procurementCardState } from "../../lib/procurement-status.mjs";
+import { procurementCardState, PROCUREMENT_SORT_OPTIONS, sortProcurementItems, PROCUREMENT_EXPORT_COLUMNS, PROCUREMENT_DEFAULT_COLUMNS } from "../../lib/procurement-status.mjs";
 import { safeHandoffComponentUrl } from "../../lib/handoff-order-component-metadata.mjs";
 import { WAREHOUSE_EXPORT_COLUMN_OPTIONS, WAREHOUSE_EXPORT_DEFAULT_COLUMNS } from "../../lib/warehouse-order-export-policy.mjs";
 
@@ -51,7 +51,7 @@ function HandoffLoadingBody() {
   </div>;
 }
 
-export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError }) {
+export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError, procurementDownload = false }) {
   const accounts = mode === "accounts";
   const procurement = mode === "procurement";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
@@ -68,21 +68,23 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const canRefer = canDecide && shortages.length > 0 && order.procurement?.available === true &&
     !order.procurement.sentAt && typeof onSendToProcurement === "function";
   const [query, setQuery] = useState("");
-  const [sortMode, setSortMode] = useState("no-tag");
+  const [sortMode, setSortMode] = useState(procurement ? "original" : "no-tag");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [missingLinkId, setMissingLinkId] = useState(null);
   const overlay = useRef(null);
   const close = useRef(null);
   const canHistory = !procurement && !loading && permissions?.history === true;
-  const canExport = !procurement && !loading && permissions?.export === true;
+  const canExport = !loading && (procurement ? procurementDownload : permissions?.export === true);
   const { signatures: approvalSignatures, pending: signaturesPending } = useOrderApprovalSignatures({
     scope: mode, orderLabel: `ORD-${order.orderNumber}`,
     enabled: !procurement && permissions?.export === true && permissions?.view_details === true, refreshKey: order.revision,
   });
   const loadingContent = loading || signaturesPending;
   const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
-  const groups = useMemo(() => groupOrderItems(matchingItems, sortMode), [matchingItems, sortMode]);
+  const grouping = procurement ? "no-tag" : sortMode;
+  const groups = useMemo(() => groupOrderItems(procurement ? sortProcurementItems(matchingItems,sortMode) : matchingItems, grouping),
+    [matchingItems, sortMode, procurement, grouping]);
   const total = useMemo(() => order.items.reduce((sum,item) => sum + cost(item), 0), [order.items]);
   useLayoutEffect(() => {
     const el = overlay.current;
@@ -117,21 +119,23 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   }, [onClose, busy, historyOpen, downloadOpen, canHistory, canExport, confirming, accounts, referralOpen, onClearError, confirmProcurement]);
 
   async function download(options) {
-    const response = await fetch(`/next/api/orders/${accounts ? "accounts" : "warehouse"}/export`, {
-      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderNumber: String(order.orderNumber), kind: options.kind,
-        columns: options.columns, instruction: options.instruction, signatureLabels: options.signatureLabels,
-        sortMode, ...(accounts ? { showGrandTotal: options.showGrandTotal } : {}) }),
+    const endpoint = procurement ? "/next/api/orders/procurement/export" : `/next/api/orders/${accounts ? "accounts" : "warehouse"}/export`;
+    const body = procurement ? {referralId:order.referralId,state:order.state,revision:order.revision,kind:options.kind,columns:options.columns,sortMode} :
+      {orderNumber:String(order.orderNumber),kind:options.kind,columns:options.columns,instruction:options.instruction,
+        signatureLabels:options.signatureLabels,sortMode,...(accounts ? {showGrandTotal:options.showGrandTotal} : {})};
+    const response = await fetch(endpoint, {
+      method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
     });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "Could not download order.");
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = url; link.download = `ORD-${order.orderNumber}.${options.kind === "excel" ? "xlsx" : "pdf"}`;
+    link.href = url; link.download = `ORD-${order.orderNumber}${procurement ? `-${order.state}` : ""}.${options.kind === "excel" ? "xlsx" : "pdf"}`;
     document.body.appendChild(link); link.click(); link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const preparing = !accounts && confirming && canDecide;
+  const purchasing = procurement && procurementAction==="purchase" && confirmProcurement;
   const nested = historyOpen && canHistory || downloadOpen && canExport;
   const renderItem = item => {
     const url = safeHandoffComponentUrl(item.url);
@@ -160,7 +164,9 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
         <button type="button" ref={close} className={layout.operationsClose} aria-label="Close order details" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
-        {preparing && withdrawalReturn ? <WarehouseReturnReceiptForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
+        {purchasing ? <WarehousePreparationForm procurement key={order.revision} order={order} busy={busy}
+          error={procurementError} onCancel={()=>setConfirmProcurement(false)}
+          onConfirm={(_,quantities)=>onProcurementConfirm(quantities)}/> : preparing && withdrawalReturn ? <WarehouseReturnReceiptForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
         <div className="co-modal-scroll-region">
           {loadingContent ? <HandoffLoadingBody/> : referralOpen && canRefer ? <section className="procurement-preview">
             <h2>Review shortages</h2>
@@ -174,7 +180,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
             <OrderComponentSearch value={query} onChange={setQuery} disabled={busy} collapseOnToggle />
             {canExport ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Download" title="Download" disabled={busy} onClick={() => setDownloadOpen(true)}><ClassicOrderIcon name="download"/></button> : null}
             {canHistory ? <button type="button" className="ro-action-btn ro-action-btn--light" aria-label="Order history" title="History" aria-haspopup="dialog" disabled={busy} onClick={() => setHistoryOpen(true)}><HistoryIcon/></button> : null}
-            {!procurement ? <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag/> : null}
+            <OrderSortButton value={sortMode} onChange={setSortMode} allowNoTag customOptions={procurement ? PROCUREMENT_SORT_OPTIONS : null}/>
           </div>
           <div className="next-operations-order-modal-summary" aria-label="Order summary">
             <div><span>{procurement ? "Referred Date" : "Created Date"}</span><strong>{date(procurement ? order.sentAt : order.created)}</strong></div>
@@ -192,7 +198,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           <div className="co-modal-body">
           {!procurement ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{order.reason || "—"}</strong></div> : null}
           <div className={`${layout.componentsFrame} ${query.trim() ? layout.filtered : ""}`} aria-label={procurement && order.state === "not_started" ? "Missing order components" : "Order components"}>
-            <ProgressiveOrderGroups groups={groups} mode={sortMode} query={query} sourceCount={order.items.length}
+            <ProgressiveOrderGroups groups={groups} mode={grouping} query={query} sourceCount={order.items.length}
               onClearSearch={() => setQuery("")} resetKey={JSON.stringify([order.orderNumber, sortMode, query])} renderItem={renderItem}/>
           </div>
           {!procurement && !withdrawalReturn ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
@@ -209,11 +215,11 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         </div>
         {procurement && procurementAction ? <footer className="oh-action-footer">
           {procurementError ? <p className="oh-error" role="alert">{procurementError}</p> : null}
-          {confirmProcurement ? <div className="oh-confirm">
-            <strong>{procurementAction === "purchase" ? "Confirm purchase of all listed quantities?" : "Confirm Warehouse received all listed quantities?"}</strong>
+          {confirmProcurement && procurementAction==="receive" ? <div className="oh-confirm">
+            <strong>Confirm Warehouse received all listed quantities?</strong>
             <div>
               <button type="button" disabled={busy} onClick={()=>setConfirmProcurement(false)}>Cancel</button>
-              <button className="oh-primary" type="button" disabled={busy} onClick={onProcurementConfirm}>{busy ? "Saving…" : "Confirm"}</button>
+              <button className="oh-primary" type="button" disabled={busy} onClick={()=>onProcurementConfirm()}>{busy ? "Saving…" : "Confirm"}</button>
             </div>
           </div> : <button className="oh-primary" type="button" disabled={busy} onClick={()=>setConfirmProcurement(true)}>
             {procurementAction === "purchase" ? "Mark as Purchased" : "Confirm Warehouse Receipt"}
@@ -243,7 +249,8 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
     {historyOpen && canHistory ? <OrderHistoryTimeline number={String(order.orderNumber)} label={`ORD-${order.orderNumber}`} audience={accounts ? "accounts" : "warehouse"} onClose={() => setHistoryOpen(false)}/> : null}
     {downloadOpen && canExport ? createPortal(<OrderDownloadModal open title={`Download ORD-${order.orderNumber}`}
       defaultSignatureLabels={String(order.type).toLowerCase().includes("withdraw") ? withdrawalSignatures : signatures}
-      showGrandTotalOption={accounts} columnOptions={accounts ? undefined : WAREHOUSE_EXPORT_COLUMN_OPTIONS}
-      defaultColumns={accounts ? undefined : WAREHOUSE_EXPORT_DEFAULT_COLUMNS} onClose={() => setDownloadOpen(false)} onDownload={download}/>, document.body) : null}
+      showGrandTotalOption={accounts} showSignatureOptions={!procurement} showInstructionOptions={!procurement}
+      columnOptions={procurement ? PROCUREMENT_EXPORT_COLUMNS : accounts ? undefined : WAREHOUSE_EXPORT_COLUMN_OPTIONS}
+      defaultColumns={procurement ? PROCUREMENT_DEFAULT_COLUMNS : accounts ? undefined : WAREHOUSE_EXPORT_DEFAULT_COLUMNS} onClose={() => setDownloadOpen(false)} onDownload={download}/>, document.body) : null}
   </>;
 }

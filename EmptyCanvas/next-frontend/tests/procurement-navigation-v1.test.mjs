@@ -35,5 +35,5 @@ test("Procurement uses only the shared chrome gate; page data still needs both s
   assert.match(auth, /key === "procurement-orders" && \(page\.is_active !== true \|\| page\.is_assignable !== true/);
   assert.match(route, /await procurementWorkspaceGate\(warehouse\)/);
   assert.match(server, /getDirectAccountGate\(\[PROCUREMENT_TITLE\]\)/);
-  assert.match(server, /rpc\("erp_procurement_orders_v2"/);
+  assert.match(server, /rpc\("erp_procurement_orders_v3"/);
 });

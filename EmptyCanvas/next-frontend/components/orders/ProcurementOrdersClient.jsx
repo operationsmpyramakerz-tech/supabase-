@@ -59,13 +59,13 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
   const action = selected?.state === "not_started" && access.canPurchase && !warehouse ? "purchase" :
     selected?.state === "purchased" && access.canReceive && warehouse ? "receive" : null;
 
-  async function confirm() {
+  async function confirm(quantities) {
     if (posting.current || !action || !selected) return;
     posting.current = true;setSaving(true);setActionError("");
     try {
       const response = await fetch("/next/api/orders/procurement", {
         method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action,referralId:selected.referralId,revision:selected.revision,verified:true}),
+        body:JSON.stringify({action,referralId:selected.referralId,revision:selected.revision,verified:true,...(action==="purchase" ? {quantities} : {})}),
       });
       const data = await response.json();
       if (response.status === 401 || response.status === 403) {
@@ -81,8 +81,10 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
       }
       close();
       setOrders(previous=>previous.filter(order=>keyFor(order)!==selectedNumber));
-      setNotice(action==="purchase" ? `ORD-${selected.orderNumber} marked Purchased. Waiting for Warehouse receipt.` : `Warehouse receipt confirmed for ORD-${selected.orderNumber}.`);
-      await load(warehouse ? "purchased" : data.state);
+      setNotice(action==="purchase" ? (data.hasRemaining
+        ? `Selected quantities for ORD-${selected.orderNumber} recorded. The rest is still to purchase.`
+        : `ORD-${selected.orderNumber} marked Purchased. Waiting for Warehouse receipt.`) : `Warehouse receipt confirmed for ORD-${selected.orderNumber}.`);
+      await load(warehouse ? "purchased" : data.hasRemaining ? "not_started" : data.state);
     } catch (failure) {setActionError(failure.message || "Could not update order status.");}
     finally {posting.current=false;setSaving(false);}
   }
@@ -101,8 +103,9 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
       <div className="co-cards" aria-busy={busy}>
         {orders.map(order => {
           const status=procurementCardState(order.state);
+          const label=order.state==="not_started" && order.purchasedAt ? "Partially Purchased" : status.label;
           return <OrderHandoffCard key={keyFor(order)} number={order.orderNumber} type="Request Products"
-            owner={order.requesterName} status={status.label} statusStyle={status.style}
+            owner={order.requesterName} status={label} statusStyle={status.style}
             onOpen={()=>{setCreator(null);setActionError("");setSelectedNumber(keyFor(order));}}
             onCreator={(name,anchor)=>setCreator({name,placement:creatorPopoverPlacement(anchor)})}/>;
         })}
@@ -116,6 +119,6 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
     {selected ? <HandoffOrderDetail key={keyFor(selected)} mode="procurement"
       order={{...selected,type:"Request Products",items:selected.items.map(item=>({...item,productName:item.name,idCode:item.code}))}}
       onClose={close} busy={saving}
-      procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
+      procurementDownload={!warehouse} procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
   </section>;
 }

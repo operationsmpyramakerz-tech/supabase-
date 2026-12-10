@@ -170,5 +170,45 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     assert.equal((await statuses("buyer","any","procurement","192")).orders[0].referralId,delivered.referralId);
     assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_procurement_transition_v1(text,bigint,text,text)','EXECUTE') AS allowed")).rows[0].allowed,false);
 
+    const partialMigration=read("2026-12-10-procurement-partial-purchase-v1.sql");
+    await db.exec(partialMigration);await db.exec(partialMigration);
+    await db.exec(`INSERT INTO orders(order_number,order_type,team_member_id,team_member_name,product_name,product_id,customize_id,
+      quantity_requested,quantity_progress,quantity_remaining,status,sv_approval) VALUES
+      (194,'Request Products','owner','Owner','Partial belt','Y','Y1',7.5,7.5,7.5,'In progress','Approved'),
+      (194,'Request Products','owner','Owner','Small box','X','X1',2,2,2,'In progress','Approved')`);
+    await call("erp_order_handoff_decide_v1",["accounts","accounts","194",(await exact("accounts",194)).revision]);
+    assert.equal((await send(194,(await warehouse(194)).revision)).ok,true);
+    const panel = (person,mode,state,number="194",referral=null) =>
+      call("erp_procurement_orders_v3",[person,mode,state,number,null,referral]).then(r=>r.orders[0]);
+    const panels = state => panel("buyer","procurement",state);
+    const change = (person,o,action,quantities=null)=>call("erp_procurement_component_transition_v1",[person,o.referralId,action,o.revision,quantities]);
+    const initialPartial=await panels("not_started");
+    const [y,x]=initialPartial.items.map(i=>i.id);
+    assert.deepEqual(initialPartial.items.map(i=>i.qty),[7.5,2]);
+    await assert.rejects(change("buyer",initialPartial,"purchase",{[y]:1}),/Procurement edit access required/);
+    assert.equal((await change("purchaser",initialPartial,"purchase",{[y]:8})).ok,false);
+    assert.equal((await change("purchaser",initialPartial,"purchase",{[y]:1,[x]:3})).ok,false);
+    assert.deepEqual(await change("purchaser",initialPartial,"purchase",{[y]:2.5}),{ok:true,state:"purchased",hasRemaining:true});
+    assert.equal((await change("purchaser",initialPartial,"purchase",{[y]:1})).ok,false);
+    assert.deepEqual((await panels("not_started")).items.map(i=>i.qty),[5,2]);
+    assert.deepEqual((await panels("purchased")).items.map(i=>i.qty),[2.5]);
+    const oldList=(await statuses("buyer","not_started","procurement","194")).orders[0];
+    await assert.rejects(move("purchaser",oldList,"purchase"),/Status changed/);
+    const warehousePanel=await panel("warehouse","warehouse","purchased");
+    assert.equal(warehousePanel.items[0].qty,2.5);
+    assert.equal(await panel("buyer","procurement","purchased","194","999"),undefined);
+    assert.deepEqual(await change("warehouse",warehousePanel,"receive"),{ok:true,state:"delivered"});
+    assert.deepEqual((await panels("delivered")).items.map(i=>i.qty),[2.5]);
+    assert.equal(await panels("purchased"),undefined);
+    assert.deepEqual((await panels("not_started")).items.map(i=>i.qty),[5,2]);
+    const leftPartial=await panels("not_started");
+    assert.deepEqual(await change("purchaser",leftPartial,"purchase",{[y]:5,[x]:2}),{ok:true,state:"purchased",hasRemaining:false});
+    assert.equal(await panels("not_started"),undefined);
+    assert.deepEqual((await panels("purchased")).items.map(i=>i.qty),[5,2]);
+    assert.deepEqual(await change("warehouse",await panel("warehouse","warehouse","purchased"),"receive"),{ok:true,state:"delivered"});
+    assert.deepEqual((await panels("delivered")).items.map(i=>i.qty),[7.5,2]);
+    assert.equal((await panel("buyer","procurement","delivered","192")).state,"delivered"); // old status data untouched
+
+
   } finally { await db.close(); }
 });
