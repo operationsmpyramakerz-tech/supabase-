@@ -18,6 +18,18 @@ const json = (body, status = 200) => NextResponse.json(body, { status, headers: 
 const error = (message, status) => json({ ok: false, error: message }, status);
 const missingSchema = err => ["42P01","42883","PGRST202","PGRST205"].includes(err?.details?.code || err?.code);
 const inviteActions = ["invite-review", "invite-send"];
+const shiftActions = ["shift-target", "shift-replace"];
+
+async function readShifts(eventId, day) {
+  try {
+    const result = await rpc("erp_event_staffing_shifts_read_v1", { p_event: eventId, p_date: day }, { attempts: 1 });
+    return { ready: true, targets: result?.targets || [], replacements: result?.replacements || [] };
+  } catch (err) {
+    // Do not disable Phase 2/3 staffing if the new migration is not applied yet.
+    if (missingSchema(err)) return { ready: false, targets: [], replacements: [] };
+    throw err;
+  }
+}
 
 async function handleInvite(event, day, action, payload, actor) {
   if (!validInviteId(payload?.assignmentId)) return error("Invalid assignment.", 400);
@@ -89,31 +101,31 @@ async function handle(request, params, write = false) {
     const editable = canManage && !event.isArchived && event.status !== "cancelled";
     if (write) {
       if (!editable) return error("This event is read-only.", 409);
-      if (![...inviteActions, "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
+      if (![...inviteActions, ...shiftActions, "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
       const actor = String(gate.memberId || gate.account.userSupabaseId || gate.account.teamMemberId || gate.account.id || "").slice(0, 120);
       if (!actor) return error("Your account is missing an identifier.", 403);
-      if (inviteActions.includes(body.action)) {
-        if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site")
-          return error("Invalid invitation request.", 400);
-        return await handleInvite(event, day, body.action, body.payload, actor);
-      }
-      await rpc("erp_event_staffing_write_v1", { p_event: event.id, p_date: day, p_action: body.action, p_payload: body.payload || {}, p_actor: actor }, { attempts: 1 });
+      if ([...inviteActions, ...shiftActions].includes(body.action)
+        && (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site"))
+        return error("Invalid staffing request.", 400);
+      if (inviteActions.includes(body.action)) return await handleInvite(event, day, body.action, body.payload, actor);
+      await rpc(shiftActions.includes(body.action) ? "erp_event_staffing_shifts_write_v1" : "erp_event_staffing_write_v1", { p_event: event.id, p_date: day, p_action: body.action, p_payload: body.payload || {}, p_actor: actor }, { attempts: 1 });
       return json({ ok: true });
     }
     const scope = { event_id: `eq.${event.id}`, duty_date: `eq.${day}` };
-    const [needs, assignments, members] = await Promise.all([
+    const [needs, assignments, members, shifts] = await Promise.all([
       select("erp_event_staffing_needs", { ...scope, select: "role,needed" }),
       select("erp_event_staffing_assignments", { ...scope, select: "id,member_id,member_name,role,station,starts_at,ends_at,response,attendance", order: "starts_at.asc,member_name.asc,id.asc", limit: "1000" }),
       editable && new URL(request.url).searchParams.get("directory") === "1"
         ? select(String(process.env.SUPABASE_EVENT_TEAM_TABLE || "event_team_members").trim(), { select: "id,name,role,governorate,station", is_active: "eq.true", order: "name.asc", limit: "5000" })
         : [],
+      readShifts(event.id, day),
     ]);
     const invitations = editable ? await inviteSummaries(assignments) : [];
-    return json({ ok: true, editable, needs, assignments, members, invitations });
+    return json({ ok: true, editable, needs, assignments, members, invitations, shifts });
   } catch (err) {
     const code = err?.details?.code || err?.code;
     if (Object.hasOwn(errorStatus, code)) return error(err.message, errorStatus[code]);
-    if (missingSchema(err)) return error(inviteActions.includes(body?.action) ? "Run the Staffing Invitations SQL update first." : "Staffing setup is required. Run the Staffing SQL update first.", 503);
+    if (missingSchema(err)) return error(inviteActions.includes(body?.action) ? "Run the Staffing Invitations SQL update first." : shiftActions.includes(body?.action) ? "Run the Shift Coverage SQL update first." : "Staffing setup is required. Run the Staffing SQL update first.", 503);
     return error("Staffing could not be loaded or saved. Try again.", 502);
   }
 }
