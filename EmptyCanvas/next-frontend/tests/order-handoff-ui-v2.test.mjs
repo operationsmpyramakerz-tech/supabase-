@@ -14,10 +14,11 @@ test("both handoff routes use persistent Operations Orders styling",()=>{
   }
   assert.match(shell,/\["\/orders", "\/orders-review", "\/operations-orders", "\/accounts-orders", "\/warehouse-orders"\]\.includes\(localPath\)/);
   assert.match(client,/next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace/);
-  for(const shared of ["ConnectedOrderStatusTabs","OrderTypeBadge","OrdersEmptyState","OrdersListLoading","UnifiedOrderCreatorPopover"])
+  for(const shared of ["ConnectedOrderStatusTabs","OrderHandoffCard","OrdersEmptyState","OrdersListLoading","UnifiedOrderCreatorPopover"])
     assert.ok(client.includes("<"+shared));
-  assert.match(client,/co-card next-operations-order-card/);
-  assert.match(client,/next-operations-creator-btn/);
+  const card=read("components/orders/OrderHandoffCard.jsx");
+  assert.match(card,/co-card next-operations-order-card/);
+  assert.match(card,/next-operations-creator-btn/);
   assert.doesNotMatch(client,/oh-toolbar|oh-tabs/);
 });
 test("new page-specific icons are consistent in regular and loading chrome",()=>{

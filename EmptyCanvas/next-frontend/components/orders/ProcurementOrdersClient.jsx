@@ -2,15 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
-import OrderPriorityBadge from "./OrderPriorityBadge";
 import OrdersEmptyState from "./OrdersEmptyState";
-import OrderTypeBadge from "./OrderTypeBadge";
+import OrderHandoffCard from "./OrderHandoffCard";
+import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 import HandoffOrderDetail from "./HandoffOrderDetail";
 import OrdersListLoading from "./OrdersListLoading";
 import { PROCUREMENT_TABS, procurementCardState } from "../../lib/procurement-status.mjs";
 
-const formatDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Africa/Cairo" });
-const date = value => value && Number.isFinite(Date.parse(value)) ? formatDate.format(new Date(value)) : null;
 const detailPanel = "procurement-status-panel";
 const keyFor = order => order.referralId;
 
@@ -25,6 +23,7 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
   const [selectedNumber, setSelectedNumber] = useState(null);
+  const [creator,setCreator] = useState(null);
   const pending = useRef(null);
   const posting = useRef(false);
   const selected = orders.find(order => keyFor(order) === selectedNumber);
@@ -36,7 +35,7 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
     const controller = new AbortController();
     pending.current = controller;
     const switchTab = tab !== nextTab;
-    if (switchTab) {setTab(nextTab);setOrders([]);setCursor(null);close();}
+    if (switchTab) {setTab(nextTab);setOrders([]);setCursor(null);setCreator(null);close();}
     setBusy(true); setError("");
     const params = new URLSearchParams({tab:nextTab});
     if (number) params.set("number", number);
@@ -47,7 +46,7 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
       const data = await response.json();
       if (controller.signal.aborted) return;
       if (response.status === 401 || response.status === 403) {
-        setOrders([]);setCursor(null);setAccess({});close();
+        setOrders([]);setCursor(null);setAccess({});setCreator(null);close();
       }
       if (!response.ok || !Array.isArray(data.orders)) throw new Error(data.error || "Could not load orders.");
       setOrders(previous => append ? [...new Map([...previous,...data.orders].map(order=>[keyFor(order),order])).values()] : data.orders);
@@ -70,7 +69,12 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
       });
       const data = await response.json();
       if (response.status === 401 || response.status === 403) {
-        setOrders([]);setCursor(null);setAccess({});close();setError(data.error || "You no longer have access.");return;
+        setOrders([]);setCursor(null);setAccess({});setCreator(null);close();setError(data.error || "You no longer have access.");return;
+      }
+      if (response.status === 409) {
+        close();setNotice(data.error || "Status or quantities changed. Review the order again.");
+        await load();
+        return;
       }
       if (!response.ok || data.state !== (action==="purchase" ? "purchased" : "delivered")) {
         throw new Error(data.error || "Could not update order status.");
@@ -87,44 +91,20 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
     aria-label={warehouse ? "Receive Purchases" : "Procurement Orders"}>
     {!warehouse ? <ConnectedOrderStatusTabs tabs={PROCUREMENT_TABS} active={tab}
       onChange={next=>{setNotice("");load(next);}} label="Procurement Orders status" panelId={detailPanel}/> : null}
-    <div className="procurement-toolbar">
-      {warehouse ? <Link href="/warehouse-orders">Warehouse Orders</Link> :
-        number ? <Link href="/procurement-orders">All orders</Link> : null}
-      <button className="procurement-refresh" type="button" onClick={() => load()} disabled={busy || saving} title="Refresh" aria-label="Refresh orders">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.4 6M20 4v7h-7"/></svg>
-      </button>
-    </div>
+    {warehouse || number ? <div className="procurement-toolbar">
+      {warehouse ? <Link href="/warehouse-orders">Warehouse Orders</Link> : <Link href="/procurement-orders">All orders</Link>}
+    </div> : null}
     {notice ? <div className="orders-parity-success" role="status">{notice}</div> : null}
-    {error ? <div className="oh-error" role="alert">{error}</div> : null}
+    {error ? <div className="oh-error" role="alert"><p>{error}</p><button type="button" className="oh-retry" disabled={busy} onClick={()=>load()}>Retry</button></div> : null}
     <section className="operations-orders-list-surface" id={!warehouse ? detailPanel : undefined} role={!warehouse ? "tabpanel" : undefined}
       aria-labelledby={!warehouse ? `${detailPanel}-tab-${tab}` : undefined} aria-label={warehouse ? "Awaiting Warehouse receipt" : undefined}>
       <div className="co-cards" aria-busy={busy}>
         {orders.map(order => {
-          const count=order.items.length;
           const status=procurementCardState(order.state);
-          const open=()=>{setActionError("");setSelectedNumber(keyFor(order));};
-          return <article key={keyFor(order)} className="co-card next-operations-order-card procurement-order-card"
-            role="button" tabIndex={0} aria-label={`Open ORD-${order.orderNumber}`} aria-haspopup="dialog"
-            onClick={open} onKeyDown={event=>{
-              if (event.target===event.currentTarget && (event.key==="Enter" || event.key===" ")) {
-                event.preventDefault();open();
-              }
-            }}>
-            <div className="co-top">
-              <div className="co-main">
-                <OrderTypeBadge type="Request Products"/>
-                <div className="orders-workspace-order-info">
-                  <div className="co-title">ORD-{order.orderNumber}</div>
-                  <div className="orders-workspace-user">{count} {order.state==="not_started" ? "missing " : ""}{count===1 ? "item" : "items"}</div>
-                  {date(order.delivery) ? <div className="orders-workspace-user">Delivery: {date(order.delivery)}</div> : null}
-                </div>
-              </div>
-              <div className="next-operations-card-head-actions procurement-card-meta">
-                <div className="next-operations-card-status"><span className="co-status-btn" style={status.style}>{status.label}</span></div>
-                <OrderPriorityBadge value={order.priority || "Normal"}/>
-              </div>
-            </div>
-          </article>;
+          return <OrderHandoffCard key={keyFor(order)} number={order.orderNumber} type="Request Products"
+            owner={order.requesterName} status={status.label} statusStyle={status.style}
+            onOpen={()=>{setCreator(null);setActionError("");setSelectedNumber(keyFor(order));}}
+            onCreator={(name,anchor)=>setCreator({name,placement:creatorPopoverPlacement(anchor)})}/>;
         })}
         {!orders.length && busy ? <OrdersListLoading/> : null}
         {!orders.length && !busy && !error && !cursor ? (number
@@ -132,6 +112,7 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
       </div>
       {cursor ? <div className="orders-workspace-load-more"><button className="oh-retry" type="button" disabled={busy} onClick={()=>load(tab,true)}>{busy ? "Loading…" : "Load more orders"}</button></div> : null}
     </section>
+    <UnifiedOrderCreatorPopover state={creator} onClose={()=>setCreator(null)}/>
     {selected ? <HandoffOrderDetail key={keyFor(selected)} mode="procurement"
       order={{...selected,type:"Request Products",items:selected.items.map(item=>({...item,productName:item.name,idCode:item.code}))}}
       onClose={close} busy={saving}

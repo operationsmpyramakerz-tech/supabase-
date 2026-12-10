@@ -8,8 +8,13 @@ const detail = read("components/orders/HandoffOrderDetail.jsx");
 
 test("Procurement uses the standard Orders list and opens one shared detail sheet", () => {
   assert.match(client,/operations-orders-list-surface/);
-  assert.match(client,/co-card next-operations-order-card procurement-order-card/);
-  assert.match(client,/<OrderTypeBadge type="Request Products"/);
+  assert.match(client,/<OrderHandoffCard[^>]+type="Request Products"/);
+  assert.match(client,/owner=\{order.requesterName\}/);
+  assert.doesNotMatch(client,/procurement-refresh|Refresh orders|<OrderPriorityBadge/);
+  assert.match(read("components/orders/OrderHandoffClient.jsx"),/<OrderHandoffCard/);
+  const card=read("components/orders/OrderHandoffCard.jsx");
+  assert.match(card, /co-card next-operations-order-card/);
+  assert.match(card, /next-operations-creator-btn/);
   assert.match(client,/<HandoffOrderDetail[^>]*mode="procurement"/);
   assert.doesNotMatch(client,/<ul aria-label=`?\{?`?Missing components/);
 });

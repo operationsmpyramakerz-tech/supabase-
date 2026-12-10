@@ -13,19 +13,10 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primar
   border:1px solid #e2e7ef;border-radius:14px;padding:10px;overflow-wrap:anywhere;
 }
 .procurement-preview li span {font-variant-numeric:tabular-nums;text-align:center;font-weight:800;padding:0 10px}
-.procurement-toolbar {display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-bottom:10px}
-.procurement-toolbar a {margin-right:auto;color:inherit;font-weight:700}
-.procurement-refresh {
-  flex:none;width:40px;height:40px;display:inline-grid;place-items:center;
-  border:1px solid #e2e7ef;border-radius:50%;background:#fff;color:#131823;cursor:pointer;
-}
-.procurement-refresh:disabled {opacity:.55;cursor:default}
-.procurement-order-card .procurement-card-meta {
-  display:flex;flex-direction:column;align-items:flex-end;gap:6px;
-}
+.procurement-toolbar {display:flex;align-items:center;margin-bottom:10px}
+.procurement-toolbar a {color:inherit;font-weight:700}
 .procurement-none {padding:16px;text-align:center}
 :is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-preview li {border-color:#343c4b}
-:is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-refresh {background:#171b24;color:#eef0f4;border-color:#343c4b}
 .procurement-workspace .procurement-toolbar {margin-top:8px}
 .procurement-warehouse-entry {display:flex;justify-content:flex-end;margin:0 0 8px}
 .procurement-warehouse-entry a {

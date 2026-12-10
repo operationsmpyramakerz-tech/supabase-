@@ -48,8 +48,8 @@ export async function procurementOrders(actor, { number = null, cursor = null, t
   return {
     tab: activeTab, cursor: data.cursor || null, canPurchase: data.canPurchase === true, canReceive: data.canReceive === true,
     orders: orders.filter(order=>order.state===activeTab).map(
-      ({ referralId, orderNumber, state, revision, sentAt, purchasedAt, receivedAt, delivery, priority, items }) => ({
-      referralId, orderNumber, state, revision, sentAt, purchasedAt, receivedAt, delivery, priority,
+      ({ referralId, orderNumber, state, revision, sentAt, purchasedAt, receivedAt, delivery, priority, requesterName, items }) => ({
+      referralId, orderNumber, state, revision, sentAt, purchasedAt, receivedAt, delivery, priority, requesterName,
       items: items.map(({ id, name, code, url, qty }) => ({ id, name, code, url: safeHandoffComponentUrl(url), qty })),
     })),
   };

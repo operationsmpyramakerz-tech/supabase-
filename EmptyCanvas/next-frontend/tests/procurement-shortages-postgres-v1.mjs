@@ -127,6 +127,13 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     await assert.rejects(move("buyer",beforePrep,"purchase"),/Procurement edit access required/);
     await assert.rejects(move("purchaser",beforePrep,"receive"),/Warehouse edit access required/);
     assert.equal((await move("warehouse",beforePrep,"receive")).ok,false);
+    const displayMigration = read("2026-12-10-procurement-requester-display-v1.sql");
+    await db.exec(displayMigration); await db.exec(displayMigration);
+    const named=(await statuses()).orders[0];
+    assert.equal(named.requesterName,"Order owner");
+    assert.equal(named.revision,beforePrep.revision); // cosmetic metadata is not a status revision
+    assert.deepEqual(Object.keys(named).sort(), [...Object.keys(beforePrep),"requesterName"].sort());
+
     const held=await warehouse(192);
     const id=held.items[0].id;
     assert.equal((await prepare(192,held.revision,{[id]:1})).ok,true);
@@ -157,6 +164,9 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     assert.equal(delivered.state,"delivered");
     assert.equal(delivered.items[0].qty,1);
     assert.ok(delivered.receivedAt);
+    assert.equal(delivered.requesterName,"Order owner");
+    await db.exec("UPDATE team_members SET name='Renamed owner' WHERE id='owner'");
+    assert.equal((await statuses("buyer","delivered")).orders[0].requesterName,"Order owner");
     assert.equal((await statuses("buyer","any","procurement","192")).orders[0].referralId,delivered.referralId);
     assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_procurement_transition_v1(text,bigint,text,text)','EXECUTE') AS allowed")).rows[0].allowed,false);
 

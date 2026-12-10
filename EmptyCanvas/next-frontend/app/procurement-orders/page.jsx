@@ -20,7 +20,7 @@ export default async function Page({ searchParams }) {
     }
     return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={warehouse ? "/next/warehouse-orders" : PROCUREMENT_PATH}
       bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page"
-      pageStyles={["/next/css/order-handoff-v1.css?v=warehouse-preparation-v13-shared-receipt", "/next/css/procurement-orders-v1.css?v=order-status"]}>
+      pageStyles={["/next/css/order-handoff-v1.css?v=warehouse-preparation-v13-shared-receipt", "/next/css/procurement-orders-v1.css?v=accounts-card"]}>
       <ProcurementOrdersClient key={`${warehouse ? "warehouse" : "procurement"}-${number || "all"}`} initial={initial} number={number} warehouse={warehouse}/>
     </AppShell>;
   } catch (error) {

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
 import OperationsTabMotion from "./OperationsTabMotion";
 import useOrderTabListMotion from "./useOrderTabListMotion";
-import OrderTypeBadge from "./OrderTypeBadge";
+import OrderHandoffCard from "./OrderHandoffCard";
 import ClassicOrderIcon from "./ClassicOrderIcon";
 import AccountsOrderDetail from "./AccountsOrderDetail";
 import WarehouseOrderDetail from "./WarehouseOrderDetail";
@@ -202,21 +202,10 @@ export default function OrderHandoffClient({ mode, initial }) {
     {error ? <div role="alert" className="oh-error"><p>{error}</p><button type="button" className="oh-retry" onClick={()=>refresh()} disabled={loading}>Retry</button></div>:null}
     <section className="operations-orders-list-surface">
       <div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`}>
-        {displayedOrders.map(order=><article key={order.orderNumber} className="co-card next-operations-order-card" role={canOpen?"button":undefined} tabIndex={canOpen?0:undefined} aria-disabled={!canOpen||undefined} aria-busy={opening===order.orderNumber||undefined} aria-label={canOpen?`Open ORD-${order.orderNumber}`:`ORD-${order.orderNumber}`} onClick={()=>openOrder(order)} onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openOrder(order);}}}>
-          <div className="co-top">
-            <div className="co-main">
-              <OrderTypeBadge type={order.type}/>
-              <div className="orders-workspace-order-info">
-                <div className="co-title">ORD-{order.orderNumber}</div>
-                <div className="orders-workspace-user" title={order.owner||"Unknown user"}>{order.owner||"Unknown user"}</div>
-              </div>
-            </div>
-            <div className="next-operations-card-head-actions">
-              <div className="next-operations-card-status"><span className="co-status-btn" style={statusStyle(order, mode)}>{titleFor(order, mode)}</span></div>
-              <button type="button" className="co-creator-btn next-operations-creator-btn" aria-label={`Created by ${order.owner||"Unknown user"}`} onClick={event=>{event.stopPropagation();setCreator({name:order.owner||"Unknown user",placement:creatorPopoverPlacement(event.currentTarget)});}}><span className="next-operations-creator-icon"><ClassicOrderIcon name="user"/></span></button>
-            </div>
-          </div>
-        </article>)}
+        {displayedOrders.map(order=><OrderHandoffCard key={order.orderNumber}
+          number={order.orderNumber} type={order.type} owner={order.owner} canOpen={canOpen}
+          opening={opening===order.orderNumber} status={titleFor(order,mode)} statusStyle={statusStyle(order,mode)}
+          onOpen={()=>openOrder(order)} onCreator={(name,anchor)=>setCreator({name,placement:creatorPopoverPlacement(anchor)})}/>)}
         {!displayedOrders.length && loading ? <OrdersListLoading/> : null}
         {!displayedOrders.length && !loading && !error && !hasMore ? <OrdersEmptyState/> : null}
       </div>
