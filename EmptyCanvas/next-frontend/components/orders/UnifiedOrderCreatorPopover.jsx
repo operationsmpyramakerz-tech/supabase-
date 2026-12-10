@@ -118,10 +118,10 @@ export default function UnifiedOrderCreatorPopover({ state, onClose }) {
           <CreatorRow icon="mail" label="Email" value={email} href={email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? `mailto:${email}` : undefined} />
           <CreatorRow icon="phone" label="Phone" value={phone} href={phone && /^[+\d()\s-]{6,25}$/.test(phone) ? `tel:${phone.replace(/[^+\d]/g, "")}` : undefined} />
           <CreatorRow icon="file-text" label="Employee code" value={employeeCode} />
-          <div className="unified-creator__files">
+          {!state.hideFiles ? <div className="unified-creator__files">
             <div className="unified-creator__files-title"><ClassicOrderIcon name="clipboard" /><span>Files &amp; media</span><span className="unified-creator__files-count">{files.length}</span></div>
             {files.length ? <div className="unified-creator__files-list">{files.map((file, index) => file.url ? <a key={`${index}-${file.name}`} className="unified-creator__file" href={file.url} target="_blank" rel="noopener noreferrer" title={file.name}><ClassicOrderIcon name="file-text" /><span>{file.name}</span><ClassicOrderIcon name="external-link" /></a> : <div className="unified-creator__file unified-creator__file--disabled" key={`${index}-${file.name}`}><ClassicOrderIcon name="file-text" /><span>{file.name}</span></div>)}</div> : <div className="unified-creator__files-empty">No files attached</div>}
-          </div>
+          </div> : null}
         </div>}
     </div>
   </div>;

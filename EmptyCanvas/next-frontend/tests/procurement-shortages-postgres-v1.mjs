@@ -30,7 +30,7 @@ test("one authorized referral per approval, only live shortages, durable scoped 
         (193,'Request Products','owner','Order owner','Duplicate no stock',null,null,null,2,2,2,'In progress','Approved'),
         (193,'Request Products','owner','Order owner','Duplicate no stock',null,null,null,4,4,4,'In progress','Approved');`);
     for (const migration of ["2026-11-18-order-supervision-notifications-v464.sql", "2026-12-01-order-accounts-warehouse-handoff-v1.sql",
-      "2026-12-02-order-handoff-list-pagination-v2.sql", "2026-12-03-order-handoff-legacy-owner-v1.sql", "2026-12-03-warehouse-partial-preparation-v1.sql"]) {
+      "2026-12-02-order-handoff-list-pagination-v2.sql", "2026-12-03-order-handoff-legacy-owner-v1.sql", "2026-12-03-warehouse-partial-preparation-v1.sql", "2026-12-02-order-handoff-exact-read-v1.sql"]) {
       await db.exec(read(migration));
     }
     await db.exec(readFileSync(new URL("../2026-11-24-operations-linked-receipts-v423.sql", import.meta.url), "utf8"));
@@ -238,6 +238,20 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     assert.equal(mixed.items.length,1);
     assert.equal(mixed.items[0].qty,2);
     assert.deepEqual(await pricing("buyer",mixed),{prices:{}});
+    const creatorMigration=read("2026-12-10-order-handoff-creator-v1.sql");
+    await db.exec(creatorMigration);await db.exec(creatorMigration);
+    const creator=(actor,mode,number=null,referral=null,tab=null)=>call("erp_order_handoff_creator_v1",[actor,mode,number,referral,tab]);
+    assert.equal(await creator("accounts","accounts","195"),"owner");
+    assert.equal(await creator("warehouse","warehouse","195"),"owner");
+    assert.equal(await creator("warehouse","warehouse","999"),null);
+    await assert.rejects(creator("buyer","warehouse","195"),/page access required/i);
+    assert.equal(await creator("buyer","procurement",null,final.referralId,"delivered"),"owner");
+    assert.equal(await creator("buyer","procurement",null,mixed.referralId,"not_started"),"owner");
+    assert.equal(await creator("buyer","procurement",null,mixed.referralId,"delivered"),null);
+    assert.equal(await creator("buyer","procurement",null,"999","not_started"),null);
+    await assert.rejects(creator("warehouse","procurement",null,final.referralId,"delivered"),/Procurement Orders access required/);
+    await assert.rejects(creator("viewer","receiving",null,final.referralId,"purchased"),/Warehouse edit access required/);
+    assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_order_handoff_creator_v1(text,text,text,bigint,text)','EXECUTE') allowed")).rows[0].allowed,false);
     const actual=(await history("buyer",final)).events;
     assert.deepEqual(actual.map(e=>e.action),["procurement_referred","procurement_purchased","procurement_received","procurement_purchased","procurement_received"]);
     assert.deepEqual(actual.map(e=>e.actor),["Storekeeper","Purchasing editor","Storekeeper","Purchasing editor","Storekeeper"]);

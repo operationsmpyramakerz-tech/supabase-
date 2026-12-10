@@ -9,7 +9,8 @@ import AccountsOrderDetail from "./AccountsOrderDetail";
 import WarehouseOrderDetail from "./WarehouseOrderDetail";
 import OrdersEmptyState from "./OrdersEmptyState";
 import OrdersListLoading from "./OrdersListLoading";
-import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
+import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
+import HandoffOrderCreatorPopover from "./HandoffOrderCreatorPopover";
 import { warehouseTabOrder } from "../../lib/warehouse-preparation-policy.mjs";
 import { HANDOFF_WORKSPACE_TABS, handoffDisplayState, handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
 
@@ -205,7 +206,9 @@ export default function OrderHandoffClient({ mode, initial }) {
         {displayedOrders.map(order=><OrderHandoffCard key={order.orderNumber}
           number={order.orderNumber} type={order.type} owner={order.owner} canOpen={canOpen}
           opening={opening===order.orderNumber} status={titleFor(order,mode)} statusStyle={statusStyle(order,mode)}
-          onOpen={()=>openOrder(order)} onCreator={(name,anchor)=>setCreator({name,placement:creatorPopoverPlacement(anchor)})}/>)}
+          onOpen={()=>openOrder(order)} onCreator={canOpen ? (name,anchor)=>setCreator({
+            name,placement:creatorPopoverPlacement(anchor),request:{mode,number:String(order.orderNumber)},
+          }) : undefined}/>)}
         {!displayedOrders.length && loading ? <OrdersListLoading/> : null}
         {!displayedOrders.length && !loading && !error && !hasMore ? <OrdersEmptyState/> : null}
       </div>
@@ -214,7 +217,7 @@ export default function OrderHandoffClient({ mode, initial }) {
         <button type="button" className="ro-action-btn ro-action-btn--light" disabled={loading} onClick={()=>refresh({cursor:next,append:true})}>{loading?"Loading…":"Load more orders"}</button>
       </div> : null}
     </section>
-    <UnifiedOrderCreatorPopover state={creator} onClose={()=>setCreator(null)}/>
+    {creator && canOpen ? <HandoffOrderCreatorPopover key={JSON.stringify(creator.request)} creator={creator} onClose={()=>setCreator(null)}/> : null}
     {selected && mode==="accounts" && canOpen ? <AccountsOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve}/> :
       selected && mode==="warehouse" && canOpen ? <WarehouseOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve} onSendToProcurement={sendToProcurement} onClearError={()=>setModalError("")}/>:null}
   </section>;

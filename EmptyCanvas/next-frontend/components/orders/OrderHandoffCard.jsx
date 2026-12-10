@@ -25,10 +25,10 @@ export default function OrderHandoffCard({
       </div>
       <div className="next-operations-card-head-actions">
         <div className="next-operations-card-status"><span className="co-status-btn" style={statusStyle}>{status}</span></div>
-        <button type="button" className="co-creator-btn next-operations-creator-btn" aria-label={`Created by ${name}`}
+        {onCreator ? <button type="button" className="co-creator-btn next-operations-creator-btn" aria-label={`Created by ${name}`}
           onClick={event=>{event.stopPropagation();onCreator?.(name,event.currentTarget);}}>
           <span className="next-operations-creator-icon"><ClassicOrderIcon name="user"/></span>
-        </button>
+        </button> : null}
       </div>
     </div>
   </article>;

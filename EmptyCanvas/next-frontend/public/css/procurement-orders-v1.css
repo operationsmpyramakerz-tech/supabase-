@@ -2,7 +2,10 @@
 body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primary.oh-procurement-button {
   background: #18212e;
 }
-.oh-preparation-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.oh-action-footer.oh-preparation-actions {display:block;width:100%;box-sizing:border-box}
+.oh-action-footer.oh-preparation-actions > div {width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.oh-action-footer.oh-preparation-actions > div > button {width:100%;min-width:0}
+.handoff-detail-dialog .oh-preparation-actions:not(.oh-action-footer) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .oh-preparation-actions .oh-primary {padding:8px 6px;line-height:1.25;overflow-wrap:anywhere}
 .procurement-preview {display:grid;gap:12px;padding:10px 0 18px}
 .procurement-preview h2,.procurement-preview p {margin:0}

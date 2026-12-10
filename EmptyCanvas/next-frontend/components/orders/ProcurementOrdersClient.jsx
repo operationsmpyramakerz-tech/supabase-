@@ -4,7 +4,8 @@ import Link from "next/link";
 import ConnectedOrderStatusTabs from "./ConnectedOrderStatusTabs";
 import OrdersEmptyState from "./OrdersEmptyState";
 import OrderHandoffCard from "./OrderHandoffCard";
-import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
+import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
+import HandoffOrderCreatorPopover from "./HandoffOrderCreatorPopover";
 import HandoffOrderDetail from "./HandoffOrderDetail";
 import OrdersListLoading from "./OrdersListLoading";
 import { PROCUREMENT_TABS, procurementCardState } from "../../lib/procurement-status.mjs";
@@ -107,7 +108,10 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
           return <OrderHandoffCard key={keyFor(order)} number={order.orderNumber} type="Request Products"
             owner={order.requesterName} status={label} statusStyle={status.style}
             onOpen={()=>{setCreator(null);setActionError("");setSelectedNumber(keyFor(order));}}
-            onCreator={(name,anchor)=>setCreator({name,placement:creatorPopoverPlacement(anchor)})}/>;
+            onCreator={(name,anchor)=>setCreator({
+              name,placement:creatorPopoverPlacement(anchor),
+              request:{mode:warehouse ? "receiving" : "procurement",referralId:order.referralId,tab:order.state},
+            })}/>;
         })}
         {!orders.length && busy ? <OrdersListLoading/> : null}
         {!orders.length && !busy && !error && !cursor ? (number
@@ -115,7 +119,7 @@ export default function ProcurementOrdersClient({ initial, number, warehouse = f
       </div>
       {cursor ? <div className="orders-workspace-load-more"><button className="oh-retry" type="button" disabled={busy} onClick={()=>load(tab,true)}>{busy ? "Loading…" : "Load more orders"}</button></div> : null}
     </section>
-    <UnifiedOrderCreatorPopover state={creator} onClose={()=>setCreator(null)}/>
+    {creator ? <HandoffOrderCreatorPopover key={JSON.stringify(creator.request)} creator={creator} onClose={()=>setCreator(null)}/> : null}
     {selected ? <HandoffOrderDetail key={keyFor(selected)} mode="procurement"
       order={{...selected,type:"Request Products",items:selected.items.map(item=>({...item,productName:item.name,idCode:item.code}))}}
       onClose={close} busy={saving}

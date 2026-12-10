@@ -207,6 +207,23 @@ function serializePublicProfile(row = {}) {
   };
 }
 
+// The order workspace passes only an ID verified against the exact order.
+// Do not fall back to fuzzy name matches or include personnel attachments.
+export async function getOrderCreatorPublicContact(id) {
+  const requested = String(id ?? "");
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(requested)) return null;
+  const row = await selectById(teamMembersTable(),requested,{select:"id,name,position,department,profile_picture,phone,email",profileName:"team-members.order-creator-contact"});
+  if (!row || text(valueFor(row,["id","ID"])) !== requested) return null;
+  return {
+    name: text(valueFor(row,["name","full_name","Full Name"])),
+    department: text(valueFor(row,["department","dept"])),
+    position: text(valueFor(row,["position","job_title","Job Title","role"])),
+    email: text(valueFor(row,["email","mail"])),
+    phone: text(valueFor(row,["phone","mobile","phone_number","Phone Number"])),
+    photoUrl: extractUrl(valueFor(row,["profile_picture","profile_picture_url","profile_photo","profile_photo_url","photo","photo_url","avatar","avatar_url","Profile picture","Profile Picture"])),
+  };
+}
+
 function normalizePublicProfileKey(value) {
   return canonical(value).slice(0, 240);
 }

@@ -11,7 +11,7 @@ export default async function OrderHandoffPage({ mode }) {
     let initial;
     try { initial = await loadHandoffWorkspace(account, actor, mode, { tab: HANDOFF_WORKSPACE_TABS[mode][0].key }); }
     catch { initial = { orders: [], canAct: false, error: "Order workflow is unavailable. Verify the database update is installed and your Page Access is enabled." }; }
-    return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={`/next/${mode}-orders`} bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page" pageStyles={["/next/css/order-handoff-v1.css?v=warehouse-preparation-v13-shared-receipt", ...(mode === "warehouse" ? ["/next/css/procurement-orders-v1.css?v=accounts-card"] : [])]}>
+    return <AppShell account={account} title={title} eyebrow="Order fulfillment" activePath={`/next/${mode}-orders`} bodyClass="order-modal-fit-screen operations-orders-page order-handoff-page" pageStyles={["/next/css/order-handoff-v1.css?v=warehouse-preparation-v13-shared-receipt", ...(mode === "warehouse" ? ["/next/css/procurement-orders-v1.css?v=creator-full-footer"] : [])]}>
       {mode === "warehouse" && warehouseOrderPermissions(account).mark_ready ?
         <div className="procurement-warehouse-entry">
           <Link href="/procurement-orders?warehouse=1">Receive Purchases</Link>
