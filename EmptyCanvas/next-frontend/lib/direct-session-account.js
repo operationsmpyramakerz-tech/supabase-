@@ -1,4 +1,5 @@
 import "server-only";
+import { procurementNavigationAliases } from "./navigation-config";
 import { isTrustedLegacyAdmin } from "./admin-identity-policy.mjs";
 
 import crypto from "node:crypto";
@@ -27,7 +28,7 @@ function boundedCacheTtl(rawValue, fallback) {
 const MEMBER_ACCESS_CACHE_TTL_MS = boundedCacheTtl(process.env.DIRECT_AUTH_ACCESS_CACHE_TTL_MS, 15_000);
 const MEMBER_ROW_CACHE_TTL_MS = boundedCacheTtl(process.env.DIRECT_AUTH_MEMBER_CACHE_TTL_MS, 15_000);
 
-const APP_PAGES_COMPACT_SELECT = "id,page_key,page_name,route_path,sort_order";
+const APP_PAGES_COMPACT_SELECT = "id,page_key,page_name,route_path,sort_order,is_active,is_assignable";
 const MEMBER_ACCESS_COMPACT_SELECT = "team_member_id,page_id,access_level,is_enabled";
 const MEMBER_ROW_COMPACT_SELECT = "id,name,position,department,profile_picture,phone,email,employee_code,is_active";
 
@@ -706,6 +707,10 @@ function directPageAccessRows(appPages = [], accessRows = []) {
     const key = text(page.page_key || page.pageKey || access.page_key || access.pageKey);
     const rawName = text(page.page_name || page.pageName || page.name || access.page_name || access.pageName);
     const routePath = text(page.route_path || page.routePath || access.route_path || access.routePath);
+    // Procurement visibility must match its explicit database Page Access
+    // rule; do not apply the legacy access-level fallback to this page.
+    if (key === "procurement-orders" && (page.is_active !== true || page.is_assignable !== true ||
+        !["view", "edit", "admin"].includes(text(access.access_level ?? access.accessLevel).toLowerCase()))) continue;
     const pageName = legacyPageName({ ...page, page_key: key, page_name: rawName, route_path: routePath });
     const aliases = Array.from(new Set([pageName, rawName, key, routePath].filter(Boolean)));
     if (!pageName && !key && !routePath) continue;
@@ -954,7 +959,7 @@ export async function getDirectAccountGateFromSessionContext(context = {}, requi
       : expandUiAliases(
           visiblePageAccess.flatMap((row) => [row.pageName, ...(Array.isArray(row.aliases) ? row.aliases : [])]).filter(Boolean),
         );
-    const visibleAllowedPages = allowedPages.filter(visiblePilotPage);
+    const visibleAllowedPages = procurementNavigationAliases(allowedPages.filter(visiblePilotPage), visiblePageAccess);
     const account = {
       ...freshBaseAccount,
       id: memberId,

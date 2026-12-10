@@ -210,6 +210,7 @@ export default function PersistentAppShell({ initialAccount = null, children }) 
     // entirely (login/PWA/public routes), explicitly clear those persistent
     // body markers so standalone pages retain their original geometry.
     document.body.classList.remove("persistent-app-shell", "next-classic-shell-active", "ops-has-system-cover");
+    setRegistered(null);
   }, [defaults]);
 
   const registerPage = useCallback((config) => {
@@ -243,7 +244,9 @@ export default function PersistentAppShell({ initialAccount = null, children }) 
   if (!defaults) return children;
 
   const liveRegistration = registered?.path === localPath ? registered : null;
-  const account = liveRegistration?.account || cachedAccount || initialAccount || null;
+  // Only the title is route-specific. Keep the last verified navigation
+  // snapshot while the next authenticated page is still loading.
+  const account = liveRegistration?.account || registered?.account || cachedAccount || initialAccount || null;
   const title = liveRegistration?.title || defaults.title;
   const activePath = liveRegistration?.activePath || defaults.activePath || publicPathname(localPath);
   const persistentBodyClass = ["persistent-app-shell", defaults.bodyClass || ""].filter(Boolean).join(" ");

@@ -1,6 +1,13 @@
 // Shared navigation source of truth for the persistent shell and loading chrome.
 // Keep labels, routes and permission aliases here so every page renders the same dock/sidebar.
 
+export const PROCUREMENT_NAV = Object.freeze({
+  label: "Procurement Orders",
+  href: "/next/procurement-orders",
+  icon: "package",
+  permissions: Object.freeze(["Procurement Orders", "procurement-orders", "/procurement-orders", "/next/procurement-orders"]),
+});
+
 export const MODULE_LINKS = [
   { label: "Notifications", href: "/next/notifications", permissions: [], alwaysVisible: true },
   { label: "How it works", href: "/next/how-it-works", permissions: ["How it works", "/how-it-works", "/next/how-it-works"] },
@@ -8,7 +15,7 @@ export const MODULE_LINKS = [
   { label: "Orders Review", href: "/next/orders-review", permissions: ["Orders Review", "/orders-review"] },
   { label: "Accounts Orders", href: "/next/accounts-orders", permissions: ["Accounts Orders", "/accounts-orders", "/next/accounts-orders"] },
   { label: "Warehouse Orders", href: "/next/warehouse-orders", permissions: ["Warehouse Orders", "/warehouse-orders", "/next/warehouse-orders"] },
-  { label: "Procurement Orders", href: "/next/procurement-orders", permissions: ["Procurement Orders", "/procurement-orders", "/next/procurement-orders"] },
+  PROCUREMENT_NAV,
   { label: "Operations Orders", href: "/next/operations-orders", permissions: ["Requested Orders", "Operations Orders", "/operations-orders", "/orders/requested"] },
   { label: "Projects Preparing", href: "/next/projects-preparing", permissions: ["Projects Preparing", "/projects-preparing"] },
   { label: "Maintenance Orders", href: "/next/maintenance-orders", permissions: ["Maintenance Orders", "/maintenance-orders"] },
@@ -37,7 +44,7 @@ export const CLASSIC_MAIN_LINKS = [
   { label: "Orders Review", href: "/next/orders-review", icon: "award", permissions: ["Orders Review", "/orders-review"] },
   { label: "Accounts Orders", href: "/next/accounts-orders", icon: "calculator", permissions: ["Accounts Orders", "/accounts-orders", "/next/accounts-orders"] },
   { label: "Warehouse Orders", href: "/next/warehouse-orders", icon: "warehouse", permissions: ["Warehouse Orders", "/warehouse-orders", "/next/warehouse-orders"] },
-  { label: "Procurement Orders", href: "/next/procurement-orders", icon: "package", permissions: ["Procurement Orders", "/procurement-orders", "/next/procurement-orders"] },
+  PROCUREMENT_NAV,
   { label: "Operations Orders", href: "/next/operations-orders", icon: "users", permissions: ["Requested Orders", "Operations Orders", "/operations-orders", "/orders/requested"] },
   { label: "Projects Preparing", href: "/next/projects-preparing", icon: "folder-check", permissions: ["Projects Preparing", "/projects-preparing"] },
   { label: "Maintenance Orders", href: "/next/maintenance-orders", icon: "tool", permissions: ["Maintenance Orders", "/maintenance-orders"] },
@@ -64,4 +71,14 @@ export function canSeeNavigationLink(link, allowedPages) {
   const allowed = new Set((Array.isArray(allowedPages) ? allowedPages : []).map(normalizeNavigationPermission));
   if (!allowed.size) return false;
   return (link?.permissions || []).some((permission) => allowed.has(normalizeNavigationPermission(permission)));
+}
+
+// This module needs a dedicated Page Access row, even for built-in admins.
+export function procurementNavigationAliases(aliases, pageRows) {
+  const hasGrant = pageRows.some(page => page.pageKey === "procurement-orders" &&
+    page.routePath === PROCUREMENT_NAV.href && page.isEnabled === true &&
+    ["view", "edit", "admin"].includes(page.accessLevel));
+  const otherPages = aliases.filter(value =>
+    !PROCUREMENT_NAV.permissions.some(alias => normalizeNavigationPermission(alias) === normalizeNavigationPermission(value)));
+  return hasGrant ? [...otherPages, ...PROCUREMENT_NAV.permissions] : otherPages;
 }
