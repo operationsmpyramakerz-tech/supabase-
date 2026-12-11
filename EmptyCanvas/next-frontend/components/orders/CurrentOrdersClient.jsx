@@ -19,6 +19,7 @@ import OrdersListLoading from "./OrdersListLoading";
 import CurrentOrderCreatorPopover from "./CurrentOrderCreatorPopover";
 import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
+import { classifyCurrentOrder, CURRENT_ORDER_TABS as STATUS_TABS, DEFAULT_CURRENT_ORDER_TAB, isCurrentOrderExceptionTab } from "../../lib/current-order-stage.mjs";
 import { isPartiallyDeliveredOrder } from "../../lib/order-partial-delivery.mjs";
 
 const loadCurrentOrdersHeavyModals = () => import("./CurrentOrdersHeavyModals");
@@ -27,17 +28,6 @@ const CurrentOrdersHeavyModals = dynamic(loadCurrentOrdersHeavyModals, { ssr: fa
 // Direct route handlers live under the configured /next basePath. Keep the
 // explicit prefix so client requests stay inside the standalone Next deployment.
 const DIRECT_API_BASE = "/next/api";
-
-const STATUS_TABS = [
-  { key: "all", label: "All", icon: "layers" },
-  { key: "under-supervision", label: "Under S.V", icon: "eye" },
-  { key: "approved", label: "Approved", icon: "check-circle" },
-  { key: "rejected", label: "Rejected", icon: "x-circle" },
-  { key: "remaining", label: "Remaining", icon: "pause-circle" },
-  { key: "shipped", label: "Shipping", icon: "truck" },
-  { key: "arrived", label: "Arrived", icon: "check-circle" },
-  { key: "archive", label: "Archive", icon: "archive" },
-];
 
 const ORDER_TYPE_FILTERS = [
   { key: "requestproducts", raw: "Request Products" },
@@ -371,36 +361,6 @@ function groupSearchText(group) {
   ].map(text).join(" ").toLowerCase();
 }
 
-function itemsForCurrentTab(items, tab) {
-  const source = Array.isArray(items) ? items : [];
-  if (tab === "remaining") return source.filter((item) => Math.abs(remainingQuantity(item)) > 1e-9);
-  if (tab === "shipped") return source.filter((item) => Math.abs(receivedQuantity(item)) > 1e-9);
-  if (tab === "arrived") return source.filter((item) => statusTabForItem(item) === "arrived");
-  return source;
-}
-
-function groupsForCurrentTab(groups, orders, tab) {
-  if (tab === "all") return groups;
-  if (tab === "remaining") {
-    return groups.filter((group) => (group.stage === 3 || group.stage === 4) && !isMaintenanceOrder(group.orderType) && group.hasRemaining);
-  }
-  if (tab === "shipped") {
-    return groups.filter((group) => group.stage === 3 && (isMaintenanceOrder(group.orderType) || group.hasReceived));
-  }
-  if (tab === "arrived") {
-    // Keep the full order summary for a mixed delivery, while the detail modal
-    // still scopes component rows to their original Arrived status.
-    return groups.filter((group) => group.items.some((item) => statusTabForItem(item) === "arrived"));
-  }
-  const scopedRows = (Array.isArray(orders) ? orders : []).filter((item) => statusTabForItem(item) === tab);
-  return buildGroups(scopedRows);
-}
-
-function progressIndex(group) {
-  const indexes = group.items.map((item) => Math.min(4, statusIndex(item?.status)));
-  return Math.max(1, ...indexes);
-}
-
 function writeEditTransfer(data, group) {
   try {
     const products = Array.isArray(data?.products) ? data.products : [];
@@ -527,28 +487,31 @@ function TypeFilter({ value, options, onChange, onOpen, loading, error }) {
   );
 }
 
-function MixedStatusPill() {
-  return (
-    <span className="co-status-btn sv-mixed-approval-pill" aria-label="Approved and Rejected">
-      <span className="sv-mixed-approval-pill__part sv-mixed-approval-pill__part--approved">Approved</span>
-      <span className="sv-mixed-approval-pill__part sv-mixed-approval-pill__part--rejected">Rejected</span>
-    </span>
-  );
-}
-
-function StatusPill({ status, className = "co-status-btn", reason = "", onReason }) {
-  const vars = STATUS_COLORS[status] || notionColorVars("default");
+const STAGE_COLORS = {
+  pending: STATUS_COLORS["under-supervision"],
+  progress: STATUS_COLORS.shipped,
+  done: STATUS_COLORS.arrived,
+  rejected: STATUS_COLORS.rejected,
+  archive: STATUS_COLORS.archive,
+  neutral: { bg: "#F3F4F6", fg: "#374151", bd: "#E5E7EB" },
+};
+function StagePill({ stage, reason, onReason }) {
+  const vars = STAGE_COLORS[stage.tone] || STAGE_COLORS.neutral;
   const style = { "--tag-bg": vars.bg, "--tag-fg": vars.fg, "--tag-border": vars.bd };
-  if (status === "rejected" && reason && onReason) {
-    return <button type="button" className={`${className} rejected-reason-trigger`} style={style} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onReason(reason); }}>{statusLabel(status)}</button>;
+  const label = stage.delivered != null
+    ? `${stage.label} · ${formatQuantity(stage.delivered)}/${formatQuantity(stage.total)}`
+    : stage.label;
+  if (stage.tone === "rejected" && reason && onReason) {
+    return <button type="button" className="co-status-btn rejected-reason-trigger" style={style}
+      onClick={event => { event.stopPropagation(); onReason(reason); }}
+      onKeyDown={event => event.stopPropagation()}>{label}</button>;
   }
-  return <span className={className} style={style}>{statusLabel(status)}</span>;
+  return <span className="co-status-btn" style={style}>{label}</span>;
 }
 
-function OrderCard({ group, activeTab, onOpen, onReason, onCreator, onPrefetch, canOpen = true }) {
+function OrderCard({ group, onOpen, onReason, onCreator, onPrefetch, canOpen = true }) {
   const reasons = [...new Set(group.items.map(rejectedReason).filter(Boolean))].join("\n");
-  const mixed = activeTab === "all" && group.stage === 2 && hasMixedApprovedRejected(group.items);
-  const displayStatus = activeTab === "remaining" ? "remaining" : activeTab === "shipped" ? "shipped" : group.status;
+  const stage = group.currentStage;
   const creatorName = text(group.createdByName) || "—";
 
   return (
@@ -556,9 +519,9 @@ function OrderCard({ group, activeTab, onOpen, onReason, onCreator, onPrefetch, 
       className="co-card next-current-order-card"
       role={canOpen ? "button" : undefined}
       tabIndex={canOpen ? 0 : undefined}
-      aria-label={canOpen ? `Open ${group.orderIdLabel}` : group.orderIdLabel}
+      aria-label={`${canOpen ? "Open " : ""}${group.orderIdLabel}: ${stage.label}${stage.detail ? `, ${stage.detail}` : ""}`}
       onPointerEnter={(event) => { if (canOpen && (event.pointerType === "mouse" || event.pointerType === "pen")) onPrefetch(group, true); }} onPointerLeave={() => { if (canOpen) onPrefetch(null, true); }} onFocus={(event) => { if (canOpen && event.target === event.currentTarget) onPrefetch(group); }} onClick={() => { if (canOpen) onOpen(group); }}
-      onKeyDown={(event) => { if (canOpen && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onOpen(group); } }}
+      onKeyDown={(event) => { if (canOpen && event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onOpen(group); } }}
     >
       <div className="co-top">
         <div className="co-main">
@@ -570,7 +533,8 @@ function OrderCard({ group, activeTab, onOpen, onReason, onCreator, onPrefetch, 
         </div>
         <div className="next-current-card-head-actions">
           <div className="next-current-card-status">
-            {mixed ? <MixedStatusPill /> : <StatusPill status={displayStatus} reason={reasons} onReason={onReason} />}
+            <StagePill stage={stage} reason={reasons} onReason={onReason} />
+            {stage.detail ? <span className="next-current-stage-detail">{stage.detail}</span> : null}
           </div>
           <button type="button" className="co-creator-btn next-current-creator-chip" aria-label={`View creator: ${creatorName}`} title={`Created by ${creatorName}`} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onCreator(event.currentTarget, group); }}>
             <span className="next-current-creator-icon"><ClassicOrderIcon name="user" /></span>
@@ -581,32 +545,17 @@ function OrderCard({ group, activeTab, onOpen, onReason, onCreator, onPrefetch, 
   );
 }
 
-function ProgressTrack({ value }) {
-  const icons = ["eye", "activity", "truck", "home"];
-  const safe = Math.min(4, Math.max(1, Number(value) || 1));
-  return (
-    <div className="co-track-pill" role="img" aria-label="Order progress">
-      {icons.map((icon, index) => {
-        const step = index + 1;
-        return (
-          <span className="next-classic-track-fragment" key={icon}>
-            <span className={`co-track-step ${step <= safe ? "is-active" : ""} ${step === safe ? "is-current" : ""}`}><ClassicOrderIcon name={icon} /></span>
-            {step < 4 ? <span className={`co-track-conn ${step < safe ? "is-active" : ""}`} /> : null}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-
-export default function CurrentOrdersClient({ initialOrders = [], initialPageInfo = null, bootstrapWarnings = [], permissions = null, scopePolicy = null, workspaceType = "requestproducts", initialTab = "all", initialQuery = "" }) {
+export default function CurrentOrdersClient({ initialOrders = [], initialPageInfo = null, bootstrapWarnings = [], permissions = null, scopePolicy = null, workspaceType = "requestproducts", initialTab = DEFAULT_CURRENT_ORDER_TAB, initialQuery = "" }) {
   const [creatorPreview, setCreatorPreview] = useState(null);
   const [orders, setOrders] = useState(Array.isArray(initialOrders) ? initialOrders : []);
   const [pageInfo, setPageInfo] = useState(initialPageInfo || { hasMore: false, nextCursor: null, limit: 36 });
   const [listLoading, setListLoading] = useState(false);
-  const [tab, setTab] = useState(initialTab);
+  const [stageTab, setStageTab] = useState(isCurrentOrderExceptionTab(initialTab) ? DEFAULT_CURRENT_ORDER_TAB : initialTab);
+  const [exceptionTab, setExceptionTab] = useState(isCurrentOrderExceptionTab(initialTab) ? initialTab : "");
+  const tab = exceptionTab || stageTab;
+  const setTab = next => { setStageTab(next); setExceptionTab(""); };
   const tabListMotion = useOrderTabListMotion(tab, STATUS_TABS);
+  const [loadedTab, setLoadedTab] = useState(initialTab);
   const type = workspaceType;
   const [query, setQuery] = useState(initialQuery);
   const sortMode = "latest";
@@ -654,7 +603,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (tab === "all") params.delete("tab"); else params.set("tab", tab);
+    params.set("tab", tab);
     params.delete("type"); params.delete("filterType"); params.delete("orderTypeKey");
     if (!query.trim()) params.delete("q"); else params.set("q", query.trim());
     const search = params.toString();
@@ -674,8 +623,11 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
     return () => window.clearTimeout(timer);
   }, [tab, type, query]);
 
-  const allGroups = useMemo(() => buildGroups(orders), [orders]);
-  const statusGroups = useMemo(() => groupsForCurrentTab(allGroups, orders, tab), [allGroups, orders, tab]);
+  const allGroups = useMemo(() => buildGroups(orders).map(group => ({
+    ...group, currentStage: classifyCurrentOrder(group.items),
+  })), [orders]);
+  const statusGroups = useMemo(() => loadedTab === tab
+    ? allGroups.filter(group => group.currentStage.tab === tab) : [], [allGroups, tab, loadedTab]);
 
 
   const visibleGroups = useMemo(() => {
@@ -734,6 +686,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
         return [...map.values()];
       });
       setPageInfo(nextPageInfo);
+      setLoadedTab(tab);
       if (reset) {
         detailsLoaderRef.current.clear();
         ++openRequestRef.current;
@@ -915,20 +868,27 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
       {bootstrapWarnings.length ? <div className="dashboard-notice"><strong>Partial data</strong><span>One resource was not available during the initial load.</span></div> : null}
       {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle" />{notice}</div> : null}
 
-      <OperationsTabMotion active={tab} tabs={STATUS_TABS}>
-        <ConnectedOrderStatusTabs tabs={STATUS_TABS} active={tab} onChange={setTab} label="My Orders status" />
+      <OperationsTabMotion active={stageTab} tabs={STATUS_TABS}>
+        <ConnectedOrderStatusTabs tabs={STATUS_TABS} active={stageTab} onChange={setTab} label="Current Orders stages" />
       </OperationsTabMotion>
+      <div className="next-current-stage-filter">
+        <select aria-label="Order view" value={exceptionTab} onChange={event => setExceptionTab(event.target.value)}>
+          <option value="">Workflow</option>
+          <option value="rejected">Rejected</option>
+          <option value="archive">Archived</option>
+        </select>
+      </div>
 
       <section className="card" id="current-orders">
         
         <div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`} id="orders-list">
-          {visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderCard group={group} canOpen={permissions?.view_details !== false && orderCardAllows(scopePolicy, "details", group)} activeTab={tab} onOpen={openOrderDetails} onPrefetch={prefetchOrderDetails} onReason={(reason) => { void loadCurrentOrdersHeavyModals(); setReasonView(reason); }} onCreator={(anchor, selectedGroup) => { setCreatorPreview({ id: selectedGroup.createdById, name: selectedGroup.createdByName, placement: creatorPopoverPlacement(anchor) }); }} key={group.key} />) : listLoading ? (
+          {visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderCard group={group} canOpen={permissions?.view_details !== false && orderCardAllows(scopePolicy, "details", group)} onOpen={openOrderDetails} onPrefetch={prefetchOrderDetails} onReason={(reason) => { void loadCurrentOrdersHeavyModals(); setReasonView(reason); }} onCreator={(anchor, selectedGroup) => { setCreatorPreview({ id: selectedGroup.createdById, name: selectedGroup.createdByName, placement: creatorPopoverPlacement(anchor) }); }} key={group.key} />) : listLoading ? (
             <OrdersListLoading orderType={workspaceType} />
           ) : (
-            <OrdersEmptyState filtered={tab !== "all" || !!query.trim()} context={"my-orders"} onReset={() => { setTab("all"); setQuery(""); }} />
+            <OrdersEmptyState filtered={!!exceptionTab || !!query.trim()} context={"my-orders"} onReset={() => { setExceptionTab(""); setQuery(""); }} />
           )}
         </div>
-        {pageInfo?.hasMore ? (
+        {loadedTab === tab && pageInfo?.hasMore ? (
           <div style={{ display: "flex", justifyContent: "center", padding: "16px 0 4px" }}>
             <button
               type="button"
@@ -951,7 +911,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
         <CurrentOrdersHeavyModals
           selected={visibleOrder}
           approvalSignatures={signatures}
-          tab={tab}
+          tab="all"
           busy={busy}
           onCloseSelected={closeOrderDetails}
           onAction={beginAction}

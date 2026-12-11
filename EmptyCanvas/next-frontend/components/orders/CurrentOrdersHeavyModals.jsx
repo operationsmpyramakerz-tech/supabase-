@@ -427,13 +427,13 @@ function OrderDetailsModal({ group, approvalSignatures, tab, busy, onClose, onAc
         <OrderProgressTrack stage={orderDetailsProgressStage(group, archived ? 4 : progressIndex(group))} />
 
         <div className="co-modal-body">
-          {!maintenance && (((tab === "shipped" || tab === "arrived") && group.operationsByName) || (tab === "arrived" && group.receiptEntries?.length)) ? (
+          {!maintenance && (group.operationsByName || group.receiptEntries?.length) ? (
             <div className="co-modal-meta">
               <div className="next-operations-meta-pair">
-                  {(tab === "shipped" || tab === "arrived") && group.operationsByName ? (
+                  {group.operationsByName ? (
                     <div className="co-meta-row"><span>Received by</span><strong>{group.operationsByName}</strong></div>
                   ) : null}
-                  {tab === "arrived" && group.receiptEntries?.length ? (
+                  {group.receiptEntries?.length ? (
                     <div className="co-meta-row next-operations-receipt-meta">
                       <span>Receipt photos</span>
                       <strong className="next-operations-receipt-meta__links">

@@ -1,4 +1,5 @@
 // MY_ORDERS_THREE_WORKSPACES_V1
+import { normalizeCurrentOrderTab } from "./current-order-stage.mjs";
 import { OPERATIONS_ORDER_PAGES } from "./operations-order-pages.mjs";
 
 export const MY_ORDER_PAGES = Object.freeze(OPERATIONS_ORDER_PAGES.map(page => Object.freeze({
@@ -13,10 +14,8 @@ export function myOrderPageForPath(value) {
   return MY_ORDER_PAGES.find(page => page.route.slice(5) === path) || null;
 }
 const first = value => Array.isArray(value) ? value[0] : value;
-const TABS = new Set(["all", "under-supervision", "approved", "rejected", "remaining", "shipped", "arrived", "archive"]);
 export function myOrderFilters(params = {}) {
-  const tab = String(first(params.tab) || "all");
-  return { tab: TABS.has(tab) ? tab : "all", query: String(first(params.q) || "").trim() };
+  return { tab: normalizeCurrentOrderTab(first(params.tab)), query: String(first(params.q) || "").trim() };
 }
 export function myOrderExplicitPage(params = {}) {
   return myOrderPageForType(first(params.type ?? params.filterType ?? params.orderTypeKey));

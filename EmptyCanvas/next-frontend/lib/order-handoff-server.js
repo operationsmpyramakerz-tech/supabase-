@@ -99,7 +99,7 @@ export async function decideHandoffOrder(actor, mode, number, revision, quantiti
 
 // Enrich only order numbers already authorized by an existing order
 // loader. The service-only RPC returns states, not other order data.
-export async function attachHandoffStates(items, { timeoutMs } = {}) {
+export async function attachHandoffStates(items, { timeoutMs, signal } = {}) {
   if (!Array.isArray(items) || !items.length) return items;
   const relevant = item => ["requestproducts", "withdrawproducts"].includes(String(item?.orderType || "").toLowerCase().replace(/[^a-z]/g, ""));
   const numbers = [...new Set(items.filter(relevant).map(item => String(item.orderIdNumber || "")).filter(n => /^[1-9]\d{0,9}$/.test(n)))];
@@ -109,14 +109,15 @@ export async function attachHandoffStates(items, { timeoutMs } = {}) {
     for (let i = 0; i < numbers.length; i += 500) {
       const args = { p_numbers: numbers.slice(i, i + 500) };
       let result;
-      try { result = await rpc("erp_order_handoff_pickup_v2", args, { profileName: "orders.handoff.pickup", timeoutMs }); }
+      try { result = await rpc("erp_order_handoff_pickup_v2", args, { profileName: "orders.handoff.pickup", timeoutMs, signal }); }
       catch (failure) {
         if (failure?.status !== 404 || failure?.details?.code !== "PGRST202") throw failure;
-        result = await rpc("erp_order_handoff_status_v1", args, { profileName: "orders.handoff.states", timeoutMs });
+        result = await rpc("erp_order_handoff_status_v1", args, { profileName: "orders.handoff.states", timeoutMs, signal });
       }
       if (result && typeof result === "object" && !Array.isArray(result)) Object.assign(states, result);
     }
-  } catch {
+  } catch (failure) {
+    if (signal?.aborted || failure?.code === "REQUEST_ABORTED" || failure?.name === "AbortError") throw failure;
     // Fail closed in the UI. Existing shipping/delivered orders and
     // maintenance continue to use their former controls.
   }

@@ -33,14 +33,11 @@ test('Operations All and Delivered both use mixed status; unchanged Remaining lo
   assert.match(client, /forceShipping \? "Shipping"/);
 });
 
-test('My Orders cards use group quantity markers and support the mixed status', () => {
+test('My Orders cards display their whole-order classification', () => {
   const client = read('components/orders/CurrentOrdersClient.jsx');
-  assert.match(client, /isPartiallyDeliveredOrder\(\{ stage, hasRemaining, hasReceived/);
-  assert.match(client, /status = "partially-delivered";/);
-  assert.match(client, /"partially-delivered": "Partially Delivered"/);
-  assert.match(client, /"partially-delivered": \{ bg:/);
-  assert.match(client, /\(group.stage === 3 \|\| group.stage === 4\).*group.hasRemaining/);
-  assert.match(client, /if \(tab === "arrived"\) \{[\s\S]*?group.items.some/);
+  assert.match(client, /currentStage: classifyCurrentOrder\(group.items\)/);
+  assert.match(client, /group.currentStage.tab === tab/);
+  assert.match(client, /<StagePill stage=\{stage\}/);
 });
 
 test('My Orders detail line shows Remaining when status is Arrived but remaining qty > 0', () => {
@@ -49,5 +46,5 @@ test('My Orders detail line shows Remaining when status is Arrived but remaining
   assert.match(modal, /\? "remaining"\s*:\s*statusTabForItem\(item\)/);
   assert.match(modal, /if \(stage < 3 \|\| stage >= 5\) return false/);
   const server = read('lib/current-orders-data.js');
-  assert.match(server, /\(stage === 3 \|\| stage === 4\) && !maintenance && hasRemaining/);
+  assert.match(server, /classifyCurrentOrder\(staged\).tab !== cleanTab/);
 });

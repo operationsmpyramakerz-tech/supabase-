@@ -1,6 +1,7 @@
 // MY_ORDERS_THREE_WORKSPACES_V1
 import { redirect } from "next/navigation";
 import { myOrderExplicitPage, myOrderFilters, myOrderLegacyDestination, myOrderPageForType } from "../../lib/my-order-pages.mjs";
+import { classifyCurrentOrder, isCurrentOrderLegacyTab } from "../../lib/current-order-stage.mjs";
 import AppShell from "../../components/AppShell";
 import CurrentOrdersClient from "../../components/orders/CurrentOrdersClient";
 import { getLegacyAccountGate } from "../../lib/products-auth";
@@ -32,6 +33,10 @@ function UnavailableState({ message, forbidden = false, activePath = "/next/orde
 export default async function CurrentOrdersPage({ workspace = null, searchParams } = {}) {
   const params = await Promise.resolve(searchParams || {});
   const { tab, query } = myOrderFilters(params);
+  const requestedTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  // Old notifications link an exact ORD number, sometimes with an outdated
+  // status. Locate that authorized order in its current bucket.
+  const locate = /^(?:ORD[ -]*)?\d+$/i.test(query) && (!requestedTab || isCurrentOrderLegacyTab(requestedTab));
   const activePath = workspace?.route || "/next/orders";
   const title = workspace?.label || "My Orders";
   // Preserve old bookmarks with an explicit type; resolve old order-number
@@ -68,7 +73,7 @@ export default async function CurrentOrdersPage({ workspace = null, searchParams
     redirect(myOrderLegacyDestination(params, matched));
   }
 
-  const directResult = await loadCurrentOrdersInitialPage({ account: gate.account, type: workspace.type, tab, query })
+  const directResult = await loadCurrentOrdersInitialPage({ account: gate.account, type: workspace.type, tab: locate ? "all" : tab, query })
     .then((payload) => ({ payload, error: null }))
     .catch((error) => ({ payload: null, error }));
   const ordersPayload = directResult?.payload;
@@ -83,6 +88,7 @@ export default async function CurrentOrdersPage({ workspace = null, searchParams
   const orders = Array.isArray(ordersPayload)
     ? ordersPayload
     : (Array.isArray(ordersPayload?.items) ? ordersPayload.items : []);
+  const initialTab = locate && orders.length ? classifyCurrentOrder(orders).tab : tab;
   const pageInfo = !Array.isArray(ordersPayload) && ordersPayload?.pageInfo ? ordersPayload.pageInfo : null;
 
   return (
@@ -94,9 +100,9 @@ export default async function CurrentOrdersPage({ workspace = null, searchParams
       bodyClass="order-modal-fit-screen current-orders-page"
     >
       <CurrentOrdersClient
-        key={JSON.stringify([workspace.type, tab, query])}
+        key={JSON.stringify([workspace.type, initialTab, query])}
         workspaceType={workspace.type}
-        initialTab={tab}
+        initialTab={initialTab}
         initialQuery={query}
         initialOrders={Array.isArray(orders) ? orders : []}
         initialPageInfo={pageInfo}

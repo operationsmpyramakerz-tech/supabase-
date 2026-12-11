@@ -4,7 +4,7 @@ import { archiveWithHistory } from "./order-archive-history";
 import { performAtomicOrderAction, useAtomicOrderActions } from "./order-atomic-actions";
 import { performance } from "node:perf_hooks";
 
-import { deleteByIds, isSupabaseConfigured, select, updateById, updateByIds } from "./supabase-rest";
+import { deleteByIds, isSupabaseConfigured, rpc, select, updateById, updateByIds } from "./supabase-rest";
 import { invalidateLegacyOperationsCaches, serializeOperationsCompactSummaryRow } from "./operations-orders-data";
 import { loadRawOrderRowsByIds, serializeOperationsOrderDetail } from "./order-details-data";
 import { enrichMaintenanceDetailProducts } from "./maintenance-detail-enrichment";
@@ -17,6 +17,8 @@ import { orderActionAllowed } from "./current-shopping-action-permissions.mjs";
 import { resolveOrderScope } from "./order-data-scope";
 import { canViewMyOrderRow } from "./my-orders-owner-visibility.mjs";
 import { isCompleteOrderSelection } from "./order-action-selection.mjs";
+import { classifyCurrentOrder, normalizeCurrentOrderTab } from "./current-order-stage.mjs";
+import { attachHandoffStates } from "./order-handoff-server";
 
 const PAGE_LIMIT = 36;
 const PAGE_MAX = 80;
@@ -69,12 +71,6 @@ function num(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function finite(value, fallback = 0) {
-  if (value === null || value === undefined || value === "") return fallback;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
 function tableName() {
   return text(process.env.SUPABASE_ORDERS_TABLE) || "orders";
 }
@@ -124,73 +120,11 @@ function statusIndex(value) {
   return 1;
 }
 
-function approvalState(value) {
-  const state = norm(value).replace(/[_.-]+/g, " ");
-  if (state.includes("reject")) return "rejected";
-  if (state.includes("approv")) return "approved";
-  return "";
-}
-
-function receivedQuantity(item) {
-  const value = item?.quantityReceived ?? item?.quantity_received_by_operations;
-  if (value === null || value === undefined || value === "") return 0;
-  return finite(value);
-}
-
-function baseQuantity(item) {
-  const edited = item?.quantityEditedBySupervisor ?? item?.quantity_edited_by_supervisor ?? item?.quantityProgress ?? item?.quantity_progress;
-  if (edited !== null && edited !== undefined && edited !== "") return finite(edited);
-  const original = item?.quantityRequested ?? item?.quantity_requested;
-  if (original !== null && original !== undefined && original !== "") return finite(original);
-  return finite(item?.quantity);
-}
-
-function remainingQuantity(item) {
-  const base = baseQuantity(item);
-  const received = receivedQuantity(item);
-  const storedRaw = item?.quantityRemaining ?? item?.quantity_remaining;
-  const stored = storedRaw === null || storedRaw === undefined || storedRaw === "" ? null : finite(storedRaw);
-  const edited = Boolean(item?.quantityReceivedEdited ?? item?.quantity_received_edited);
-  if (stored !== null) {
-    if (!edited && Math.abs(base) > 1e-9 && Math.abs(received) < 1e-9 && Math.abs(stored) < 1e-9) return base;
-    return stored;
-  }
-  return base - received;
-}
-
-function isMaintenanceOrder(value) {
-  return orderTypeKey(value) === "requestmaintenance";
-}
-
-function rejectedReason(item) {
-  return text(item?.rejectedReason ?? item?.rejected_reason);
-}
-
-function statusTabForItem(item) {
-  const idx = statusIndex(item?.status);
-  const supervisor = approvalState(item?.svApproval ?? item?.sv_approval);
-  const operations = approvalState(item?.operationsApproval ?? item?.operations_approval);
-
-  if (idx >= 5) return "archive";
-  if (supervisor === "rejected" || operations === "rejected" || rejectedReason(item)) return "rejected";
-  if (idx >= 4) return "arrived";
-  if (idx >= 3) return "shipped";
-  if (supervisor === "approved" || operations === "approved" || idx >= 2) return "approved";
-  return "under-supervision";
-}
-
-function groupMatchesTab(items = [], tab = "all") {
-  const cleanTab = String(tab || "all").trim().toLowerCase();
-  if (cleanTab === "all") return true;
-  if (cleanTab === "remaining" || cleanTab === "shipped") {
-    const stage = Math.max(1, ...items.map((item) => statusIndex(item?.status)));
-    const hasRemaining = items.some((item) => Math.abs(remainingQuantity(item)) > 1e-9);
-    const hasReceived = items.some((item) => Math.abs(receivedQuantity(item)) > 1e-9);
-    const maintenance = isMaintenanceOrder(items?.[0]?.orderType);
-    if (cleanTab === "remaining") return (stage === 3 || stage === 4) && !maintenance && hasRemaining;
-    return stage === 3 && (maintenance || hasReceived);
-  }
-  return items.some((item) => statusTabForItem(item) === cleanTab);
+function fallbackStage(item) {
+  if (!item?.withdrawalReturn || item.handoffState === "withdrawal_closed") return item?.handoffState || "unavailable";
+  if (Number(item.withdrawalTransitQty) > 0) return "withdrawal_receiving";
+  if (Number(item.warehouseReadyQty) > 0) return "withdrawal_pickup";
+  return "withdrawal_received";
 }
 
 function groupSearchText(items = []) {
@@ -352,6 +286,8 @@ export async function loadCurrentOrdersPage({
   let nextCursor = pageCursor(cursor);
   let hasMore = true;
   let loops = 0;
+  let stageRpcMissing = false;
+  const cleanTab = tab === "all" ? "all" : normalizeCurrentOrderTab(tab);
 
   while (outputGroups.length < safeLimit && hasMore && loops < 20) {
     loops += 1;
@@ -418,8 +354,51 @@ export async function loadCurrentOrdersPage({
       loadRows: (numbers, loadSignal) => rowsByNumbers(numbers, loadSignal, localSearchFallback),
       profileName: "orders.current.summary-window",
       signal,
-      consumeRows: ({ numbers, rows }) => {
+      consumeRows: async ({ numbers, rows }) => {
         const groups = groupRows(rows, account, localSearchFallback, resolved);
+        for (const [number, items] of groups) {
+          if ((cleanType && cleanType !== "all" && orderTypeKey(items[0]?.orderType || "") !== cleanType)
+            || (needle && !groupSearchText(items).includes(needle))) groups.delete(number);
+        }
+        // Resolve the workflow only after the complete order passed the same
+        // ownership and search checks as the list. Batch per pagination window.
+        const stages = new Map();
+        if (cleanTab !== "rejected" && cleanTab !== "archive") {
+          const numbersForStage = [...groups].filter(([, items]) =>
+            ["requestproducts", "withdrawproducts"].includes(orderTypeKey(items[0]?.orderType))
+            && !["rejected", "archive"].includes(classifyCurrentOrder(items).tab)
+          ).map(([number]) => String(number)).filter(number => /^[1-9]\d{0,9}$/.test(number));
+          if (numbersForStage.length) {
+            if (!stageRpcMissing) {
+              try {
+                const data = await rpc("erp_current_order_stages_v1", { p_numbers: numbersForStage },
+                  { profileName: "orders.current.stages", timeoutMs: 3000, signal });
+                for (const number of numbersForStage) {
+                  const snapshot = data?.[number];
+                  if (typeof snapshot?.state === "string") stages.set(Number(number), {
+                    state: snapshot.state,
+                    ...(snapshot.procurement === "waiting" || snapshot.procurement === "incoming"
+                      ? { procurement: snapshot.procurement } : {}),
+                  });
+                }
+              } catch (error) {
+                if (signal?.aborted || error?.code === "REQUEST_ABORTED" || error?.name === "AbortError") throw error;
+                stageRpcMissing = true;
+              }
+            }
+            const missing = numbersForStage.filter(number => !stages.has(Number(number)));
+            if (missing.length) {
+              const fallback = await attachHandoffStates(missing.flatMap(number => groups.get(Number(number))), { timeoutMs: 2500, signal });
+              const fallbackByOrder = new Map();
+              for (const item of fallback) {
+                const q = fallbackByOrder.get(item.orderIdNumber) || [];
+                q.push(fallbackStage(item)); fallbackByOrder.set(item.orderIdNumber, q);
+              }
+              for (const [number, states] of fallbackByOrder) stages.set(number, { state:
+                ["withdrawal_closed", "withdrawal_receiving", "withdrawal_pickup", "withdrawal_received"].find(state => states.includes(state)) || states[0] });
+            }
+          }
+        }
         let processedCandidates = 0;
         let matchedGroups = 0;
 
@@ -427,10 +406,11 @@ export async function loadCurrentOrdersPage({
           processedCandidates += 1;
           nextCursor = orderNumber;
           const items = groups.get(orderNumber) || [];
-          if (!items.length || !groupMatchesTab(items, tab)) continue;
-          if (cleanType && cleanType !== "all" && orderTypeKey(items[0]?.orderType || "") !== cleanType) continue;
-          if (needle && !groupSearchText(items).includes(needle)) continue;
-          outputGroups.push({ orderNumber, items });
+          if (!items.length) continue;
+          const snapshot = stages.get(orderNumber);
+          const staged = snapshot ? [{ ...items[0], currentStageSnapshot: snapshot }, ...items.slice(1)] : items;
+          if (cleanTab !== "all" && classifyCurrentOrder(staged).tab !== cleanTab) continue;
+          outputGroups.push({ orderNumber, items: staged });
           matchedGroups += 1;
           if (outputGroups.length >= safeLimit) break;
         }

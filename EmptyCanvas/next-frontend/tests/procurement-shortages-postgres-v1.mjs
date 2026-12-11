@@ -274,6 +274,18 @@ test("one authorized referral per approval, only live shortages, durable scoped 
       assert.equal((await call("erp_order_handoff_decide_v1",["accounts","accounts",String(n),(await exact("accounts",n)).revision])).ok,true);
       if (n!==198) assert.equal((await send(n,(await warehouse(n)).revision)).ok,true);
     }
+    await db.exec(read("2026-12-08-withdrawal-return-workflow-v1.sql"));
+    const stageMigration=read("2026-12-11-current-order-stage-v1.sql");
+    await db.exec(stageMigration); await db.exec(stageMigration);
+    const stage=async n=>(await call("erp_current_order_stages_v1",[[String(n)]]))[String(n)];
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      const permission = await db.query("SELECT has_function_privilege($1,'public.erp_current_order_stages_v1(text[])','EXECUTE') allowed", [role]);
+      assert.equal(permission.rows[0].allowed, role === "service_role");
+    }
+    assert.deepEqual(await call("erp_current_order_stages_v1",[Array(101).fill("194")]),{});
+    assert.deepEqual(await stage(196),{state:"preparing",procurement:"waiting"});
+    assert.deepEqual(await stage(198),{state:"preparing"});
+    assert.equal((await stage(191)).state,"withdrawal_pickup");
     const view=(n,state)=>panel("buyer","procurement",state,String(n));
     const outstanding=await view(196,"not_started");
     const wire=outstanding.items.find(i=>i.code==="W-1").id;
@@ -305,6 +317,17 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     assert.equal((await ready(warehouseNext,{[real]:2.25})).ok,false);
     assert.equal((await ready(await warehouse(196),{[real]:2.75})).procurementReceived,true);
     assert.equal(await view(196,"purchased"),undefined);
+    assert.deepEqual(await stage(196),{state:"ready",procurement:"waiting"}); // unrelated shortage remains
+    await db.exec(`INSERT INTO orders(order_number,order_type,team_member_id,team_member_name,product_name,product_id,quantity_requested,quantity_progress,quantity_remaining,status,sv_approval)
+     VALUES(205,'Request Products','owner','Owner','New relay','NR2',2,2,2,'In progress','Approved')`);
+    assert.equal((await call("erp_order_handoff_decide_v1",["accounts","accounts","205",(await exact("accounts",205)).revision])).ok,true);
+    assert.equal((await send(205,(await warehouse(205)).revision)).ok,true);
+    const need205=await view(205,"not_started");
+    assert.equal((await change("purchaser",need205,"purchase",{[need205.items[0].id]:2})).ok,true);
+    assert.deepEqual(await stage(205),{state:"preparing",procurement:"incoming"});
+    const stocked205=await warehouse(205);
+    assert.equal((await ready(stocked205,{[stocked205.items[0].id]:2})).ok,true);
+    assert.deepEqual(await stage(205),{state:"ready"});
     const delivered196=await view(196,"delivered");
     assert.deepEqual(delivered196.items.map(i=>i.qty),[4.5]); // .5 ordinary stock, not recorded as bought/received
     assert.deepEqual((await history("buyer",delivered196)).events.map(e=>e.action),
