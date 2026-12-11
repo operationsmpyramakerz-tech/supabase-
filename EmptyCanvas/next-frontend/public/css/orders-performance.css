@@ -1411,23 +1411,27 @@ html[data-theme="light"] body.current-orders-page.next-classic-shell-active .cla
   box-shadow: none !important;
 }
 
-/* Current Orders: exceptions are a view filter, not workflow tabs. */
-body.current-orders-page .next-current-stage-filter {
+/* Current Orders: only Done exposes links to the separate closed views. */
+body.current-orders-page .next-current-closed-views {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  margin: 0 0 8px;
+  gap: 0 12px;
+  padding-inline: 8px;
+  margin-bottom: 4px;
 }
-body.current-orders-page .next-current-stage-filter select {
-  min-height: 34px;
-  max-width: 100%;
-  padding: 0 9px;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  background: #fff;
+body.current-orders-page .next-current-closed-views button {
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
   color: #374151;
-  font-family: inherit;
+  font: inherit;
   font-size: 12px;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 body.current-orders-page .next-classic-orders-parity .next-current-order-card .next-current-card-status {
   flex-direction: column;

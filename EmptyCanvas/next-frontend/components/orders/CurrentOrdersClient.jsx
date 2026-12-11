@@ -550,7 +550,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
   const [orders, setOrders] = useState(Array.isArray(initialOrders) ? initialOrders : []);
   const [pageInfo, setPageInfo] = useState(initialPageInfo || { hasMore: false, nextCursor: null, limit: 36 });
   const [listLoading, setListLoading] = useState(false);
-  const [stageTab, setStageTab] = useState(isCurrentOrderExceptionTab(initialTab) ? DEFAULT_CURRENT_ORDER_TAB : initialTab);
+  const [stageTab, setStageTab] = useState(isCurrentOrderExceptionTab(initialTab) ? "done" : initialTab);
   const [exceptionTab, setExceptionTab] = useState(isCurrentOrderExceptionTab(initialTab) ? initialTab : "");
   const tab = exceptionTab || stageTab;
   const setTab = next => { setStageTab(next); setExceptionTab(""); };
@@ -871,16 +871,19 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
       <OperationsTabMotion active={stageTab} tabs={STATUS_TABS}>
         <ConnectedOrderStatusTabs tabs={STATUS_TABS} active={stageTab} onChange={setTab} label="Current Orders stages" />
       </OperationsTabMotion>
-      <div className="next-current-stage-filter">
-        <select aria-label="Order view" value={exceptionTab} onChange={event => setExceptionTab(event.target.value)}>
-          <option value="">Workflow</option>
-          <option value="rejected">Rejected</option>
-          <option value="archive">Archived</option>
-        </select>
-      </div>
-
       <section className="card" id="current-orders">
-        
+        {stageTab === "done" ? (
+          <div className="next-current-closed-views" role="group" aria-label="Closed order views">
+            {exceptionTab ? (
+              <button type="button" onClick={() => setExceptionTab("")}>Back to Done</button>
+            ) : (
+              <>
+                <button type="button" onClick={() => setExceptionTab("rejected")}>Rejected</button>
+                <button type="button" onClick={() => setExceptionTab("archive")}>Archived</button>
+              </>
+            )}
+          </div>
+        ) : null}
         <div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`} id="orders-list">
           {visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderCard group={group} canOpen={permissions?.view_details !== false && orderCardAllows(scopePolicy, "details", group)} onOpen={openOrderDetails} onPrefetch={prefetchOrderDetails} onReason={(reason) => { void loadCurrentOrdersHeavyModals(); setReasonView(reason); }} onCreator={(anchor, selectedGroup) => { setCreatorPreview({ id: selectedGroup.createdById, name: selectedGroup.createdByName, placement: creatorPopoverPlacement(anchor) }); }} key={group.key} />) : listLoading ? (
             <OrdersListLoading orderType={workspaceType} />
