@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CLASSIC_MAIN_LINKS, MODULE_LINKS, PROCUREMENT_NAV, canSeeNavigationLink, procurementNavigationAliases } from "../lib/navigation-config.js";
+import { CLASSIC_MAIN_LINKS, MODULE_LINKS, PROCUREMENT_NAV, PROCUREMENT_STOCK_IN_PATH, canSeeNavigationLink, procurementNavigationAliases } from "../lib/navigation-config.js";
 
 const grant = { pageKey: "procurement-orders", routePath: "/next/procurement-orders", accessLevel: "view", isEnabled: true };
 const base = ["Home", "Accounts Orders", "Warehouse Orders"];
@@ -36,4 +36,16 @@ test("Procurement uses only the shared chrome gate; page data still needs both s
   assert.match(route, /await procurementGate\(\)/);
   assert.match(server, /getDirectAccountGate\(\[PROCUREMENT_TITLE\]\)/);
   assert.match(server, /rpc\("erp_procurement_orders_v3"/);
+});
+
+test("the approved Stock In glyph is shared by the Procurement header, dock and loading dock only", () => {
+  assert.equal(PROCUREMENT_NAV.icon, "stock-in");
+  assert.match(PROCUREMENT_STOCK_IN_PATH, /M12 2\.5v6/);
+  assert.equal(CLASSIC_MAIN_LINKS.filter(link => link.icon === "stock-in").length, 1);
+  assert.equal(CLASSIC_MAIN_LINKS.find(link => link.href === "/next/warehouse-orders").icon, "warehouse");
+  const read = path => readFileSync(new URL("../"+path, import.meta.url), "utf8");
+  const shell = read("components/AppShell.jsx");
+  const loading = read("components/ClassicStableLoadingChrome.jsx");
+  for (const src of [shell, loading]) assert.match(src, /"stock-in": <path d=\{PROCUREMENT_STOCK_IN_PATH\}/);
+  assert.match(shell, /\[PROCUREMENT_NAV\.label\]: PROCUREMENT_NAV\.icon/);
 });

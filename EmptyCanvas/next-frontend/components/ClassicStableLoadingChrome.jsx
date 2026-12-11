@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { BodyClassSync, ClassicMobileDockStructure, ClassicSidebarViewportKeeper } from "./ClassicShellControls";
 import { getLegacyAccountGate } from "../lib/products-auth";
 import ClassicStableLoadingNavItem from "./ClassicStableLoadingNavItem";
-import { CLASSIC_MAIN_LINKS, canSeeNavigationLink } from "../lib/navigation-config";
+import { CLASSIC_MAIN_LINKS, PROCUREMENT_STOCK_IN_PATH, canSeeNavigationLink } from "../lib/navigation-config";
 
 const ALLOWED_PAGES_COOKIE = "ops_ui_allowed_pages_v1";
 const PROFILE_URL_COOKIE = "ops_ui_profile_url_v1";
@@ -28,6 +28,7 @@ function ClassicIcon({ name }) {
     "file-text": <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>,
     "dollar-sign": <><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"/></>,
     calculator: <><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 10h1M12 10h1M16 10h.01M8 14h1M12 14h1M16 14h.01M8 18h1M12 18h1M16 18h.01"/></>,
+    "stock-in": <path d={PROCUREMENT_STOCK_IN_PATH}/>,
     warehouse: <path d="M3 21V8l9-5 9 5v13H3M7 21V12h10v9M7 16h10M7 19h10"/>,
     "credit-card": <><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></>,
     "git-branch": <><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></>,

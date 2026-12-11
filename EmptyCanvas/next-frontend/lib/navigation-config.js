@@ -1,10 +1,13 @@
 // Shared navigation source of truth for the persistent shell and loading chrome.
 // Keep labels, routes and permission aliases here so every page renders the same dock/sidebar.
 
+// Stock In silhouette selected for the Procurement header and dock.
+export const PROCUREMENT_STOCK_IN_PATH = "M4 12v8a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 20v-8M2.5 11.5h19M5 8 2.5 11.5M19 8l2.5 3.5M10 16h4M12 2.5v6m-2.5-2.5L12 8.5 14.5 6";
+
 export const PROCUREMENT_NAV = Object.freeze({
   label: "Procurement Orders",
   href: "/next/procurement-orders",
-  icon: "package",
+  icon: "stock-in",
   permissions: Object.freeze(["Procurement Orders", "procurement-orders", "/procurement-orders", "/next/procurement-orders"]),
 });
 
