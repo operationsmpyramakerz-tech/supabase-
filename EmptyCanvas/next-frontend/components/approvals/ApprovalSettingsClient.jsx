@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { APPROVAL_MODES } from "../../lib/approval-settings-policy.mjs";
 import styles from "./ApprovalSettings.module.css";
 
@@ -30,9 +31,6 @@ function SettingsIcon({name}) {
     down:<path d="m6 9 6 6 6-6"/>,
     x:<path d="m6 6 12 12M18 6 6 18"/>,
     shield:<><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>,
-    refresh:<><path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/></>,
-    list:<><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></>,
-    optional:<><circle cx="12" cy="12" r="9"/><path d="m6 18 12-12"/></>,
     single:<><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2Z"/></>,
     sequential:<><circle cx="5" cy="18" r="3"/><circle cx="12" cy="6" r="3"/><circle cx="20" cy="12" r="3"/><path d="m6.5 15.4 4-6.8m4 0 3 2"/></>,
     parallel:<><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M12 8v3m-7 5v-2l7-3 7 3v2"/></>,
@@ -56,7 +54,7 @@ async function settingsRequest(options={}) {
   return data;
 }
 
-export default function ApprovalSettingsClient() {
+export default function ApprovalSettingsClient({ page }) {
   const [rules,setRules]=useState([]);
   const [members,setMembers]=useState([]);
   const [selected,setSelected]=useState("");
@@ -65,25 +63,15 @@ export default function ApprovalSettingsClient() {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
-  const [search,setSearch]=useState("");
   const [memberSearch,setMemberSearch]=useState("");
   const [historyOpen,setHistoryOpen]=useState(false);
   const dialogRef=useRef(null);
   const titleId=useId();
 
-  const rule=rules.find(row=>row.actionKey===selected);
+  const pageRules=rules.filter(row=>page.actions.includes(row.actionKey));
+  const rule=pageRules.find(row=>row.actionKey===selected);
   const changed=!!rule&&!!draft&&JSON.stringify(draft)!==JSON.stringify(draftFrom(rule));
   const byId=useMemo(()=>new Map(members.map(member=>[member.id,member])),[members]);
-  const grouped=useMemo(()=>{
-    const map=new Map(),q=search.trim().toLowerCase();
-    for(const row of rules) {
-      if(q&&!((row.module+" "+row.title).toLowerCase().includes(q)))continue;
-      if(!map.has(row.module))map.set(row.module,[]);
-      map.get(row.module).push(row);
-    }
-    return [...map];
-  },[rules,search]);
-
   useEffect(()=>{
     let live=true;
     settingsRequest().then(data=>{
@@ -106,7 +94,7 @@ export default function ApprovalSettingsClient() {
     setSelected(row.actionKey);setDraft(draftFrom(row));setMemberSearch("");setError("");setNotice("");setHistoryOpen(false);
   }
   function closeEditor(){
-    if(busy)return;
+    if(busy || (changed && !window.confirm("Discard unsaved workflow changes?")))return;
     dialogRef.current?.close();
     setSelected("");setDraft(null);setMemberSearch("");setError("");setNotice("");setHistoryOpen(false);
   }
@@ -132,6 +120,7 @@ export default function ApprovalSettingsClient() {
   }
   async function save(event) {
     event.preventDefault();
+    event.stopPropagation();
     if(!draft||!changed||busy)return;
     if(draft.requireSignature&&!draft.memberIds.length){setError("Add at least one approver to require a signature.");return;}
     if(draft.memberIds.some(id=>!byId.has(id))){setError("Remove unavailable approvers before saving.");return;}
@@ -147,41 +136,23 @@ export default function ApprovalSettingsClient() {
   const missing=draft?.memberIds.some(id=>!byId.has(id));
   const candidates=draft?members.filter(member=>!draft.memberIds.includes(member.id)&&
     (member.name+" "+member.department).toLowerCase().includes(memberSearch.toLowerCase().trim())).slice(0,12):[];
-  const enabledCount=rules.filter(item=>item.requireSignature).length;
-
-  return <div className={styles.root}>
-    <div className={styles.heading}>
-      <h1>Approval Settings</h1>
-      <button className={styles.refresh} type="button" onClick={refresh} disabled={loading||busy} title="Refresh settings" aria-label="Refresh settings"><SettingsIcon name="refresh"/></button>
-    </div>
-    <div className={styles.metrics}>
-      <div><SettingsIcon name="list"/><span>Operations</span><strong>{loading?"—":rules.length}</strong></div>
-      <div><SettingsIcon name="shield"/><span>Signature required</span><strong>{loading?"—":enabledCount}</strong></div>
-      <div><SettingsIcon name="optional"/><span>Not required</span><strong>{loading?"—":rules.length-enabledCount}</strong></div>
-    </div>
+  return <section className={styles.root+" "+styles.embedded} aria-label={page.title + " approval workflows"}>
     {error&&!selected?<p className={styles.error} role="alert">{error}</p>:null}
-    {loading?<div className={styles.loading} role="status">Loading approval settings…</div>:null}
-    {!loading&&(!rules.length)?<div className={styles.loading}>No rules are available. Use Refresh to try again.</div>:null}
-    {!loading&&rules.length>0&&<div className={styles.layout}>
-      <section className={styles.operationList} aria-label="Approval operations">
-        <div className={styles.panelTitle}><h2>Operations</h2><span>{rules.length}</span></div>
-        <label className={styles.search}><SettingsIcon name="search"/><input aria-label="Search operations" placeholder="Search operations" value={search} onChange={event=>setSearch(event.target.value)}/></label>
-        {grouped.map(([module,items])=><div className={styles.group} key={module}><h3>{module}</h3>
-          {items.map(item=><button type="button" key={item.actionKey} className={styles.operation} data-active={selected===item.actionKey} aria-haspopup="dialog" disabled={busy} onClick={()=>pickRule(item)}>
-            <span className={styles.operationIcon}><SettingsIcon name={operationIcons[item.actionKey]||"signature"}/></span>
-            <div><strong>{item.title}</strong><small className={styles.ruleBadge} data-enabled={item.requireSignature}>{item.requireSignature?"Signature required":"Not required"}</small></div><SettingsIcon name="arrow"/>
-          </button>)}
-        </div>)}
-        {grouped.length===0&&<p className={styles.muted}>No matching operations.</p>}
-      </section>
-    </div>}
-    {draft&&rule&&<dialog ref={dialogRef} className={styles.dialog} aria-labelledby={titleId} onCancel={event=>{event.preventDefault();closeEditor();}}>
+    {loading?<p className={styles.loading} role="status">Loading approval workflows…</p>:null}
+    {!loading&&pageRules.map(item=><button type="button" key={item.actionKey} className={styles.operation} aria-haspopup="dialog" onClick={()=>pickRule(item)}>
+      <span className={styles.operationIcon}><SettingsIcon name={operationIcons[item.actionKey]||"signature"}/></span>
+      <div><strong>{item.title}</strong><small className={styles.ruleBadge} data-enabled={item.requireSignature}>{item.requireSignature ? modeTitle(item.mode)+" · Signature required" : "Signature not required"}</small></div><SettingsIcon name="arrow"/>
+    </button>)}
+    {!loading&&!pageRules.length&&<p className={styles.muted}>No workflow rules are available for this page.</p>}
+    {!loading&&error&&!selected&&<button type="button" className={styles.cancel} onClick={refresh}>Retry</button>}
+    {draft&&rule&&createPortal(<dialog ref={dialogRef} className={styles.root+" "+styles.dialog} aria-labelledby={titleId} onCancel={event=>{event.preventDefault();event.stopPropagation();closeEditor();}}>
       <span className={styles.heroIcon}><SettingsIcon name="signature"/></span>
       <form className={styles.editor} onSubmit={save}>
         <div className={styles.sheetBody}>
         <header className={styles.editorTitle}>
           <h2 id={titleId} tabIndex={-1}>{rule.title}</h2>
           <span className={styles.moduleLabel}>{rule.module}</span>
+          <p className={styles.muted}>Applies to everyone who uses this action.</p>
           <small className={styles.ruleRevision}>Rule {rule.revision?("#"+rule.revision):"not saved"}</small>
         </header>
         <label className={styles.switchRow}>
@@ -198,6 +169,7 @@ export default function ApprovalSettingsClient() {
               <span className={styles.modeIndicator} aria-hidden="true">{draft.mode===mode.key&&<SettingsIcon name="check"/>}</span>
             </label>)}
           </div>
+          <p className={styles.muted}>{APPROVAL_MODES.find(mode=>mode.key===draft.mode)?.description}</p>
         </fieldset>
         <fieldset className={styles.fieldset} disabled={busy}>
           <legend>Approvers <span className={styles.count}>{draft.memberIds.length}/30</span></legend>
@@ -232,6 +204,6 @@ export default function ApprovalSettingsClient() {
           </div>
         </div>
       </form>
-    </dialog>}
-  </div>;
+    </dialog>,document.body)}
+  </section>;
 }

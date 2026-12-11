@@ -1,0 +1,8 @@
+.section { min-width: 0; border: 1px solid var(--line, #e5e7eb); border-radius: 16px; padding: 0 12px; margin: 12px 0; background: var(--surface, #fff); color: var(--text, #131b2b); }
+.heading { display: flex; width: 100%; gap: 10px; align-items: center; justify-content: space-between; text-align: left; color: inherit; background: transparent; border: 0; padding: 12px 2px; cursor: pointer; }
+.heading strong, .heading small { display: block; }
+.heading small { opacity: .75; margin-top: 4px; line-height: 1.35; }
+.picker { padding-bottom: 4px; }
+.picker label { display: grid; gap: 6px; font-weight: 650; }
+.picker select { min-width: 0; width: 100%; border: 1px solid var(--line, #e5e7eb); border-radius: 11px; padding: 8px; min-height: 42px; color: inherit; background: transparent; font: inherit; }
+:global(html[data-theme="dark"]) .section, :global(body.theme-dark) .section { background: #171e28; color: #edf2fb; border-color: #344053; }

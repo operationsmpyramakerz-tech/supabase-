@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import SignatureProfile from "../signatures/SignatureProfile";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
-import { canManageSignatureSettings } from "../../lib/approval-settings-policy.mjs";
 
 const EditFieldModal = dynamic(() => import("./AccountDialogs").then((module) => module.EditFieldModal), { ssr: false });
 const NotificationPreferencesPanel = dynamic(() => import("../notifications/NotificationPreferencesPanel"), { ssr: false });
@@ -421,13 +420,6 @@ export default function AccountClient({ initialAccount }) {
                 );
               })}
               <SignatureProfile />
-              {canManageSignatureSettings(account) ? (
-                <a href="/next/approval-settings" className="profile-settings-row" style={{textDecoration:"none",color:"inherit"}}>
-                  <span className="profile-settings-row-icon" aria-hidden="true"><Icon name="file" size={19}/></span>
-                  <span className="profile-settings-row-copy"><strong>Signature &amp; Approval Settings</strong><small>Manage approval rules and approvers</small></span>
-                  <span className="profile-settings-chevron" aria-hidden="true"><Icon name="chevron" size={18}/></span>
-                </a>
-              ) : null}
             </div>
           </section>
 

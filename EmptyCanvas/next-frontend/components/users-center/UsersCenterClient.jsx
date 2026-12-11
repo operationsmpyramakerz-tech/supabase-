@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import ActionLoadingModal from "../ActionLoadingModal";
 import HeaderFolderBreadcrumb from "../HeaderFolderBreadcrumb";
+import PageApprovalWorkflows from "./PageApprovalWorkflows";
 import BulkPageAccessModal from "./BulkPageAccessModal";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { cacheUsersCenterAuthorization, currentUsersCenterAuthorizationToken, requestJson, usersCenterMutation } from "./usersCenterClientShared";
@@ -293,11 +294,12 @@ function UserDirectoryCard({ member, access, menuOpen, onMenuToggle, onEdit, onI
 }
 
 
-export default function UsersCenterClient({ account, initialDirectory, initialSignupRequests, bootstrapWarnings = [] }) {
+export default function UsersCenterClient({ account, initialDirectory, initialSignupRequests, bootstrapWarnings = [], canManageApprovalWorkflows = false }) {
   const can = (key) => featureAllowed(account, `users.${key}`);
   const access = {
     memberCreate: can("member_create"), memberEdit: can("member_edit"), memberDelete: can("member_delete"), memberMove: can("member_move"),
     departmentCreate: can("department_create"), departmentEdit: can("department_edit"), departmentDelete: can("department_delete"),
+    approvalWorkflows: canManageApprovalWorkflows,
     pageAccess: can("page_access_manage"), featureAccess: can("feature_access_manage"), svAccess: can("sv_access_manage"),
     signupApprove: can("signup_approve"), signupReject: can("signup_reject"),
   };
@@ -496,6 +498,7 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
         </div>
         <div className="ua-directory-hero__art" aria-hidden="true"><UAIcon name="users"/></div>
       </header>
+      {canManageApprovalWorkflows ? <PageApprovalWorkflows/> : null}
       <div className="ua-directory-metrics" aria-label="Users Center overview">
         <div className="ua-directory-metric ua-directory-metric--primary"><UAIcon name="users"/><div><span>Total Users</span><strong>{directory.total}</strong></div></div>
         <div className="ua-directory-metric"><UAIcon name="layers"/><div><span>Groups</span><strong>{directory.departments.length}</strong></div></div>

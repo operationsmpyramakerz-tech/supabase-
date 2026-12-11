@@ -55,15 +55,15 @@ test("request body is limited and same origin",async()=>{
   await assert.rejects(readApprovalSettingsRequest(create(draft,{"content-type":"text/plain"})),err=>err.status===415);
   await assert.rejects(readApprovalSettingsRequest(create({data:"x".repeat(17000)})),err=>err.status===413);
 });
-test("page and both endpoints enforce manager authorization; no activation is wired",()=>{
+test("Users Center and both settings endpoints enforce manager authorization; no activation is wired",()=>{
   const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
   const route=read("../app/api/approval-settings/route.js");
-  const page=read("../app/approval-settings/page.jsx");
+  const page=read("../app/users-center/page.jsx");
   const server=read("../lib/approval-settings.js");
   assert.match(route,/getDirectAccountGate\(\[\]\)/);
   assert.match(route,/canManageSignatureSettings\(gate.account\)/);
-  assert.match(page,/canManageSignatureSettings\(gate.account\)/);
-  assert.match(read("../components/account/AccountClient.jsx"),/canManageSignatureSettings\(account\)/);
+  assert.match(page,/canManageSignatureSettings\(account\).*verifyApprovalPageAccess\(account, APPROVAL_SETTINGS_PAGE\)/);
+  assert.doesNotMatch(read("../components/account/AccountClient.jsx"),/href="\/next\/approval-settings"/);
   assert.match(server,/p_actor_member_id:actor/);
   assert.doesNotMatch(server,/erp_approval_decide_v1|erp_approval_start_v1/);
 });

@@ -1,3 +1,7 @@
+import PageApprovalWorkflows from "../../components/users-center/PageApprovalWorkflows";
+import { canManageSignatureSettings } from "../../lib/approval-settings-policy.mjs";
+import { APPROVAL_SETTINGS_PAGE } from "../../lib/approval-page-access-policy.mjs";
+import { verifyApprovalPageAccess } from "../../lib/approval-page-access-server";
 import { redirect } from "next/navigation";
 import AppShell from "../../components/AppShell";
 import UsersCenterClient from "../../components/users-center/UsersCenterClient";
@@ -10,6 +14,18 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const ACCESS_PAGES = ["Users Center", "User Access & Data", "User Access", "Team Members"];
+
+const PAGE_STYLES = ["/next/css/user-access.css?v=page-preferences-v415", "/next/css/users-center-directory-v339.css?v=424-desktop-scroll"];
+
+async function canOpenWorkflowEditor(account) {
+  return canManageSignatureSettings(account) && await verifyApprovalPageAccess(account, APPROVAL_SETTINGS_PAGE);
+}
+
+function WorkflowOnlyAccess({ account }) {
+  return <AppShell account={account} title="Users Center" activePath="/next/users-center" bodyClass="user-access-page" pageStyles={PAGE_STYLES}>
+    <section className="ua-page-body ua-directory-v339"><PageApprovalWorkflows initiallyOpen/></section>
+  </AppShell>;
+}
 
 function UnavailableState({ message, forbidden = false }) {
   return (
@@ -33,19 +49,26 @@ export default async function UsersCenterPage() {
 
   if (gate.status === 401) redirect("/login?next=/next/users-center");
   if (gate.status === 403) {
+    // Existing approval managers retain that capability, not directory
+    // access or member-editing rights, if they lack the Users Center grant.
+    const session = await getDirectAccountGate([]);
+    if (session.ok && await canOpenWorkflowEditor(session.account)) return <WorkflowOnlyAccess account={session.account}/>;
     return <UnavailableState forbidden message="Your account does not have access to team members, departments, and page permissions." />;
   }
   if (!gate.ok || !gate.account) {
     return <UnavailableState message={gate.error || "The current ERP authentication service is temporarily unavailable."} />;
   }
 
-  const [directoryResult, signupResult] = await Promise.allSettled([
+  const [directoryResult, signupResult, approvalResult] = await Promise.allSettled([
     usersCenterDirectory(),
     featureAllowed(gate.account, "users.signup_approve") || featureAllowed(gate.account, "users.signup_reject")
       ? usersCenterSignupRequests({ status: "pending" }) : Promise.resolve({ ok: true, requests: [] }),
+    canOpenWorkflowEditor(gate.account),
   ]);
 
+  const canManageApprovalWorkflows = approvalResult.status === "fulfilled" && approvalResult.value === true;
   if (directoryResult.status !== "fulfilled") {
+    if (canManageApprovalWorkflows) return <WorkflowOnlyAccess account={gate.account}/>;
     return <UnavailableState message={directoryResult.reason?.message || "Users Center data is temporarily unavailable."} />;
   }
 
@@ -64,10 +87,11 @@ export default async function UsersCenterPage() {
       eyebrow="Manage team access and member records"
       activePath="/next/users-center"
       bodyClass="user-access-page"
-      pageStyles={["/next/css/user-access.css?v=page-preferences-v415", "/next/css/users-center-directory-v339.css?v=424-desktop-scroll"]}
+      pageStyles={PAGE_STYLES}
     >
       <UsersCenterClient
         account={gate.account}
+        canManageApprovalWorkflows={canManageApprovalWorkflows}
         initialDirectory={directory}
         initialSignupRequests={signup}
         bootstrapWarnings={warnings}

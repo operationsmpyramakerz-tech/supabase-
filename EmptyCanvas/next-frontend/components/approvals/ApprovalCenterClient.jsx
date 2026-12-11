@@ -53,7 +53,7 @@ function Detail({data,onChange}) {
     <a className={styles.primary} href={data.href}>Open original request <Glyph name="arrow"/></a>
   </>;
 }
-export default function ApprovalCenterClient({canManage=false,canOpenNotifications=false}) {
+export default function ApprovalCenterClient({canOpenNotifications=false}) {
   const [scope,setScope]=useState("all"),[status,setStatus]=useState("all"),[search,setSearch]=useState("");
   const [items,setItems]=useState([]),[cursor,setCursor]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
   const [reload,setReload]=useState(0),[selection,setSelection]=useState(null),[detail,setDetail]=useState(null),[detailError,setDetailError]=useState("");
@@ -103,9 +103,8 @@ export default function ApprovalCenterClient({canManage=false,canOpenNotificatio
       <h1>Manage Approvals</h1>
       <button className={styles.refresh} type="button" disabled={loading} onClick={()=>setReload(n=>n+1)} aria-label="Refresh approvals"><Glyph name="refresh"/></button>
     </div>
-    {(canOpenNotifications||canManage)&&<nav className={styles.shortcuts} aria-label="Approval shortcuts">
+    {canOpenNotifications&&<nav className={styles.shortcuts} aria-label="Approval shortcuts">
       {canOpenNotifications&&<a className={styles.settingsLink} href="/next/approvals/notifications"><span className={styles.shortcutIcon}><Glyph name="bell"/></span><strong>Approval Notifications</strong><Glyph name="arrow"/></a>}
-      {canManage&&<a className={styles.settingsLink} href="/next/approval-settings"><span className={styles.shortcutIcon}><Glyph name="settings"/></span><strong>Approval Settings</strong><Glyph name="arrow"/></a>}
     </nav>}
     <div className={styles.tabs} role="group" aria-label="Request scope">{scopes.map(([key,label])=><button type="button" key={key} aria-pressed={scope===key} onClick={()=>setScope(key)}><Glyph name={scopeIcons[key]}/><span>{label}</span></button>)}</div>
     <div className={styles.toolbar}>

@@ -52,15 +52,15 @@ test("a live check uses the authenticated member, never an alias or client ID, a
 test("all UI entry points and direct center/settings routes enforce the page switches",()=>{
  const menu=read("components/UserProfileMenu.jsx");
  assert.match(menu,/canOpenApprovalsCenter\(account\) \? \(/);
- assert.match(menu,/canManageSignatureSettings\(account\) \? \(/);
+ assert.doesNotMatch(menu,/\/next\/approval-settings/);
  assert.match(menu,/featureAllowed\(account, "account.view"\) \? \(/);
- assert.match(read("components/account/AccountClient.jsx"),/canManageSignatureSettings\(account\)/);
+ assert.match(read("app/users-center/page.jsx"),/canManageSignatureSettings\(account\).*verifyApprovalPageAccess\(account, APPROVAL_SETTINGS_PAGE\)/);
  for(const path of ["app/approvals/page.jsx","app/api/approvals/route.js","app/api/approvals/detail/route.js"]){
   const src=read(path);
   assert.match(src,/canOpenApprovalsCenter\(gate.account\)/);
   assert.match(src,/verifyApprovalPageAccess\(gate.account,APPROVAL_CENTER_PAGE\)/);
  }
- for(const path of ["app/approval-settings/page.jsx","app/api/approval-settings/route.js"]){
+ for(const path of ["app/api/approval-settings/route.js"]){
   const src=read(path);
   assert.match(src,/canManageSignatureSettings\(gate.account\)/);
   assert.match(src,/verifyApprovalPageAccess\(gate.account,APPROVAL_SETTINGS_PAGE\)/);
@@ -118,14 +118,14 @@ test("direct API requests are refused before accessing records or accepting sett
 });
 
 test("the existing Orders Review workflow remains accessible without the new Center page grant",async()=>{
- const {parseReviewSignInput,reviewSignError,REVIEW_SIGN_ERRORS}=await import("../lib/orders-review-sign-policy.mjs");
+ const {parseReviewSignInput,requiresSignedOrderReview,reviewSignError,REVIEW_SIGN_ERRORS}=await import("../lib/orders-review-sign-policy.mjs");
  let live=true,checkCalls=0,orderCalls=0;
  const {reviewSignAction}=loadHandlers("lib/orders-review-sign.js",{
   rpc:async()=>{orderCalls++;return {ok:true,canAct:true};},
   signatureMemberId:()=> "member-a",APPROVAL_CENTER_PAGE:center,canOpenApprovalsCenter,
   verifyApprovalPageAccess:async()=>{checkCalls++;return live;},
   featureAllowed:()=>true,directPageAccessLevel:()=> "edit",directPageMutationAccess:()=>true,
-  invalidateLegacyReviewCaches:async()=>{},parseReviewSignInput,reviewSignError,REVIEW_SIGN_ERRORS,
+  invalidateLegacyReviewCaches:async()=>{},parseReviewSignInput,requiresSignedOrderReview,reviewSignError,REVIEW_SIGN_ERRORS,
  },["reviewSignAction"]);
  const base={action:"orders.review.request_products",number:"158",surface:"review"};
  const noPage=account([],{name:"Sample"});

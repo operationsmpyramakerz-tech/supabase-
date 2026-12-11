@@ -53,9 +53,9 @@ test("existing engine kept read-only, APIs independently authenticate, shell rou
     assert.doesNotMatch(route,/export async function (POST|PATCH|PUT|DELETE)/);
   }
   const shell=read("../components/PersistentAppShell.jsx");
-  assert.match(shell,/"\/approval-settings": \{ title: "Approval Settings"/);
+  assert.doesNotMatch(shell,/"\/approval-settings":/);
   assert.match(shell,/"\/approvals": \{ title: "Approvals Center"/);
   const page=read("../app/approval-settings/page.jsx");
   assert.doesNotMatch(page,/bodyClass="page-account/);
-  assert.match(page,/canManageSignatureSettings\(gate.account\)/);
+  assert.match(page,/redirect\("\/users-center"\)/);
 });
