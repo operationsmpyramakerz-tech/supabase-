@@ -8,7 +8,6 @@ import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 import HandoffOrderCreatorPopover from "./HandoffOrderCreatorPopover";
 import HandoffOrderDetail from "./HandoffOrderDetail";
 import OrdersListLoading from "./OrdersListLoading";
-import ProcurementManagement from "./ProcurementManagement";
 import { PROCUREMENT_TABS, procurementCardState } from "../../lib/procurement-status.mjs";
 
 const detailPanel = "procurement-status-panel";
@@ -157,7 +156,6 @@ export default function ProcurementOrdersClient({ initial, number }) {
       order={{...selected,type:"Request Products",items:selected.items.map(item=>({...item,productName:item.name,idCode:item.code}))}}
       onClose={close} busy={saving}
       procurementDownload={access.export === true} procurementHistory={access.history === true}
-      procurementDetails procurementManagement={<ProcurementManagement
-        order={selected} permissions={access} busy={saving} onManage={manage}/>} procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
+      procurementDetails procurementManagement={{ permissions: access, onManage: manage }} procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
   </section>;
 }

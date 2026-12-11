@@ -22,7 +22,20 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primar
 :is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-preview li {border-color:#343c4b}
 .procurement-workspace .procurement-toolbar {margin-top:8px}
 
-.procurement-management { margin: 12px 0; padding: 11px 0 0; border-top: 1px solid #e5e7eb; }
+.procurement-menu-slot { display: contents; }
+body.order-handoff-page .handoff-detail-dialog .procurement-header-actions.co-modal-more {
+  position: absolute;
+  top: 8px !important;
+  left: 8px !important;
+  right: auto !important;
+  z-index: 30 !important;
+}
+body.order-handoff-page .handoff-detail-dialog .procurement-header-actions .co-modal-more-panel {
+  top: 38px;
+  left: 0;
+  right: auto;
+}
+.procurement-management { margin: 0 0 12px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 12px; }
 .procurement-management p { margin: 0 0 10px; font-size: 13px; }
 .procurement-management-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .procurement-management-buttons button {

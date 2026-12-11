@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import WarehouseReturnReceiptForm from "./WarehouseReturnReceiptForm";
 import WarehousePreparationForm from "./WarehousePreparationForm";
+import ProcurementManagement from "./ProcurementManagement";
 import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
@@ -64,6 +65,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const canDecide = canReceiveWithdrawal || (!procurement && !loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0)));
   const [confirming, setConfirming] = useState(false);
   const [confirmProcurement, setConfirmProcurement] = useState(false);
+  const [procurementMenuTarget, setProcurementMenuTarget] = useState(null);
   const [referralOpen, setReferralOpen] = useState(false);
   const shortages = !accounts && !withdrawalReturn && order.state === "preparing"
     ? order.items.filter(item => Number(item.toPrepareQty) > 0) : [];
@@ -130,7 +132,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   }, []);
   useEffect(() => {
     const onKey = event => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       if (confirmProcurement && !busy) { setConfirmProcurement(false); return; }
       if (referralOpen && !busy) { setReferralOpen(false); onClearError?.(); return; }
       if (confirming && !accounts && !busy) { setConfirming(false); return; }
@@ -190,12 +192,15 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
       <div ref={overlay} className={`co-modal-overlay is-open ${layout.operationsOverlay} handoff-detail-overlay`} onMouseDown={event => { if(event.target === event.currentTarget && !busy) onClose(); }}>
       <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog`} role="dialog" aria-modal={nested ? undefined : true} aria-hidden={nested || undefined} aria-labelledby={headingId} aria-busy={loadingContent || undefined}>
         <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
+        {procurement && procurementManagement ? <div className="procurement-menu-slot" ref={setProcurementMenuTarget} /> : null}
         <button type="button" ref={close} className={layout.operationsClose} aria-label="Close order details" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
         {purchasing ? <WarehousePreparationForm procurement prices={prices} key={order.revision} order={order} busy={busy}
           error={procurementError} onCancel={()=>setConfirmProcurement(false)}
           onConfirm={(_,quantities)=>onProcurementConfirm(quantities)}/> : preparing && withdrawalReturn ? <WarehouseReturnReceiptForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
         <div className="co-modal-scroll-region">
+          {procurement && !loadingContent && procurementManagement ?
+            <ProcurementManagement {...procurementManagement} order={order} busy={busy} menuTarget={procurementMenuTarget} /> : null}
           {loadingContent ? <HandoffLoadingBody/> : referralOpen && canRefer ? <section className="procurement-preview">
             <h2>Review shortages</h2>
             <p>Confirm that all available quantities have been marked ready. Only the shortages below will go to Procurement.</p>
@@ -239,7 +244,6 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           {order.procurement?.sentAt && shortages.length > 0 ? <div className="oh-audit" role="status">
             <strong>✓ Sent to Procurement</strong><span>{date(order.procurement.sentAt,true)}</span>
           </div> : null}
-          {procurement ? procurementManagement : null}
           <OrderApprovalSignatureCards signatures={approvalSignatures}/>
           </div>
           </>}
