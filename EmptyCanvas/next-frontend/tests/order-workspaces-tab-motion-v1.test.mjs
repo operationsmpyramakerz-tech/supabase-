@@ -14,9 +14,8 @@ for (const [file, tabs, handler, id] of [
   test(file + " preserves tab selection and animates only the keyed list", () => {
     const source = read(file + ".jsx");
     assert.ok(source.includes("useOrderTabListMotion(tab, " + tabs + ")"));
-    const active = file === "CurrentOrdersClient" ? "stageTab" : "tab";
-    assert.ok(source.includes("<OperationsTabMotion active={" + active + "} tabs={" + tabs + "}>"));
-    assert.ok(source.includes("<ConnectedOrderStatusTabs tabs={" + tabs + "} active={" + active + "} onChange={" + handler + "}"));
+    assert.ok(source.includes("<OperationsTabMotion active={tab} tabs={" + tabs + "}>"));
+    assert.ok(source.includes("<ConnectedOrderStatusTabs tabs={" + tabs + "} active={tab} onChange={" + handler + "}"));
     assert.ok(source.includes("</OperationsTabMotion>"));
     const list = '<div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`}' + (id ? ' id="' + id + '"' : '') + '>';
     assert.ok(source.includes(list));

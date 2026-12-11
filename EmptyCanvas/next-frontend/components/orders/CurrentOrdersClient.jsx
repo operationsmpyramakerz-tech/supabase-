@@ -19,7 +19,7 @@ import OrdersListLoading from "./OrdersListLoading";
 import CurrentOrderCreatorPopover from "./CurrentOrderCreatorPopover";
 import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
-import { classifyCurrentOrder, CURRENT_ORDER_TABS as STATUS_TABS, DEFAULT_CURRENT_ORDER_TAB, isCurrentOrderExceptionTab } from "../../lib/current-order-stage.mjs";
+import { classifyCurrentOrder, CURRENT_ORDER_TABS as STATUS_TABS, DEFAULT_CURRENT_ORDER_TAB, isCurrentOrderExceptionTab, normalizeCurrentOrderTab } from "../../lib/current-order-stage.mjs";
 import { isPartiallyDeliveredOrder } from "../../lib/order-partial-delivery.mjs";
 
 const loadCurrentOrdersHeavyModals = () => import("./CurrentOrdersHeavyModals");
@@ -550,12 +550,9 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
   const [orders, setOrders] = useState(Array.isArray(initialOrders) ? initialOrders : []);
   const [pageInfo, setPageInfo] = useState(initialPageInfo || { hasMore: false, nextCursor: null, limit: 36 });
   const [listLoading, setListLoading] = useState(false);
-  const [stageTab, setStageTab] = useState(isCurrentOrderExceptionTab(initialTab) ? "done" : initialTab);
-  const [exceptionTab, setExceptionTab] = useState(isCurrentOrderExceptionTab(initialTab) ? initialTab : "");
-  const tab = exceptionTab || stageTab;
-  const setTab = next => { setStageTab(next); setExceptionTab(""); };
+  const [tab, setTab] = useState(() => normalizeCurrentOrderTab(initialTab));
   const tabListMotion = useOrderTabListMotion(tab, STATUS_TABS);
-  const [loadedTab, setLoadedTab] = useState(initialTab);
+  const [loadedTab, setLoadedTab] = useState(tab);
   const type = workspaceType;
   const [query, setQuery] = useState(initialQuery);
   const sortMode = "latest";
@@ -590,7 +587,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
   const listRequestRef = useRef(0);
   const listAbortRef = useRef(null);
   useEffect(() => () => { ++listRequestRef.current; ++openRequestRef.current; listAbortRef.current?.abort(); }, []);
-  const initialFilterKeyRef = useRef(`${initialTab}|${workspaceType}|${initialQuery.trim()}`);
+  const initialFilterKeyRef = useRef(`${tab}|${workspaceType}|${initialQuery.trim()}`);
 
   // Warm the modal code after the list is interactive. Never request an
   // order's private details merely because its card was rendered or touched.
@@ -868,27 +865,15 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
       {bootstrapWarnings.length ? <div className="dashboard-notice"><strong>Partial data</strong><span>One resource was not available during the initial load.</span></div> : null}
       {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle" />{notice}</div> : null}
 
-      <OperationsTabMotion active={stageTab} tabs={STATUS_TABS}>
-        <ConnectedOrderStatusTabs tabs={STATUS_TABS} active={stageTab} onChange={setTab} label="Current Orders stages" />
+      <OperationsTabMotion active={tab} tabs={STATUS_TABS}>
+        <ConnectedOrderStatusTabs tabs={STATUS_TABS} active={tab} onChange={setTab} label="Current Orders stages" />
       </OperationsTabMotion>
       <section className="card" id="current-orders">
-        {stageTab === "done" ? (
-          <div className="next-current-closed-views" role="group" aria-label="Closed order views">
-            {exceptionTab ? (
-              <button type="button" onClick={() => setExceptionTab("")}>Back to Done</button>
-            ) : (
-              <>
-                <button type="button" onClick={() => setExceptionTab("rejected")}>Rejected</button>
-                <button type="button" onClick={() => setExceptionTab("archive")}>Archived</button>
-              </>
-            )}
-          </div>
-        ) : null}
         <div key={tab} ref={tabListMotion.ref} className={`co-cards ${tabListMotion.className}`} id="orders-list">
           {visibleGroups.length ? sortedVisibleGroups.map((group) => <OrderCard group={group} canOpen={permissions?.view_details !== false && orderCardAllows(scopePolicy, "details", group)} onOpen={openOrderDetails} onPrefetch={prefetchOrderDetails} onReason={(reason) => { void loadCurrentOrdersHeavyModals(); setReasonView(reason); }} onCreator={(anchor, selectedGroup) => { setCreatorPreview({ id: selectedGroup.createdById, name: selectedGroup.createdByName, placement: creatorPopoverPlacement(anchor) }); }} key={group.key} />) : listLoading ? (
             <OrdersListLoading orderType={workspaceType} />
           ) : (
-            <OrdersEmptyState filtered={!!exceptionTab || !!query.trim()} context={"my-orders"} onReset={() => { setExceptionTab(""); setQuery(""); }} />
+            <OrdersEmptyState filtered={isCurrentOrderExceptionTab(tab) || !!query.trim()} context={"my-orders"} onReset={() => { if (isCurrentOrderExceptionTab(tab)) setTab("done"); setQuery(""); }} />
           )}
         </div>
         {loadedTab === tab && pageInfo?.hasMore ? (

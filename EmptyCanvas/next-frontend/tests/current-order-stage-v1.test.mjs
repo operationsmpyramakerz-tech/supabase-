@@ -6,11 +6,12 @@ import { myOrderFilters } from "../lib/my-order-pages.mjs";
 const request = (status, rest = {}) => ({ status, orderType:"Request Products", quantity: 5, quantityRemaining: 5, ...rest });
 const withStage = (state, rest = {}) => request("In progress", { svApproval:"Approved", currentStageSnapshot:{state}, ...rest });
 const stage = (...rows) => classifyCurrentOrder(rows);
-test("three tabs, plus separately reachable exceptions and legacy URLs", () => {
-  assert.deepEqual(CURRENT_ORDER_TABS.map(t => t.label), ["Pending Approval", "In Progress", "Done"]);
+test("five tabs, with stable keys and legacy URLs", () => {
+  assert.deepEqual(CURRENT_ORDER_TABS.map(t => t.label), ["Pending Approval", "In Progress", "Done", "Rejected", "Archive"]);
   assert.deepEqual(myOrderFilters({tab:"arrived",q:" ORD-108 "}),{tab:"done",query:"ORD-108"});
   assert.equal(normalizeCurrentOrderTab("under-supervision"),"pending-approval");
   assert.equal(normalizeCurrentOrderTab("archive"),"archive");
+  assert.deepEqual(CURRENT_ORDER_TABS.map(t => t.key), ["pending-approval", "in-progress", "done", "rejected", "archive"]);
 });
 test("Accounts is pending even if Orders Review already wrote In progress", () => {
   assert.equal(stage(request("Under Supervision")).label,"Under Review");

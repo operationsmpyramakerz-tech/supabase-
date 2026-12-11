@@ -4,20 +4,21 @@ export const CURRENT_ORDER_TABS = Object.freeze([
   { key: "pending-approval", label: "Pending Approval", icon: "eye" },
   { key: "in-progress", label: "In Progress", icon: "activity" },
   { key: "done", label: "Done", icon: "check-circle" },
+  { key: "rejected", label: "Rejected", icon: "x-circle" },
+  { key: "archive", label: "Archive", icon: "archive" },
 ]);
 export const DEFAULT_CURRENT_ORDER_TAB = "in-progress";
-const primary = new Set(CURRENT_ORDER_TABS.map(tab => tab.key));
+const tabKeys = new Set(CURRENT_ORDER_TABS.map(tab => tab.key));
 const exceptions = new Set(["rejected", "archive"]);
 const legacy = new Map([
   ["under-supervision", "pending-approval"], ["approved", "in-progress"],
   ["remaining", "in-progress"], ["shipped", "in-progress"], ["arrived", "done"],
 ]);
-export const isCurrentOrderPrimaryTab = tab => primary.has(tab);
 export const isCurrentOrderExceptionTab = tab => exceptions.has(tab);
 export const isCurrentOrderLegacyTab = tab => legacy.has(tab) || tab === "all";
 export function normalizeCurrentOrderTab(value) {
   const tab = String(value ?? "").trim().toLowerCase();
-  return primary.has(tab) || exceptions.has(tab) ? tab : legacy.get(tab) || DEFAULT_CURRENT_ORDER_TAB;
+  return tabKeys.has(tab) ? tab : legacy.get(tab) || DEFAULT_CURRENT_ORDER_TAB;
 }
 
 const text = value => String(value ?? "").trim();
