@@ -18,7 +18,10 @@ export async function POST(request) {
       !/^[1-9]\d{0,17}$/.test(String(referralId)) || !/^[a-f0-9]{32}$/.test(String(revision))) {
       return reply("Invalid export request.",400);
     }
-    const snapshot = async () => (await procurementOrders(access,{tab:state,referralId})).orders[0];
+    const snapshot = async () => {
+      const current = (await procurementOrders(access,{tab:state,referralId})).orders[0];
+      return current || (state === "delivered" ? (await procurementOrders(access,{tab:"archive",referralId})).orders[0] : null);
+    };
     const order=await snapshot();
     if (!order || order.revision!==revision) return reply("The order changed. Reopen it before downloading.",409);
     const label=procurementCardState(order.state).label;

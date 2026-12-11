@@ -8,6 +8,7 @@ import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 import HandoffOrderCreatorPopover from "./HandoffOrderCreatorPopover";
 import HandoffOrderDetail from "./HandoffOrderDetail";
 import OrdersListLoading from "./OrdersListLoading";
+import ProcurementManagement from "./ProcurementManagement";
 import { PROCUREMENT_TABS, procurementCardState } from "../../lib/procurement-status.mjs";
 
 const detailPanel = "procurement-status-panel";
@@ -91,6 +92,36 @@ export default function ProcurementOrdersClient({ initial, number }) {
     finally {posting.current=false;setSaving(false);}
   }
 
+  async function manage(action, quantities) {
+    if (posting.current || !selected?.manageRevision) return;
+    posting.current = true;
+    setSaving(true);
+    try {
+      const response = await fetch("/next/api/orders/procurement/manage", {
+        method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action, referralId:selected.referralId, manageRevision:selected.manageRevision, verified:true, quantities}),
+      });
+      const data = await response.json();
+      if (response.status === 401 || response.status === 403) {
+        close();
+        setNotice(data.error || "The action is no longer allowed.");
+        await load();
+        return;
+      }
+      if (response.status === 409) {
+        close();
+        setNotice(data.error || "The referral changed. Reopen it.");
+        await load();
+        return;
+      }
+      if (!response.ok || data.action !== action) throw new Error(data.error || "Could not update this referral.");
+      close();
+      setNotice({edit:"Procurement quantities updated.",delete:"Procurement referral deleted.",
+        archive:"Procurement referral archived.",restore:"Procurement referral restored."}[action]);
+      await load(action === "archive" ? "archive" : action === "restore" ? "delivered" : tab);
+    } finally { posting.current = false; setSaving(false); }
+  }
+
   return <section className="next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace procurement-workspace"
     aria-label="Procurement Orders">
     <ConnectedOrderStatusTabs tabs={PROCUREMENT_TABS} active={tab}
@@ -104,7 +135,7 @@ export default function ProcurementOrdersClient({ initial, number }) {
       aria-labelledby={`${detailPanel}-tab-${tab}`}>
       <div className="co-cards" aria-busy={busy}>
         {orders.map(order => {
-          const status=procurementCardState(order.state);
+          const status=procurementCardState(order.archived ? "archive" : order.state);
           const label=order.state==="not_started" && order.purchasedAt ? "Partially Purchased" : status.label;
           return <OrderHandoffCard key={keyFor(order)} number={order.orderNumber} type="Request Products"
             owner={order.requesterName} status={label} statusStyle={status.style}
@@ -126,6 +157,7 @@ export default function ProcurementOrdersClient({ initial, number }) {
       order={{...selected,type:"Request Products",items:selected.items.map(item=>({...item,productName:item.name,idCode:item.code}))}}
       onClose={close} busy={saving}
       procurementDownload={access.export === true} procurementHistory={access.history === true}
-      procurementDetails procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
+      procurementDetails procurementManagement={<ProcurementManagement
+        order={selected} permissions={access} busy={saving} onManage={manage}/>} procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
   </section>;
 }

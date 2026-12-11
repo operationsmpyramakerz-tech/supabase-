@@ -191,6 +191,21 @@ export const FEATURE_DEFINITIONS = Object.freeze(
     "label": "View order creator contact"
   },
   {
+    "module": "orders.procurement",
+    "key": "orders.procurement.edit",
+    "label": "Edit procurement quantities"
+  },
+  {
+    "module": "orders.procurement",
+    "key": "orders.procurement.delete",
+    "label": "Delete unpurchased referrals"
+  },
+  {
+    "module": "orders.procurement",
+    "key": "orders.procurement.archive",
+    "label": "Archive and restore completed referrals"
+  },
+  {
     "module": "orders.review",
     "key": "orders.review.view",
     "label": "View review orders"
@@ -1230,7 +1245,7 @@ export function featureAllowed(account, key, { legacyAllowed = true, scopes = ["
     if (!legacyAllowed) return false;
     const viewKey = "orders.procurement.view";
     const grants = state?.mode === "enforced" ? state.grants || {} : {};
-    if (!Object.hasOwn(grants, viewKey)) return true;
+    if (!Object.hasOwn(grants, viewKey)) return !["orders.procurement.edit", "orders.procurement.delete", "orders.procurement.archive"].includes(key);
     const allowed = feature => grants[feature]?.allowed === true && (grants[feature].scope || "all") === "all";
     return allowed(viewKey) && allowed(key)
       && (key === viewKey || allowed("orders.procurement.view_details"));
@@ -1386,7 +1401,7 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "kits.view", "kits.create", "kits.edit", "kits.delete", "kits.copy", "kits.item_add", "kits.item_edit", "kits.item_delete", "kits.folder_create", "kits.folder_manage", "kits.send_stock", "proposals.view", "proposals.create", "proposals.edit", "proposals.delete", "proposals.copy", "proposals.item_add", "proposals.item_edit", "proposals.item_delete", "proposals.combine", "proposals.make_order", "proposals.send_stock", "proposals.receipt_upload", "orders.review.view", "orders.review.view_details", "orders.review.history", "orders.review.approve", "orders.review.bulk_approve", "orders.review.quantity", "orders.review.archive", "orders.review.unarchive", "orders.review.update_approval",
   "orders.accounts.view", "orders.accounts.view_details", "orders.accounts.export", "orders.accounts.history", "orders.accounts.approve",
   "orders.warehouse.view", "orders.warehouse.view_details", "orders.warehouse.export", "orders.warehouse.history", "orders.warehouse.mark_ready",
-  "orders.procurement.view", "orders.procurement.view_details", "orders.procurement.mark_purchased", "orders.procurement.export", "orders.procurement.history", "orders.procurement.view_creator",
+  "orders.procurement.view", "orders.procurement.view_details", "orders.procurement.mark_purchased", "orders.procurement.export", "orders.procurement.history", "orders.procurement.view_creator", "orders.procurement.edit", "orders.procurement.delete", "orders.procurement.archive",
   "orders.my.view", "orders.my.view_details", "orders.my.history", "orders.tracking.view", "orders.my.edit", "orders.my.archive",
   "orders.my.unarchive", "orders.my.delete", "orders.my.export", "orders.my.update_received",
   "products.view", "products.create", "products.edit", "products.delete", "products.export",

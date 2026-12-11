@@ -21,3 +21,17 @@ body.order-handoff-page .handoff-detail-portal .handoff-detail-dialog .oh-primar
 .procurement-none {padding:16px;text-align:center}
 :is(html[data-theme="dark"],body[data-theme="dark"]) .procurement-preview li {border-color:#343c4b}
 .procurement-workspace .procurement-toolbar {margin-top:8px}
+
+.procurement-management { margin: 12px 0; padding: 11px 0 0; border-top: 1px solid #e5e7eb; }
+.procurement-management p { margin: 0 0 10px; font-size: 13px; }
+.procurement-management-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.procurement-management-buttons button {
+  min-height: 38px; border-radius: 9px; padding: 0 12px;
+  border: 1px solid #d1d5db; background: #fff; color: #111827; font: inherit; font-size: 12px; font-weight: 700;
+}
+.procurement-management-buttons button:disabled { opacity: .55; }
+.procurement-management-buttons .procurement-delete-confirm { background: #b91c1c; color: white; border-color: #b91c1c; }
+.procurement-edit-quantity { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+.procurement-edit-quantity small { display: block; font-size: 11px; color: #4b5563; }
+.procurement-edit-quantity input { width: 92px; min-height: 36px; padding: 4px 8px; border: 1px solid #d1d5db; border-radius: 8px; }
+.procurement-edit-quantity + .procurement-management-buttons { margin-top: 10px; }

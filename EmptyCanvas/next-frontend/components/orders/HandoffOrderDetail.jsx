@@ -53,7 +53,7 @@ function HandoffLoadingBody() {
   </div>;
 }
 
-export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError, procurementDownload = false, procurementHistory = false, procurementDetails = false }) {
+export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError, procurementDownload = false, procurementHistory = false, procurementDetails = false, procurementManagement = null }) {
   const accounts = mode === "accounts";
   const procurement = mode === "procurement";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
@@ -239,6 +239,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           {order.procurement?.sentAt && shortages.length > 0 ? <div className="oh-audit" role="status">
             <strong>✓ Sent to Procurement</strong><span>{date(order.procurement.sentAt,true)}</span>
           </div> : null}
+          {procurement ? procurementManagement : null}
           <OrderApprovalSignatureCards signatures={approvalSignatures}/>
           </div>
           </>}

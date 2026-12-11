@@ -405,5 +405,60 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     try { assert.ok((await history("purchaser",done197)).events.length); }
     finally { await db.exec("RESET ROLE"); }
 
+    const manageSql=read("2026-12-11-procurement-management-v1.sql");
+    await db.exec(manageSql); await db.exec(manageSql);
+    const manage=(member,o,action,quantities=null)=>call("erp_procurement_manage_v1",
+      [member,o.referralId,action,o.manageRevision,quantities]);
+    const advanced={view:true,view_details:true,history:true,view_creator:true,mark_purchased:true,edit:true,delete:true,archive:true};
+    await profile("purchaser",advanced);
+    await db.exec(`INSERT INTO orders(order_number,order_type,team_member_id,team_member_name,product_name,product_id,quantity_requested,quantity_progress,quantity_remaining,status,sv_approval)
+     VALUES(206,'Request Products','owner','Owner','Manage fixture','MG',5,5,5,'In progress','Approved')`);
+    assert.equal((await call("erp_order_handoff_decide_v1",["accounts","accounts","206",(await exact("accounts",206)).revision])).ok,true);
+    assert.equal((await send(206,(await warehouse(206)).revision)).ok,true);
+    const fresh=()=>panel("purchaser","procurement","not_started","206");
+    const original=await db.query("SELECT * FROM orders WHERE order_number=206");
+    let m=await fresh();
+    const mKey=m.items[0].id;
+    assert.equal(m.editLimits[mKey],5);
+    await assert.rejects(manage("buyer",m,"edit",{[mKey]:2}),/Procurement permission/);
+    await assert.rejects(manage("purchaser",m,"edit",{[mKey]:6}),/approved shortage/);
+    assert.equal((await manage("purchaser",m,"edit",{[mKey]:2})).ok,true);
+    assert.equal((await manage("purchaser",m,"delete")).ok,false); // stale revision
+    m=await fresh();
+    assert.deepEqual(m.items.map(i=>i.qty),[2]);
+    assert.deepEqual((await db.query("SELECT * FROM orders WHERE order_number=206")).rows,original.rows);
+    assert.equal((await manage("purchaser",m,"edit",{[mKey]:4})).ok,true);
+    m=await fresh();
+    assert.deepEqual(m.items.map(i=>i.qty),[4]);
+    assert.equal((await history("purchaser",m)).events.at(-1).action,"procurement_edited");
+    assert.equal((await manage("purchaser",m,"delete")).ok,true);
+    assert.equal(await fresh(),undefined);
+    assert.equal(await history("purchaser",m),null);
+    assert.deepEqual(await status(206),{});
+    assert.deepEqual((await db.query("SELECT * FROM orders WHERE order_number=206")).rows,original.rows);
+    assert.equal((await db.query("SELECT action FROM erp_order_handoff_private.procurement_history WHERE referral_id=$1 ORDER BY id DESC LIMIT 1",[m.referralId])).rows[0].action,"procurement_deleted");
+    assert.equal((await send(206,(await warehouse(206)).revision)).ok,true);
+    const ref2=await fresh();
+    assert.notEqual(ref2.referralId,m.referralId);
+    assert.deepEqual(ref2.items.map(i=>i.qty),[5]);
+    assert.equal((await change("purchaser",ref2,"purchase",{[mKey]:2})).ok,true);
+    const leftover=await fresh();
+    assert.equal(leftover.canDelete,false);
+    assert.equal((await manage("purchaser",leftover,"delete")).ok,false);
+    const beforeArchive=await view(197,"delivered");
+    assert.equal(beforeArchive.canArchive,true);
+    assert.equal((await manage("purchaser",beforeArchive,"archive")).ok,true);
+    assert.equal(await view(197,"delivered"),undefined);
+    const archived=await view(197,"archive");
+    assert.equal(archived.archived,true);
+    assert.equal(archived.state,"delivered");
+    assert.equal((await history("purchaser",archived)).events.at(-1).action,"procurement_archived");
+    assert.equal(await creator("purchaser","procurement",null,archived.referralId,"delivered"),"owner");
+    assert.equal((await manage("purchaser",archived,"restore")).ok,true);
+    assert.equal((await history("purchaser",await view(197,"delivered"))).events.at(-1).action,"procurement_restored");
+    assert.equal(await view(197,"archive"),undefined);
+    const allowedManage = (await db.query("SELECT has_function_privilege('authenticated','public.erp_procurement_manage_v1(text,bigint,text,text,jsonb)','EXECUTE') ok")).rows[0].ok;
+    assert.equal(allowedManage,false);
+
   } finally { await db.close(); }
 });

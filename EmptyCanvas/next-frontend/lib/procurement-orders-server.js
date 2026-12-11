@@ -47,11 +47,11 @@ export async function procurementOrders({ actor, permissions }, { number = null,
     if (orders.length || !data.cursor) break;
     before = data.cursor;
   }
-  const activeTab = activeFilter === "any" ? orders[0]?.state || "not_started" : activeFilter;
+  const activeTab = activeFilter === "any" ? (orders[0]?.archived === true ? "archive" : orders[0]?.state || "not_started") : activeFilter;
   return {
     tab: activeTab, cursor: data.cursor || null, permissions,
     canPurchase: data.canPurchase === true && permissions.mark_purchased === true,
-    orders: orders.filter(order => order.state === activeTab)
+    orders: orders.filter(order => (order.archived === true ? "archive" : order.state) === activeTab)
       .map(order => procurementOrderForViewer(order, permissions, safeHandoffComponentUrl)),
   };
 }
@@ -73,6 +73,27 @@ export async function transitionProcurementOrder(actor, body) {
     throw failure(result?.error || "Could not update order status.", 409);
   }
   return { state: result.state, hasRemaining: result.hasRemaining === true };
+}
+
+const MANAGE_ACL = new Map([["edit","edit"],["delete","delete"],["archive","archive"],["restore","archive"]]);
+export async function manageProcurementReferral(body) {
+  const action = MANAGE_ACL.get(body?.action);
+  if (!action || !validId(body?.referralId) || !/^[a-f0-9]{32}$/.test(String(body?.manageRevision))
+    || body?.verified !== true) throw failure("Review and confirm this action first.", 400);
+  const { actor } = await procurementGate(action);
+  const quantities = body.action === "edit" ? body.quantities : null;
+  if (body.action === "edit" && (!quantities || typeof quantities !== "object" || Array.isArray(quantities)
+    || !Object.keys(quantities).length || Object.keys(quantities).length > 500
+    || Object.entries(quantities).some(([id,qty])=>!/^[a-f0-9]{32}$/.test(id)
+      || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > 1e9))) {
+    throw failure("Enter valid quantities within the shortage limits.", 400);
+  }
+  const result = await rpc("erp_procurement_manage_v1", {
+    p_member: actor, p_id: body.referralId, p_action: body.action, p_revision: body.manageRevision,
+    p_quantities: quantities,
+  }, { profileName: "orders.procurement.manage" });
+  if (result?.ok !== true || result?.action !== body.action) throw failure(result?.error || "Unable to update this referral.", 409);
+  return { action: result.action };
 }
 
 export async function procurementReferralStatus(actor, number) {
@@ -111,7 +132,7 @@ export async function procurementDetail(actor, { referralId, view, tab, revision
     if (!Array.isArray(data?.events)) throw failure("Referral not found.", 404);
     return { events: data.events };
   }
-  if (!allowedTabs.has(tab) || !/^[a-f0-9]{32}$/.test(String(revision))) throw failure("Invalid referral view.", 400);
+  if (!allowedTabs.has(tab) || tab === "archive" || !/^[a-f0-9]{32}$/.test(String(revision))) throw failure("Invalid referral view.", 400);
   const data = await rpc("erp_procurement_prices_v1", { p_member: actor, p_id: referralId, p_tab: tab, p_revision: revision },
     { profileName: "orders.procurement.pricing" });
   if (!data?.prices) throw failure("Quantities have changed. Reopen the order to see current prices.", 409);
