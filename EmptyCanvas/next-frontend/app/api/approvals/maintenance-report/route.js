@@ -1,3 +1,4 @@
+import { assertOrderRecordVisible, orderScopeMemberId } from "../../../../lib/order-page-member-server";
 import {NextResponse} from "next/server";
 import {getDirectAccountGate} from "../../../../lib/products-auth";
 import {readReviewSignRequest} from "../../../../lib/orders-review-sign-policy.mjs";
@@ -15,11 +16,19 @@ async function auth(){
  if(!maintenanceReportApprovalAccess(gate.account))throw maintenanceReportApprovalError("Maintenance Report Approvals access denied.",403);
  return gate.account;
 }
+async function verifyOrderVisibility(account,number){
+ try { await assertOrderRecordVisible(orderScopeMemberId(account),"orders.maintenance",{number}); }
+ catch(error) {
+  if(error?.status===403) throw maintenanceReportApprovalError("This order is outside your permitted users.",403);
+  throw error;
+ }
+}
 function failed(error){return respond({ok:false,error:error?.maintenanceReportApprovalPublic||error?.reviewSignPublic?error.message:"Maintenance Report Approval unavailable. Refresh and try again."},
  error?.maintenanceReportApprovalPublic||error?.reviewSignPublic?error.status:503);}
 export async function GET(request){
  try{
   const account=await auth(),query=parseMaintenanceReportApprovalRead(new URL(request.url).searchParams);
+  await verifyOrderVisibility(account,query.number);
   if(!query.download)return respond(await getMaintenanceReportApproval(account,query.number));
   const {payload,certificate}=await maintenanceReportApprovalDocument(account,query);
   const bytes=await renderMaintenanceReportApprovalPdf(payload,certificate);
@@ -29,6 +38,7 @@ export async function GET(request){
 export async function POST(request){
  try{
   const account=await auth(),input=parseMaintenanceReportApprovalWrite(await readReviewSignRequest(request));
+  await verifyOrderVisibility(account,input.number);
   return respond(await changeMaintenanceReportApproval(account,input));
  }catch(error){return failed(error);}
 }

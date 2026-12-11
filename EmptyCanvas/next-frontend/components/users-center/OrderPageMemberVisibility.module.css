@@ -1,0 +1,10 @@
+.panel{display:grid;gap:10px;min-width:0}
+.switchRow,.picker>label,.list label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.switchRow small,.list small{display:block;font-size:.8em;opacity:.75;margin-top:3px}
+.picker{display:grid;gap:7px;min-width:0}
+.picker>input{width:100%;min-width:0;min-height:44px;border:1px solid #858a9366;border-radius:10px;background:transparent;color:inherit;padding:0 9px}
+.list{max-height:225px;overflow:auto;overscroll-behavior:contain;border-radius:10px;border:1px solid #858a9340}
+.list label{min-height:43px;padding:7px 9px;border-bottom:1px solid #858a9333}
+.list label:last-child{border-bottom:0}
+.list input{width:19px;height:19px;flex-shrink:0;accent-color:#ef710e}
+.hint{font-size:.82em;opacity:.8;margin:3px 0}

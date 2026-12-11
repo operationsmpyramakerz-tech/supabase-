@@ -1,4 +1,5 @@
 import "server-only";
+import { assertOrderRecordVisible, visibleOrderRecords } from "./order-page-member-server";
 import { rpc } from "./supabase-rest";
 import { getDirectAccountGate } from "./products-auth";
 import { featureAllowed } from "./feature-permissions-registry";
@@ -61,6 +62,7 @@ async function loadHandoffListPage(actor, mode, { tab = "all", query = "", curso
 export async function loadExactHandoffOrder(actor, mode, number) {
   const exact = String(number ?? "");
   if (!Object.hasOwn(HANDOFF_PAGES, mode) || !/^[1-9]\d{0,9}$/.test(exact)) error("Invalid order or workspace.", 400);
+  await assertOrderRecordVisible(actor,"orders."+mode,{number:exact});
   try {
     const payload = await rpc("erp_order_handoff_exact_v1", {
       p_member: actor, p_mode: mode, p_number: exact,
@@ -81,6 +83,7 @@ export async function loadExactHandoffOrder(actor, mode, number) {
 
 export async function decideHandoffOrder(actor, mode, number, revision, quantities) {
   if (!/^[1-9]\d{0,9}$/.test(String(number)) || !/^[a-f0-9]{32}$/.test(String(revision))) error("Invalid order or revision.", 400);
+  await assertOrderRecordVisible(actor,"orders."+mode,{number});
   let result;
   if (mode === "warehouse") {
     if (!quantities || typeof quantities !== "object" || Array.isArray(quantities) ||
@@ -174,7 +177,9 @@ export async function loadHandoffWorkspace(account, actor, mode, options = {}) {
     payload = await loadHandoffListPage(actor, mode, {
       ...options, cursor, query: permissions.view_details ? query : "",
     });
-    const visibleOrders = mode === "warehouse" ? payload.orders.map(warehouseOrderProjection) : payload.orders;
+    const allowed=payload.orders.length ? await visibleOrderRecords(actor,"orders."+mode,payload.orders.map(order=>order.orderNumber)) : null;
+    const scoped = allowed ? payload.orders.filter(order=>allowed.numbers.has(String(order.orderNumber))) : payload.orders;
+    const visibleOrders = mode === "warehouse" ? scoped.map(warehouseOrderProjection) : scoped;
     orders = permissions.view_details ? visibleOrders : visibleOrders
       .filter(order => !query || `ORD-${order.orderNumber} ${order.owner || ""}`.toLowerCase().includes(query.toLowerCase()))
       .map(({ orderNumber, owner, type, state }) => ({ orderNumber, owner, type, state }));

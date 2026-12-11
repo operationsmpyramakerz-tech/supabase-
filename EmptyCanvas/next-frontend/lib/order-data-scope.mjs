@@ -45,7 +45,7 @@ export function orderCardAllows(policy, action, group) {
   const scope = policy.scopes[action];
   if (scope === "all") return true;
   if (scope === "none") return false;
-  const ids = scope === "own" ? [policy.self] : policy.visibleIds;
+  const ids = policy.idsByAction?.[action] || (scope === "own" ? [policy.self] : policy.visibleIds);
   const items = Array.isArray(group?.items) && group.items.length ? group.items : [group];
   return items.every(item => {
     const owner = clean(item?.createdById ?? item?.teamMemberId);

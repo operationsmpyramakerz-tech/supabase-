@@ -1,3 +1,4 @@
+import { visibleOrderRecords } from "./order-page-member-server";
 import "server-only";
 
 import { select, supabaseRequest } from "./supabase-rest";
@@ -75,7 +76,13 @@ async function deliver(event) {
       method: "POST", body: { p_id: event.id, p_lease_token: event.lease_token },
       profileName: "notifications.order-supervision.current",
     });
-    if (current !== true || (!procurement && !returnedOrderEmail && !await canReceiveOrderReviewNotice(memberId))) {
+    let procurementVisible = true;
+    if (procurement && current === true) {
+      const referral = event.id.split(":")[1];
+      const allowed = await visibleOrderRecords(memberId,"orders.procurement",[],[referral]);
+      procurementVisible = !allowed || allowed.referrals.has(referral);
+    }
+    if (current !== true || !procurementVisible || (!procurement && !returnedOrderEmail && !await canReceiveOrderReviewNotice(memberId))) {
       const skipReason = procurement ? "Shortage resolved or Procurement Orders access revoked" : returnedOrderEmail ? "Order revision is no longer active" : "Order no longer awaiting approval or supervisor access revoked";
       const outcomes = { ...(event.delivery_outcomes || {}) };
       for (const channel of ["in_app", "push", "email"]) if (!event[`${channel}_done`]) {

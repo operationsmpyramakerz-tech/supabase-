@@ -155,7 +155,7 @@ function memberCandidateNames(account = {}) {
 
 function memberClauses(account = {}, resolved = null) {
   if (resolved?.scope === "all") return [];
-  if (resolved?.scope === "own" || resolved?.scope === "team") {
+  if (["own","team","selected"].includes(resolved?.scope)) {
     if (resolved.visibleIds.length > 60) return []; // Filter after read for large teams.
     return resolved.visibleIds.map(id => `team_member_id.eq.${id.replace(/[^0-9A-Za-z_-]/g, "")}`).filter(v => !v.endsWith("eq."));
   }

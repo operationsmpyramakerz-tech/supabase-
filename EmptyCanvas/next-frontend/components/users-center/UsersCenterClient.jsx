@@ -304,7 +304,7 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
     signupApprove: can("signup_approve"), signupReject: can("signup_reject"),
   };
   const [directory, setDirectory] = useState(() => normalizeDirectory(initialDirectory));
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState(""); const [search, setSearch] = useState(""); const [directoryTab, setDirectoryTab] = useState("users"); const [sortMode, setSortMode] = useState("name"); const [departmentActions, setDepartmentActions] = useState(""); const [toast, setToast] = useState(null); const [passwordAction, setPasswordAction] = useState(null); const [confirm, setConfirm] = useState(null); const [departmentForm, setDepartmentForm] = useState(null); const [memberForm, setMemberForm] = useState(null); const [memberDetailLoading, setMemberDetailLoading] = useState(false); const [moveMember, setMoveMember] = useState(null); const [signupOpen, setSignupOpen] = useState(false); const [pendingSignupCount, setPendingSignupCount] = useState((initialSignupRequests?.requests || []).length); const [memberMenu, setMemberMenu] = useState(""); const [pageAccessOpen, setPageAccessOpen] = useState(false); const [svAccessOpen, setSvAccessOpen] = useState(false); const [pageAccessRows, setPageAccessRows] = useState([]); const [svRows, setSvRows] = useState([]);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState(""); const [search, setSearch] = useState(""); const [directoryTab, setDirectoryTab] = useState("users"); const [sortMode, setSortMode] = useState("name"); const [departmentActions, setDepartmentActions] = useState(""); const [toast, setToast] = useState(null); const [passwordAction, setPasswordAction] = useState(null); const [confirm, setConfirm] = useState(null); const [departmentForm, setDepartmentForm] = useState(null); const [memberForm, setMemberForm] = useState(null); const [memberDetailLoading, setMemberDetailLoading] = useState(false); const [moveMember, setMoveMember] = useState(null); const [signupOpen, setSignupOpen] = useState(false); const [pendingSignupCount, setPendingSignupCount] = useState((initialSignupRequests?.requests || []).length); const [memberMenu, setMemberMenu] = useState(""); const [pageAccessOpen, setPageAccessOpen] = useState(false); const [pageAccessRows, setPageAccessRows] = useState([]);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState([]);
   const [bulkAccessOpen, setBulkAccessOpen] = useState(false);
@@ -411,7 +411,6 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
   function protectedOpen(descriptor, opener) { return protect(descriptor, async () => opener()); }
   async function openMember(mode, member = null) {
     setPageAccessRows([]);
-    setSvRows([]);
     if (mode !== "edit" || !member?.id) {
       setMemberForm({ mode, member });
       return;
@@ -603,7 +602,7 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
         setSelectedMemberIds([]); setSelectionMode(false);
       } else notify("error", "Partial update", `${result.successes?.length || 0} saved, ${result.failures?.length || 0} failed. Review the details.`);
     }}/> : null}
-    {(passwordAction || confirm || departmentForm || memberForm || moveMember || pageAccessOpen || svAccessOpen || signupOpen) ? <UsersCenterDialogs
+    {(passwordAction || confirm || departmentForm || memberForm || moveMember || pageAccessOpen || signupOpen) ? <UsersCenterDialogs
       access={access}
       passwordAction={passwordAction}
       onPasswordClose={() => setPasswordAction(null)}
@@ -618,11 +617,9 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
       editableFields={directory.editableFields}
       departments={directory.departments}
       pageAccessRows={pageAccessRows}
-      svRows={svRows}
       notify={notify}
       onOpenPageAccess={() => setPageAccessOpen(true)}
-      onOpenSvAccess={() => setSvAccessOpen(true)}
-      onMemberFormClose={() => { setMemberForm(null); setPageAccessRows([]); setSvRows([]); }}
+      onMemberFormClose={() => { setMemberForm(null); setPageAccessRows([]); }}
       onMemberSaved={() => { const wasEdit = !!memberForm?.member; notify("success", wasEdit ? "Updated" : "Created", wasEdit ? "Team member data updated." : "New team member added."); refresh().catch((error) => notify("error", "Refresh failed", error?.message || "Users Center could not refresh.")); }}
       moveMember={moveMember}
       onMoveMemberClose={() => setMoveMember(null)}
@@ -632,11 +629,6 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
       onPageAccessClose={() => setPageAccessOpen(false)}
       protect={protect}
       onPageAccessSaved={async (rows) => { setPageAccessRows(rows); if (memberForm?.member) await refresh(); notify("success", memberForm?.member ? "Page access updated" : "Page access prepared", memberForm?.member ? "Page permissions were saved." : "Page access will be saved after creating the member."); }}
-      svAccessOpen={svAccessOpen}
-      allMembers={allMembers}
-      setSvRows={setSvRows}
-      onSvAccessClose={() => setSvAccessOpen(false)}
-      onSvAccessSaved={async (rows) => { setSvRows(rows); if (memberForm?.member) await refresh(); notify("success", memberForm?.member ? "Orders Supervision updated" : "Orders Supervision prepared", memberForm?.member ? "Orders Review visibility was saved." : "Orders Review visibility will be saved after creating the member."); }}
       signupOpen={signupOpen}
       positions={positionOptions}
       onSignupClose={() => setSignupOpen(false)}

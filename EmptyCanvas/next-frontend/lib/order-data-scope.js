@@ -1,6 +1,8 @@
 import "server-only";
 import { select } from "./supabase-rest";
 import { loadRawOrderRowsByIds } from "./order-details-data";
+import { orderScopeMemberId, readOrderPageMembers } from "./order-page-member-server";
+import { intersectOrderOwners, orderMemberPageForAction } from "./order-page-member-policy.mjs";
 import { orderScopeFor, ownerInOrderScope } from "./order-data-scope.mjs";
 
 function deny(message, status = 403) {
@@ -11,7 +13,7 @@ function deny(message, status = 403) {
 function clean(v) { return String(v ?? "").trim(); }
 
 // One lookup per request; never treat an unavailable Team table as global access.
-export async function resolveOrderScope(account = {}, key = "") {
+async function resolveBaseOrderScope(account, key) {
   const scope = orderScopeFor(account, key);
   if (scope === null || scope === "all") return { scope, visibleIds: [] };
   if (scope === "none") deny("This order action is not permitted.");
@@ -33,6 +35,22 @@ export async function resolveOrderScope(account = {}, key = "") {
     scope,
     visibleIds: [...new Set([self, ...links.map(link => clean(link.visible_member_id)).filter(Boolean)])],
   };
+}
+
+export async function resolveOrderScope(account = {}, key = "", selection) {
+  const base = await resolveBaseOrderScope(account,key);
+  const page = orderMemberPageForAction(key);
+  if (!page || !["orders.my","orders.operations","orders.maintenance"].includes(page)) return base;
+  const member = orderScopeMemberId(account);
+  if (!member) deny("Order visibility identity could not be verified.",503);
+  const rule = selection === undefined ? await readOrderPageMembers(member,page) : selection;
+  if (!rule?.enabled) return base;
+  // Selected users grant read visibility in legacy Current Orders, but do
+  // not grant permission to edit or receive orders on another's behalf.
+  if (base.scope === null && page === "orders.my" && !["view","view_details","history","export"].includes(key.slice(page.length+1))) {
+    return intersectOrderOwners({scope:"own",visibleIds:[member]},rule.memberIds);
+  }
+  return intersectOrderOwners(base,rule.memberIds);
 }
 
 export function visibleOrderRow(row, resolved) {
@@ -60,14 +78,16 @@ export async function assertOrderIdsInScope(account, permissionKey, requestedIds
 }
 
 export async function orderUiScopePolicy(account, featureKeys = {}) {
-  const scopes = Object.fromEntries(Object.entries(featureKeys).map(([action, key]) =>
-    [action, orderScopeFor(account, key)]).filter(([, scope]) => scope !== null));
-  if (!Object.keys(scopes).length) return null;
-  const self = clean(account.teamMemberId || account.userSupabaseId);
-  const requiresIdentity = Object.values(scopes).some(scope => scope === "own" || scope === "team");
-  if (!self && requiresIdentity) deny("Order owner identity could not be verified.", 503);
-  let visibleIds = self ? [self] : [];
-  const teamKey = Object.entries(featureKeys).find(([action]) => scopes[action] === "team")?.[1];
-  if (teamKey) visibleIds = (await resolveOrderScope(account, teamKey)).visibleIds;
-  return { self, visibleIds, scopes };
+  const member=orderScopeMemberId(account);
+  const pages=[...new Set(Object.values(featureKeys).map(orderMemberPageForAction).filter(Boolean))];
+  const selections=new Map(await Promise.all(pages.map(async page=>[page,member?await readOrderPageMembers(member,page):null])));
+  const perAction=Object.fromEntries(await Promise.all(Object.entries(featureKeys).map(async ([action,key])=>{
+    if(orderScopeFor(account,key)==="none") return [action,{scope:"none",visibleIds:[]}];
+    return [action,await resolveOrderScope(account,key,selections.get(orderMemberPageForAction(key)))];
+  })));
+  const configured=Object.entries(perAction).filter(([,rule])=>rule.scope!==null);
+  return configured.length ? { self:member,
+    visibleIds: [...new Set(configured.flatMap(([,rule])=>rule.visibleIds))],
+    scopes:Object.fromEntries(configured.map(([action,rule])=>[action,rule.scope])),
+    idsByAction:Object.fromEntries(configured.map(([action,rule])=>[action,rule.visibleIds])) } : null;
 }

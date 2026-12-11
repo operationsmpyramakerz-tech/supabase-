@@ -301,6 +301,7 @@ function visibleToReviewer(row, visible) {
   const names = new Set((visible?.names || []).map(norm).filter(Boolean));
   const id = ownerId(row);
   const name = ownerName(row);
+  if (visible?.exactMemberIds) return ids.has(text(row?.team_member_id));
   return (!!id && ids.has(id)) || (!!name && names.has(norm(name)));
 }
 

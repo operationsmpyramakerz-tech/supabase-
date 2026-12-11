@@ -1,3 +1,5 @@
+import { MEMBER_SCOPED_ORDER_PAGES, parseOrderMemberSelection } from "../../../../lib/order-page-member-policy.mjs";
+import { readOrderPageMembers } from "../../../../lib/order-page-member-server";
 import { NextResponse } from "next/server";
 import { isReservedAdminName } from "../../../../lib/admin-identity-policy.mjs";
 import { featureAllowed } from "../../../../lib/feature-permissions-registry";
@@ -71,6 +73,27 @@ export async function POST(request) {
     if (actionPermissions[action]) {
       const actionGate = featureGate(gate, actionPermissions[action]);
       if (!actionGate.ok) return json({ ok: false, error: actionGate.error }, actionGate.status || 403);
+    }
+
+    if (action === "order-page-members-save") {
+      const page = body?.page;
+      const member = text(body?.memberId);
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(member) || !Object.hasOwn(MEMBER_SCOPED_ORDER_PAGES,page))
+        return json({ok:false,error:"Invalid order page or user."},400);
+      const editor = featureGate(gate,page==="orders.review"?"users.sv_access_manage":"users.feature_access_manage");
+      if (!editor.ok) return json({ok:false,error:"Order visibility cannot be changed by this account."},403);
+      const settings=parseOrderMemberSelection(body?.settings);
+      try {
+        const saved=await rpc("erp_order_page_members_save_v1",{p_member:member,p_page:page,
+          p_on:settings.enabled,p_ids:settings.memberIds,p_revision:settings.revision},
+          {profileName:"users-center.order-page-members-save"});
+        return json({ok:true,settings:saved});
+      } catch(error) {
+        const status=error?.details?.code;
+        if (["40001","23503"].includes(status)) return json({ok:false,error:"Visibility or the directory changed. Reopen the settings and try again."},409);
+        if(status==="22023") return json({ok:false,error:"Invalid order visibility selection."},400);
+        throw error;
+      }
     }
 
     if (action === "stocktaking-folders-save") {
@@ -223,6 +246,7 @@ export async function POST(request) {
       return json({ ...result, ok: true, source: "supabase-next" });
     }
     if (action === "sv-access-save") {
+      if (await readOrderPageMembers(text(body?.memberId),"orders.review")) return json({ok:false,error:"Manage Orders Review visibility from its page preferences."},409);
       const result = await saveSvAccess(body?.memberId, body?.members || []);
       return json({ ...result, ok: true, source: "supabase-next" });
     }

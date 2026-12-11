@@ -3,6 +3,7 @@ import { PROCUREMENT_TABS } from "./procurement-status.mjs";
 import { featureAllowed } from "./feature-permissions-registry";
 import { procurementPermissions, procurementOrderForViewer } from "./procurement-permissions.mjs";
 import { getDirectAccountGate } from "./products-auth";
+import { assertOrderRecordVisible, visibleOrderRecords } from "./order-page-member-server";
 import { rpc } from "./supabase-rest";
 import { safeHandoffComponentUrl } from "./handoff-order-component-metadata.mjs";
 
@@ -43,7 +44,8 @@ export async function procurementOrders({ actor, permissions }, { number = null,
       p_tab: activeFilter, p_number: number, p_before: before, p_id:referralId }, { profileName: "orders.procurement.status-list" });
     if (!Array.isArray(data?.orders) || (data.cursor && (!validId(data.cursor) ||
         (before && BigInt(data.cursor) >= BigInt(before))))) throw failure("Procurement Orders is unavailable.", 503);
-    orders.push(...data.orders);
+    const allowed=data.orders.length ? await visibleOrderRecords(actor,"orders.procurement",[],data.orders.map(order=>order.referralId)) : null;
+    orders.push(...(allowed ? data.orders.filter(order=>allowed.referrals.has(String(order.referralId))) : data.orders));
     if (orders.length || !data.cursor) break;
     before = data.cursor;
   }
@@ -66,6 +68,7 @@ export async function transitionProcurementOrder(actor, body) {
         typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > 1e9)) {
     throw failure("Select the purchased components and valid quantities.", 400);
   }
+  await assertOrderRecordVisible(actor,"orders.procurement",{referral:referralId});
   const result = await rpc("erp_procurement_component_transition_v1", {
     p_member: actor, p_id: referralId, p_action: "purchase", p_revision: revision, p_quantities:quantities,
   }, { profileName: "orders.procurement.transition" });
@@ -88,6 +91,7 @@ export async function manageProcurementReferral(body) {
       || typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > 1e9))) {
     throw failure("Enter valid quantities within the shortage limits.", 400);
   }
+  await assertOrderRecordVisible(actor,"orders.procurement",{referral:body.referralId});
   const result = await rpc("erp_procurement_manage_v1", {
     p_member: actor, p_id: body.referralId, p_action: body.action, p_revision: body.manageRevision,
     p_quantities: quantities,
@@ -111,6 +115,7 @@ export async function sendProcurementShortages(actor, { orderNumber, revision, v
   if (!validNumber(orderNumber) || !/^[a-f0-9]{32}$/.test(String(revision)) || verified !== true) {
     throw failure("Review the missing quantities and confirm sending.", 400);
   }
+  await assertOrderRecordVisible(actor,"orders.warehouse",{number:orderNumber});
   try {
     const result = await rpc("erp_procurement_send_shortages_v1", {
       p_member: actor, p_number: String(orderNumber), p_revision: revision,
@@ -126,6 +131,7 @@ export async function sendProcurementShortages(actor, { orderNumber, revision, v
 
 export async function procurementDetail(actor, { referralId, view, tab, revision }) {
   if (!validId(referralId) || !["pricing", "history"].includes(view)) throw failure("Invalid referral.", 400);
+  await assertOrderRecordVisible(actor,"orders.procurement",{referral:referralId});
   if (view === "history") {
     const data = await rpc("erp_procurement_history_v1", { p_member: actor, p_id: referralId },
       { profileName: "orders.procurement.history" });

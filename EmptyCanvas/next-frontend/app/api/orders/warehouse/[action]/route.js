@@ -1,3 +1,4 @@
+import { assertOrderRecordVisible } from "../../../../../lib/order-page-member-server";
 import { rpc } from "../../../../../lib/supabase-rest";
 import { after, NextResponse } from "next/server";
 import { handoffGate, warehouseOrderPermissions } from "../../../../../lib/order-handoff-server";
@@ -65,6 +66,7 @@ export async function POST(request, context) {
             typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > 1e9)) {
         return respond({ error: "Enter valid Warehouse receipt quantities." }, 400);
       }
+      await assertOrderRecordVisible(actor,"orders.warehouse",{number:body.orderNumber});
       try {
         return respond(await rpc("erp_withdrawal_return_v1", {
           p_actor: actor, p_number: String(body.orderNumber), p_action: "check-in", p_revision: body.revision,

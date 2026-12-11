@@ -1,4 +1,5 @@
 import "server-only";
+import { orderScopeMemberId, readOrderPageMembers } from "./order-page-member-server";
 
 import { performance } from "node:perf_hooks";
 import { recordPerformanceSample } from "./performance-profiler";
@@ -189,6 +190,9 @@ async function resolveReviewerVisibility(account = {}) {
 }
 
 export async function getReviewerVisibility(account = {}, { fresh = false } = {}) {
+  const member = orderScopeMemberId(account);
+  const explicit = member ? await readOrderPageMembers(member,"orders.review") : null;
+  if (explicit) return { ids: explicit.enabled ? explicit.memberIds : [], names: [], queryNames: [], exactMemberIds: true };
   const key = cacheKey(account);
   if (!key) return { ids: [], names: [], queryNames: [] };
   if (fresh) visibilityCache.delete(key);

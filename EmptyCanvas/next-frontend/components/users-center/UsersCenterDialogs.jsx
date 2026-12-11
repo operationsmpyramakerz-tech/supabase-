@@ -11,6 +11,8 @@ import { TASK_SCOPE_MARKER } from "../../lib/task-data-scope.mjs";
 import { FEATURE_DEFINITIONS, ACTIVE_PILOT_FEATURE_KEYS, OPTIONAL_FEATURE_FALLBACKS, LEGACY_DEFAULT_FEATURE_KEYS, MY_ORDERS_ENFORCEMENT_MARKER, PHASE2A_LEGACY_MARKERS, ORDER_SCOPE_MARKERS } from "../../lib/feature-permissions-registry";
 import { permissionDraft, permissionDraftChanges, modulePermissionStatus } from "../../lib/feature-permissions-ui.mjs";
 import { approvalWorkflowPageFor } from "../../lib/users-center-approval-workflows.mjs";
+import OrderPageMemberVisibility from "./OrderPageMemberVisibility";
+import { orderMemberPage } from "../../lib/order-page-member-policy.mjs";
 import { PageApprovalWorkflowSection } from "./PageApprovalWorkflows";
 import { featureModuleForPage } from "../../lib/users-center-page-feature-map.mjs";
 import { legacyModulePreview, preparingLegacyCompatibility } from "../../lib/users-center-legacy-permission-preview.mjs";
@@ -115,15 +117,6 @@ function normalizeAccessRows(rows) {
     accessLevel: normalizeAccessLevel(row?.accessLevel || row?.access_level || "edit"),
     isEnabled: !!(row?.isEnabled ?? row?.is_enabled ?? row?.enabled),
   })).filter((row) => row.pageId || row.pageKey).sort((a, b) => (a.sortOrder - b.sortOrder) || a.pageName.localeCompare(b.pageName));
-}
-
-function normalizeSvRows(rows) {
-  return (Array.isArray(rows) ? rows : []).map((row) => ({
-    memberId: text(row?.memberId || row?.member_id || row?.visibleTeamMemberId || row?.visible_team_member_id || row?.id),
-    name: text(row?.name || row?.memberName || row?.member_name || row?.visibleTeamMemberName || row?.visible_team_member_name) || "User",
-    department: text(row?.department), position: text(row?.position), email: text(row?.email), photoUrl: text(row?.photoUrl || row?.photo_url),
-    isEnabled: !!(row?.isEnabled ?? row?.is_enabled ?? row?.enabled), isSelf: !!(row?.isSelf ?? row?.is_self),
-  })).filter((row) => row.memberId).sort((a, b) => (Number(b.isSelf) - Number(a.isSelf)) || (Number(b.isEnabled) - Number(a.isEnabled)) || a.name.localeCompare(b.name));
 }
 
 function accessRowMatchesPage(row, pageName) {
@@ -430,10 +423,7 @@ function FileLinksField({ field, value, onChange, notify }) {
   </div>;
 }
 
-function SvAccessManager({ onOpen, hidden }) {
-  if (hidden) return null;
-  return <div className="ua-form-field ua-form-field--wide ua-sv-access-field"><span>Orders Supervision</span><div className="ua-page-access-card ua-sv-access-card"><div><strong>Orders Supervision</strong></div><button type="button" className="ua-page-access-open" onClick={onOpen}><UAIcon name="users"/><span>Manage Users</span></button></div></div>;
-}
+
 
 function SchoolField({ field, value, onChange, notify }) {
   const [newName, setNewName] = useState(""); const [busy, setBusy] = useState(false); const [localOptions, setLocalOptions] = useState(() => unique([value, ...(field.options || [])].filter(Boolean)));
@@ -457,7 +447,7 @@ function memberHasPage(member, rows, pageName) {
   return allowed.some((item) => pageToken(item) === pageToken(pageName));
 }
 
-function MemberForm({ member, selectedDepartment, editableFields, departments, pageAccessRows, onPageAccessRowsChange, svRows, onOpenSvAccess, protect, onClose, onSaved, notify, access = {} }) {
+function MemberForm({ member, selectedDepartment, editableFields, departments, pageAccessRows, onPageAccessRowsChange, protect, onClose, onSaved, notify, access = {} }) {
   const schema = useMemo(() => orderEditableFieldsForForm(editableFields.length ? editableFields : [
     { name: "Profile picture", type: "ua_profile_upload" }, { name: "Employee Code", type: "text" }, { name: "Name", type: "title", required: true }, { name: "Password", type: "rich_text" }, { name: "Phone", type: "phone_number" }, { name: "Email", type: "email" }, { name: "Department", type: "select" }, { name: "Position", type: "text" }, { name: "Files & media", type: "ua_file_links" }, { name: "S.V Schools", type: "ua_sv_access_manager" }, { name: "Allowed Pages", type: "ua_page_access_manager" }, { name: "School", type: "school_select" },
   ]), [editableFields]);
@@ -471,7 +461,7 @@ function MemberForm({ member, selectedDepartment, editableFields, departments, p
   const originalPageAccessRef = useRef(null);
   const contentRef = useRef(null);
   const { actionLoading, startActionLoading, finishActionLoading } = useActionLoading();
-  const isEdit = !!member; const hasOrdersReview = memberHasPage(member, pageAccessRows, "Orders Review"); const hasStocktaking = memberHasPage(member, pageAccessRows, "Stocktaking"); const hasSchoolPages = ["Stocktaking", "Current Orders", "Shopping Cart"].some((name) => memberHasPage(member, pageAccessRows, name));
+  const isEdit = !!member; const hasStocktaking = memberHasPage(member, pageAccessRows, "Stocktaking"); const hasSchoolPages = ["Stocktaking", "Current Orders", "Shopping Cart"].some((name) => memberHasPage(member, pageAccessRows, name));
   const nameFieldName = schema.find((field) => fieldKey(field.name) === "name")?.name || "Name";
   const autoStocktakingColumn = generatedStocktakingColumnName(values[nameFieldName]);
   // New members load the page catalogue before saving; edits use the already-loaded member matrix.
@@ -539,9 +529,6 @@ function MemberForm({ member, selectedDepartment, editableFields, departments, p
           payload.pageAccess = access.pageAccess ? pageAccessRows.map((row) => ({
             pageId: row.pageId, pageKey: row.pageKey, isEnabled: !!row.isEnabled, accessLevel: row.accessLevel,
           })) : [];
-          payload.svAccess = hasOrdersReview
-            ? (svRows || []).filter((row) => row.isEnabled).map((row) => ({ memberId: row.memberId }))
-            : [];
         }
         const body = await usersCenterMutation(isEdit ? "member-update" : "member-create", { ...(isEdit ? { memberId: member.id } : {}), ...payload });
         try { onSaved?.(body); } catch {}
@@ -561,7 +548,7 @@ function MemberForm({ member, selectedDepartment, editableFields, departments, p
   function renderField(field) {
     const key = fieldKey(field.name); const value = values[field.name] ?? ""; const type = field.type || "rich_text";
     if (type === "ua_page_access_manager" || key === "allowedpages") return null;
-    if (type === "ua_sv_access_manager" || key === "svschools") return access.svAccess ? <SvAccessManager key={field.name} onOpen={onOpenSvAccess} hidden={!hasOrdersReview}/> : null;
+    if (type === "ua_sv_access_manager" || key === "svschools") return null;
     if (type === "school_select" || key === "school") { if (hasStocktaking) return <AutoStocktakingField key={field.name} value={autoStocktakingColumn}/>; return hasSchoolPages ? <SchoolField key={field.name} field={field} value={value} onChange={(next) => setField(field.name, next)} notify={notify}/> : null; }
     if (type === "ua_profile_upload" || key === "profilepicture") return <ProfileUploadField key={field.name} field={field} memberName={values[nameFieldName]} value={value} onChange={(next) => setField(field.name, next)} notify={notify}/>;
     if (type === "ua_file_links" || key === "filesmedia" || type === "files") return <FileLinksField key={field.name} field={field} value={value} onChange={(next) => setField(field.name, next)} notify={notify}/>;
@@ -630,17 +617,18 @@ function MemberForm({ member, selectedDepartment, editableFields, departments, p
               <div className="ua-inline-page-access-list">
                 {accessLoading ? <div className="ua-page-access-loading"><span/> Loading pages...</div> : null}
                 {accessError ? <div className="ua-form-error" role="alert">{accessError}</div> : null}
-                {!accessLoading ? pageAccessRows.map((row, index) => <PageAccessRow key={row.pageId || row.pageKey} row={row} onChange={(patch) => onPageAccessRowsChange((current) => current.map((item, rowIndex) => rowIndex === index ? { ...item, ...patch } : item))} onPreferences={() => setPreferencesIndex(index)} preferenceDisabled={!isEdit || !access.featureAccess}/>) : null}
+                {!accessLoading ? pageAccessRows.map((row, index) => <PageAccessRow key={row.pageId || row.pageKey} row={row} onChange={(patch) => onPageAccessRowsChange((current) => current.map((item, rowIndex) => rowIndex === index ? { ...item, ...patch } : item))} onPreferences={() => setPreferencesIndex(index)} preferenceDisabled={!isEdit || (!access.featureAccess && !(access.svAccess && orderMemberPage(row)==="orders.review"))}/>) : null}
               </div>
             </section> : null}
-            {section("Other access", "users", grouped.access.filter((field) => !["allowedpages"].includes(fieldKey(field.name)) && field.type !== "ua_page_access_manager"), { access: true })}
+            {section("Other access", "users", grouped.access.filter((field) => !["allowedpages","svschools"].includes(fieldKey(field.name)) && !["ua_page_access_manager","ua_sv_access_manager"].includes(field.type)), { access: true })}
           </> : null}
           {activeTab === "files" ? section("Documents & external links", "paperclip", grouped.files) : null}
         </div>
       </form>
     </Modal>
-    {preferencesIndex !== null && isEdit && access.featureAccess && pageAccessRows[preferencesIndex] ?
-      <FeatureAccessModal key={pageAccessRows[preferencesIndex].pageId || pageAccessRows[preferencesIndex].pageKey} member={member} pageRow={pageAccessRows[preferencesIndex]} canManageApprovalWorkflows={access.approvalWorkflows} allPageRows={pageAccessRows} onClose={() => setPreferencesIndex(null)} protect={protect}/> : null}
+    {preferencesIndex !== null && isEdit && pageAccessRows[preferencesIndex] ? (access.featureAccess
+      ? <FeatureAccessModal key={pageAccessRows[preferencesIndex].pageId || pageAccessRows[preferencesIndex].pageKey} member={member} pageRow={pageAccessRows[preferencesIndex]} canManageApprovalWorkflows={access.approvalWorkflows} canManageReviewOwners={access.svAccess} allPageRows={pageAccessRows} onClose={() => setPreferencesIndex(null)} protect={protect}/>
+      : <PageAccessBasicPreferences row={pageAccessRows[preferencesIndex]} member={member} protect={protect} canManageReviewOwners={access.svAccess} onClose={() => setPreferencesIndex(null)}/>) : null}
     <ActionLoadingModal state={actionLoading} zIndex={12050} />
   </>;
 }
@@ -670,11 +658,12 @@ function PageAccessRow({ row, onChange, onPreferences, subpage = false, preferen
 
 // New accounts do not have a member ID for the feature-permissions API yet.
 // Do not invent feature grants or silently replace the account's legacy rights.
-function PageAccessBasicPreferences({ row, onClose, detailedAvailable }) {
+function PageAccessBasicPreferences({ row, onClose, detailedAvailable, member, protect, canManageReviewOwners }) {
   const module = featureModuleForPage(row);
   const features = FEATURE_DEFINITIONS.filter(item => ACTIVE_PILOT_FEATURE_KEYS.includes(item.key) && item.module === module);
   return <Modal title={row.pageName} subtitle="Detailed page permissions" onClose={onClose} icon="preferences" compact modalClass="ua-modal--page-preferences" bodyClass="ua-page-preferences-body" zIndex={10040}
     footer={<button type="button" className="ua-btn ua-btn--light" onClick={onClose}>Close</button>}>
+    {member && canManageReviewOwners && orderMemberPage(row)==="orders.review" ? <OrderPageMemberVisibility member={member} page="orders.review" protect={protect}/> : null}
     <section className="ua-page-preferences-panel"><div className="ua-page-preferences-heading"><div><strong>Detailed permissions</strong><p>{features.length} actions for this page</p></div></div>
       {features.length ? <div className="ua-page-preferences-actions">{features.map(item => <div className="ua-page-preferences-action" key={item.key}><div><strong>{item.label}</strong><small>{item.key}</small></div><label className="ua-switch" title="Available after account creation"><input type="checkbox" checked={false} disabled readOnly/><span/></label></div>)}</div> : <p className="ua-page-preferences-note">This page has no individually enforced actions.</p>}
       <p className="ua-page-preferences-note">{detailedAvailable ? "Create the member first to configure detailed permissions. Existing Page Access is unchanged." : "Feature Access permission is required to edit these actions. Existing access is unchanged."}</p>
@@ -757,7 +746,7 @@ function TeamScopeModal({ member, protect, onClose }) {
 
 // Pilot modules only: other keys are registered but not yet protected across
 // every route. Do not expose switches that would give a false sense of security.
-function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [], canManageApprovalWorkflows = false }) {
+function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [], canManageApprovalWorkflows = false, canManageReviewOwners = false }) {
   const selectedPageModule = pageRow ? featureModuleForPage(pageRow) : null;
   const [available, setAvailable] = useState(false);
   const [setupReason, setSetupReason] = useState("");
@@ -1056,10 +1045,12 @@ function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [
     const module = pageModule;
     const features = shown.filter(item => item.module === selectedPageModule);
     const needsFeatureSave = hasPendingChanges;
+    const ownerPage = orderMemberPage(pageRow);
     const approvalPage = canManageApprovalWorkflows ? approvalWorkflowPageFor(pageRow) : null;
     return <><Modal title={pageRow.pageName} subtitle={`Configure detailed permissions for ${member.name}.`} onClose={closeEditor} modalClass="ua-modal--page-preferences" compact icon="preferences" closeDisabled={busy} bodyClass="ua-page-preferences-body" zIndex={10040}
       footer={<><button type="button" className="ua-btn ua-btn--light" disabled={busy} onClick={closeEditor}>Cancel</button><button type="button" className="ua-btn ua-btn--dark" disabled={busy || loading || !available || !needsFeatureSave || (module?.key === "stocktaking" && (!stockFolderReady || stockFolderLoading))} onClick={save}><UAIcon name="save"/><span>{busy ? "Saving..." : "Save Preferences"}</span></button></>}>
       {approvalPage ? <PageApprovalWorkflowSection page={approvalPage}/> : null}
+      {ownerPage && (ownerPage!=="orders.review" || canManageReviewOwners) ? <OrderPageMemberVisibility member={member} page={ownerPage} protect={protect}/> : null}
       <section className="ua-page-preferences-panel">
         <div className="ua-page-preferences-heading"><div><strong>Detailed permissions</strong><p>{features.length} actions for {module?.label || pageRow.pageName}</p></div></div>
         {loading ? <div className="ua-page-access-loading"><span/> Loading permissions...</div> : null}
@@ -1165,7 +1156,7 @@ function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [
   </Modal>{teamScopeOpen ? <TeamScopeModal member={member} protect={protect} onClose={() => setTeamScopeOpen(false)}/> : null}</>;
 }
 
-function PageAccessModal({ member, draftRows, onDraftRows, onClose, onSaved, protect, allowAdvanced = true, canManageApprovalWorkflows = false }) {
+function PageAccessModal({ member, draftRows, onDraftRows, onClose, onSaved, protect, allowAdvanced = true, canManageApprovalWorkflows = false, canManageReviewOwners = false }) {
   const [rows, setRows] = useState([]); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [preferencesIndex, setPreferencesIndex] = useState(null); const isCreate = !member;
   useEffect(() => { let active = true; (async () => { try { if (draftRows?.length) { if (active) setRows(normalizeAccessRows(draftRows)); return; } const body = isCreate
         ? await requestJson("/next/api/users-center/pages")
@@ -1183,19 +1174,9 @@ function PageAccessModal({ member, draftRows, onDraftRows, onClose, onSaved, pro
     <div className="ua-page-access-list">{loading ? <div className="ua-page-access-loading"><span/> Loading pages...</div> : markup}</div>
     {error ? <div className="ua-form-error ua-page-access-error">{error}</div> : null}
   </Modal>
-    {preferencesRow && (!member || !allowAdvanced) ? <PageAccessBasicPreferences key={preferencesRow.pageId || preferencesRow.pageKey} row={preferencesRow} onClose={() => setPreferencesIndex(null)} detailedAvailable={allowAdvanced}/> : null}
-    {preferencesRow && member && allowAdvanced ? <FeatureAccessModal key={preferencesRow.pageId || preferencesRow.pageKey} member={member} pageRow={preferencesRow} canManageApprovalWorkflows={canManageApprovalWorkflows} allPageRows={rows} onClose={() => setPreferencesIndex(null)} protect={protect}/> : null}
+    {preferencesRow && (!member || !allowAdvanced) ? <PageAccessBasicPreferences key={preferencesRow.pageId || preferencesRow.pageKey} row={preferencesRow} member={member} protect={protect} canManageReviewOwners={canManageReviewOwners} onClose={() => setPreferencesIndex(null)} detailedAvailable={allowAdvanced}/> : null}
+    {preferencesRow && member && allowAdvanced ? <FeatureAccessModal key={preferencesRow.pageId || preferencesRow.pageKey} member={member} pageRow={preferencesRow} canManageReviewOwners={canManageReviewOwners} canManageApprovalWorkflows={canManageApprovalWorkflows} allPageRows={rows} onClose={() => setPreferencesIndex(null)} protect={protect}/> : null}
   </>;
-}
-
-function SvAccessModal({ member, allMembers, draftRows, onDraftRows, onClose, onSaved, protect }) {
-  const [rows, setRows] = useState([]); const [search, setSearch] = useState(""); const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const isCreate = !member;
-  useEffect(() => { let active = true; (async () => { try { if (isCreate) { const base = draftRows?.length ? normalizeSvRows(draftRows) : normalizeSvRows(allMembers.map((item) => ({ memberId: item.id, name: item.name, department: item.department, position: item.position, email: item.email, photoUrl: item.photoUrl, isEnabled: false }))); if (active) setRows(base); return; } const body = await requestJson(`/next/api/users-center/sv-access?id=${encodeURIComponent(member.id)}`); if (active) setRows(normalizeSvRows(body.members || body.rows || [])); } catch (err) { if (active) setError(err.message); } finally { if (active) setLoading(false); } })(); return () => { active = false; }; }, [member?.id]);
-  const visible = rows.filter((row) => !search || lower(`${row.name} ${row.department} ${row.position} ${row.email}`).includes(lower(search)));
-  function toggle(id, enabled) { setRows((current) => current.map((row) => row.memberId === id ? { ...row, isEnabled: enabled } : row)); }
-  function enableVisible() { const ids = new Set(visible.map((row) => row.memberId)); setRows((current) => current.map((row) => ids.has(row.memberId) ? { ...row, isEnabled: true } : row)); }
-  async function save() { if (isCreate) { onDraftRows(rows); await onSaved?.(rows); onClose(); return; } protect({ title: "Save Orders Review visibility", message: `Update which team members ${member.name} can see in Orders Review?` }, async () => { setBusy(true); setError(""); try { const body = await usersCenterMutation("sv-access-save", { memberId: member.id, members: rows.filter((row) => row.isEnabled).map((row) => ({ memberId: row.memberId })) }); const saved = normalizeSvRows(body.members || rows); setRows(saved); await onSaved?.(saved, body.summary); onClose(); } catch (err) { setError(err.message); } finally { setBusy(false); } }); }
-  return <Modal title="Orders Supervision" subtitle={`Enable team members whose orders should be visible to ${isCreate ? "the new user" : member?.name || "this user"} in Orders Review.`} onClose={onClose} modalClass="ua-modal--sv-access" compact icon="users" closeDisabled={busy} bodyClass="ua-sv-access-body" zIndex={10020} footer={<><button type="button" className="ua-btn ua-btn--light" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="ua-btn ua-btn--dark" onClick={save} disabled={busy || loading}><UAIcon name="save"/><span>{busy ? "Saving..." : "Save Users"}</span></button></>}><div className="ua-sv-access-tools"><label className="ua-sv-search"><UAIcon name="search"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search team members..." autoComplete="off"/></label><button type="button" className="ua-mini-btn" onClick={enableVisible} disabled={loading || busy}>Enable all visible</button></div>{loading ? <div className="ua-page-access-loading"><span/> Loading team members...</div> : null}{error ? <div className="ua-form-error">{error}</div> : null}{!loading ? <div className="ua-sv-access-list">{visible.length ? visible.map((row) => <div className={`ua-sv-access-row ${row.isEnabled ? "is-enabled" : ""}`} key={row.memberId}><div className="ua-sv-access-person"><Avatar member={row} small/><div><strong><span className="ua-sv-access-name">{row.name}</span>{row.isSelf ? <span className="ua-sv-self-badge">This user</span> : null}</strong><small>{[row.department, row.position].filter(Boolean).join(" • ") || row.email || "Team member"}</small></div></div><label className="ua-switch" title={`Enable ${row.name}`}><input type="checkbox" checked={row.isEnabled} onChange={(event) => toggle(row.memberId, event.target.checked)}/><span/></label></div>) : <div className="ua-empty">Sorry, No data available</div>}</div> : null}</Modal>;
 }
 
 export default function UsersCenterDialogs({
@@ -1203,20 +1184,18 @@ export default function UsersCenterDialogs({
   passwordAction, onPasswordClose, onPasswordVerified,
   confirm, onConfirmClose,
   departmentForm, onDepartmentFormClose, onDepartmentSaved,
-  memberForm, selectedDepartment, editableFields, departments, pageAccessRows, svRows, notify, onOpenPageAccess, onOpenSvAccess, onMemberFormClose, onMemberSaved,
+  memberForm, selectedDepartment, editableFields, departments, pageAccessRows, notify, onOpenPageAccess, onMemberFormClose, onMemberSaved,
   moveMember, onMoveMemberClose, onMoveMemberSaved,
   pageAccessOpen, setPageAccessRows, onPageAccessClose, protect, onPageAccessSaved,
-  svAccessOpen, allMembers, setSvRows, onSvAccessClose, onSvAccessSaved,
   signupOpen, positions, onSignupClose, onSignupChanged,
 }) {
   return <>
     {passwordAction ? <PasswordModal action={passwordAction} onClose={onPasswordClose} onVerified={onPasswordVerified}/> : null}
     {confirm ? <ConfirmModal value={confirm} onClose={onConfirmClose}/> : null}
     {departmentForm ? <DepartmentForm department={departmentForm.department} onClose={onDepartmentFormClose} onSaved={onDepartmentSaved}/> : null}
-    {memberForm ? <MemberForm member={memberForm.member} selectedDepartment={selectedDepartment} editableFields={editableFields} departments={departments} pageAccessRows={pageAccessRows} onPageAccessRowsChange={setPageAccessRows} svRows={svRows} notify={notify} access={access} protect={protect} onOpenSvAccess={onOpenSvAccess} onClose={onMemberFormClose} onSaved={onMemberSaved}/> : null}
+    {memberForm ? <MemberForm member={memberForm.member} selectedDepartment={selectedDepartment} editableFields={editableFields} departments={departments} pageAccessRows={pageAccessRows} onPageAccessRowsChange={setPageAccessRows} notify={notify} access={access} protect={protect} onClose={onMemberFormClose} onSaved={onMemberSaved}/> : null}
     {moveMember ? <MoveMemberModal member={moveMember} departments={departments} onClose={onMoveMemberClose} onSaved={onMoveMemberSaved}/> : null}
-    {pageAccessOpen && memberForm ? <PageAccessModal member={memberForm.member} draftRows={pageAccessRows} onDraftRows={setPageAccessRows} onClose={onPageAccessClose} protect={protect} allowAdvanced={access.featureAccess} canManageApprovalWorkflows={access.approvalWorkflows} onSaved={onPageAccessSaved}/> : null}
-    {svAccessOpen && memberForm ? <SvAccessModal member={memberForm.member} allMembers={allMembers} draftRows={svRows} onDraftRows={setSvRows} onClose={onSvAccessClose} protect={protect} onSaved={onSvAccessSaved}/> : null}
+    {pageAccessOpen && memberForm ? <PageAccessModal member={memberForm.member} draftRows={pageAccessRows} onDraftRows={setPageAccessRows} onClose={onPageAccessClose} protect={protect} allowAdvanced={access.featureAccess} canManageReviewOwners={access.svAccess} canManageApprovalWorkflows={access.approvalWorkflows} onSaved={onPageAccessSaved}/> : null}
     {signupOpen ? <SignupRequestsModal departments={departments} positions={positions} canApprove={access.signupApprove} canReject={access.signupReject} onClose={onSignupClose} notify={notify} onChanged={onSignupChanged}/> : null}
   </>;
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { handoffGate } from "../../../../../lib/order-handoff-server";
 import { procurementGate } from "../../../../../lib/procurement-orders-server";
 import { getOrderCreatorPublicContact } from "../../../../../lib/team-members-service";
+import { assertOrderRecordVisible } from "../../../../../lib/order-page-member-server";
 import { rpc } from "../../../../../lib/supabase-rest";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export async function GET(request) {
     const {actor} = handoff ? await handoffGate(mode,"view_details") : mode === "receiving"
       ? await handoffGate("warehouse","mark_ready") : await procurementGate("view_creator");
     if (mode === "receiving") await handoffGate("warehouse","view_details");
+    await assertOrderRecordVisible(actor,"orders."+(mode==="receiving"?"warehouse":mode),handoff?{number}:{referral});
     const creator = await rpc("erp_order_handoff_creator_v1",{
       p_member:actor,p_mode:mode,p_number:number,p_referral:referral,p_tab:tab,
     },{profileName:"orders.handoff.creator"});
