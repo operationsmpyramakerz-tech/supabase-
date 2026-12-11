@@ -11,13 +11,14 @@ const headers = {"Cache-Control":"private, no-store","X-Content-Type-Options":"n
 const reply = (error,status)=>NextResponse.json({error},{status,headers});
 export async function POST(request) {
   try {
-    const {actor,account}=await procurementGate();
+    const access = await procurementGate("export");
+    const { account } = access;
     const {kind,referralId,state,revision,columns,sortMode}=await readReviewSignRequest(request) || {};
     if (!["pdf","excel"].includes(kind) || !["not_started","purchased","delivered"].includes(state) ||
       !/^[1-9]\d{0,17}$/.test(String(referralId)) || !/^[a-f0-9]{32}$/.test(String(revision))) {
       return reply("Invalid export request.",400);
     }
-    const snapshot = async () => (await procurementOrders(actor,{tab:state,referralId})).orders[0];
+    const snapshot = async () => (await procurementOrders(access,{tab:state,referralId})).orders[0];
     const order=await snapshot();
     if (!order || order.revision!==revision) return reply("The order changed. Reopen it before downloading.",409);
     const label=procurementCardState(order.state).label;

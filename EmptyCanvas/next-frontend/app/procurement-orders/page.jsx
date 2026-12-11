@@ -11,9 +11,10 @@ export default async function Page({ searchParams }) {
   const title = PROCUREMENT_TITLE;
   const number = /^[1-9]\d{0,9}$/.test(typeof filter === "string" ? filter : "") ? filter : null;
   try {
-    const { account, actor } = await procurementGate();
+    const access = await procurementGate();
+    const { account } = access;
     let initial;
-    try { initial = await procurementOrders(actor, { number }); }
+    try { initial = await procurementOrders(access, { number }); }
     catch (error) {
       if (error?.details?.code === "42501") throw Object.assign(error, { status: 403 });
       initial = { orders: [], cursor: null, tab: "not_started", error: "Procurement Orders is unavailable. Verify the database update is installed." };

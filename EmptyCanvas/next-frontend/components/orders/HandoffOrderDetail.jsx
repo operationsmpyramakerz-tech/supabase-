@@ -53,7 +53,7 @@ function HandoffLoadingBody() {
   </div>;
 }
 
-export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError, procurementDownload = false, procurementDetails = false }) {
+export default function HandoffOrderDetail({ mode, order, loading = false, permissions, canAct, busy, error, onClose, onConfirm, onSendToProcurement, onClearError, procurementAction, onProcurementConfirm, procurementError, procurementDownload = false, procurementHistory = false, procurementDetails = false }) {
   const accounts = mode === "accounts";
   const procurement = mode === "procurement";
   const [icon, accent, accentDark] = typeBadges[String(order.type).toLowerCase().replace(/[^a-z0-9]/g, "")] || ["package", "#64748b", "#334155"];
@@ -76,7 +76,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const [missingLinkId, setMissingLinkId] = useState(null);
   const overlay = useRef(null);
   const close = useRef(null);
-  const canHistory = !loading && (procurement ? procurementDetails : permissions?.history === true);
+  const canHistory = !loading && (procurement ? procurementHistory : permissions?.history === true);
   const [pricing, setPricing] = useState(null);
   const [pricingRetry, setPricingRetry] = useState(0);
   const pricingKey = procurement && procurementDetails && !loading ? [order.referralId, order.state, order.revision].join(":") : "";

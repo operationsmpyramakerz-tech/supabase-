@@ -13,8 +13,8 @@ export async function GET(request) {
   try {
     const params = new URL(request.url).searchParams;
     if (params.get("warehouse") === "1") return reply({error:"Use Warehouse Orders to mark components ready."},409);
-    const { actor } = await procurementGate();
-    return reply(await procurementOrders(actor, {
+    const access = await procurementGate();
+    return reply(await procurementOrders(access, {
       number: params.get("number"), cursor: params.get("cursor"), tab: params.get("tab"),
     }));
   } catch (error) { return unavailable(error); }
@@ -24,7 +24,7 @@ export async function POST(request) {
     const body = await readReviewSignRequest(request,{maxBytes:60000});
     if (body?.action === "receive") return reply({error:"Use Mark as Ready for Pickup in Warehouse Orders."},409);
     if (body?.action !== "purchase") return reply({error:"Invalid status action."},400);
-    const { actor } = await procurementGate();
+    const { actor } = await procurementGate("mark_purchased");
     return reply(await transitionProcurementOrder(actor, body));
   } catch (error) { return unavailable(error); }
 }

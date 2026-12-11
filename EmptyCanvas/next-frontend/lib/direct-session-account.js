@@ -907,6 +907,9 @@ export async function getDirectAccountGateFromSessionContext(context = {}, requi
     const visiblePilotPage = (value) => {
       if (!isAdvanced) return true;
       const aliases = pageAliases(value);
+      if (aliases.includes("procurementorders")) {
+        return featureAllowed({ featureAccess }, "orders.procurement.view");
+      }
       if (aliases.includes("maintenanceorders") || aliases.includes("maintenance")) {
         return featureAllowed({ featureAccess }, "orders.maintenance.view");
       }

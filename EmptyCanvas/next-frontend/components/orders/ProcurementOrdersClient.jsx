@@ -12,12 +12,13 @@ import { PROCUREMENT_TABS, procurementCardState } from "../../lib/procurement-st
 
 const detailPanel = "procurement-status-panel";
 const keyFor = order => order.referralId;
+const readAccess = data => ({...data.permissions, canPurchase: data.canPurchase === true});
 
 export default function ProcurementOrdersClient({ initial, number }) {
   const [orders, setOrders] = useState(initial.orders);
   const [tab, setTab] = useState(initial.tab ?? "not_started");
   const [cursor, setCursor] = useState(initial.cursor);
-  const [access, setAccess] = useState({canPurchase:initial.canPurchase});
+  const [access, setAccess] = useState(() => readAccess(initial));
   const [error, setError] = useState(initial.error || "");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,7 @@ export default function ProcurementOrdersClient({ initial, number }) {
   const [creator,setCreator] = useState(null);
   const pending = useRef(null);
   const posting = useRef(false);
-  const selected = orders.find(order => keyFor(order) === selectedNumber);
+  const selected = access.view_details ? orders.find(order => keyFor(order) === selectedNumber) : null;
 
   useEffect(()=>()=>pending.current?.abort(),[]);
   const close = useCallback(()=>{setSelectedNumber(null);setActionError("");},[]);
@@ -51,7 +52,9 @@ export default function ProcurementOrdersClient({ initial, number }) {
       if (!response.ok || !Array.isArray(data.orders)) throw new Error(data.error || "Could not load orders.");
       setOrders(previous => append ? [...new Map([...previous,...data.orders].map(order=>[keyFor(order),order])).values()] : data.orders);
       setCursor(data.cursor);
-      setAccess({canPurchase:data.canPurchase});
+      setAccess(readAccess(data));
+      if (!data.permissions?.view_creator) setCreator(null);
+      if (!data.permissions?.view_details) close();
       if (!append) setSelectedNumber(previous => data.orders.some(order=>keyFor(order)===previous) ? previous : null);
     } catch (failure) {if (!controller.signal.aborted) setError(failure.message || "Could not load orders.");}
     finally {if (pending.current===controller) {pending.current=null;setBusy(false);}}
@@ -105,11 +108,12 @@ export default function ProcurementOrdersClient({ initial, number }) {
           const label=order.state==="not_started" && order.purchasedAt ? "Partially Purchased" : status.label;
           return <OrderHandoffCard key={keyFor(order)} number={order.orderNumber} type="Request Products"
             owner={order.requesterName} status={label} statusStyle={status.style}
-            onOpen={()=>{setCreator(null);setActionError("");setSelectedNumber(keyFor(order));}}
-            onCreator={(name,anchor)=>setCreator({
+            canOpen={access.view_details === true}
+            onOpen={access.view_details ? ()=>{setCreator(null);setActionError("");setSelectedNumber(keyFor(order));} : undefined}
+            onCreator={access.view_creator ? (name,anchor)=>setCreator({
               name,placement:creatorPopoverPlacement(anchor),
               request:{mode:"procurement",referralId:order.referralId,tab:order.state},
-            })}/>;
+            }) : undefined}/>;
         })}
         {!orders.length && busy ? <OrdersListLoading/> : null}
         {!orders.length && !busy && !error && !cursor ? (number
@@ -117,10 +121,11 @@ export default function ProcurementOrdersClient({ initial, number }) {
       </div>
       {cursor ? <div className="orders-workspace-load-more"><button className="oh-retry" type="button" disabled={busy} onClick={()=>load(tab,true)}>{busy ? "Loading…" : "Load more orders"}</button></div> : null}
     </section>
-    {creator ? <HandoffOrderCreatorPopover key={JSON.stringify(creator.request)} creator={creator} onClose={()=>setCreator(null)}/> : null}
+    {creator && access.view_creator ? <HandoffOrderCreatorPopover key={JSON.stringify(creator.request)} creator={creator} onClose={()=>setCreator(null)}/> : null}
     {selected ? <HandoffOrderDetail key={keyFor(selected)} mode="procurement"
       order={{...selected,type:"Request Products",items:selected.items.map(item=>({...item,productName:item.name,idCode:item.code}))}}
       onClose={close} busy={saving}
-      procurementDownload procurementDetails procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
+      procurementDownload={access.export === true} procurementHistory={access.history === true}
+      procurementDetails procurementAction={action} onProcurementConfirm={confirm} procurementError={actionError}/> : null}
   </section>;
 }

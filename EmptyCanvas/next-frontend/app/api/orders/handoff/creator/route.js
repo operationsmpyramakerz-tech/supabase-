@@ -21,7 +21,7 @@ export async function GET(request) {
   }
   try {
     const {actor} = handoff ? await handoffGate(mode,"view_details") : mode === "receiving"
-      ? await handoffGate("warehouse","mark_ready") : await procurementGate();
+      ? await handoffGate("warehouse","mark_ready") : await procurementGate("view_creator");
     if (mode === "receiving") await handoffGate("warehouse","view_details");
     const creator = await rpc("erp_order_handoff_creator_v1",{
       p_member:actor,p_mode:mode,p_number:number,p_referral:referral,p_tab:tab,

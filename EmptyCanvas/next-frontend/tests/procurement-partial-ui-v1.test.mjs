@@ -20,7 +20,7 @@ test("buying presents the Warehouse select-and-quantity form and saves reviewed 
  assert.match(form,/inputLabel=\{procurement \? "Purchased" : "Available"\}/);
  assert.match(form,/OrderQuantityRow/);
  assert.match(client,/verified:true,quantities/);
- assert.match(endpoint,/await procurementGate\(\)/);
+ assert.match(endpoint,/await procurementGate\("export"\)/);
  assert.match(endpoint,/procurementExportColumns\(columns\)/);
  assert.match(endpoint,/hideFinancialSummary:true/);
 });

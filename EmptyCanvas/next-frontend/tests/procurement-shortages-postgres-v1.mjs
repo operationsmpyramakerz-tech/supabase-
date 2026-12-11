@@ -364,5 +364,46 @@ test("one authorized referral per approval, only live shortages, durable scoped 
     assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_order_handoff_prepare_with_procurement_v1(text,text,text,jsonb)','EXECUTE') allowed")).rows[0].allowed,false);
 
 
+    // Save and revoke detailed switches via the same RPC as Users Center.
+    await db.exec(readFileSync(new URL("../../supabase_erp_advanced_feature_permissions_phase2.sql", import.meta.url), "utf8"));
+    const permsSql=read("2026-12-11-procurement-detailed-permissions-v1.sql");
+    await db.exec(permsSql);await db.exec(permsSql);
+    const large = Array.from({length:251},(_,i)=>({key:`test.feature_${i}`,allowed:true,scope:"all"}));
+    await db.query("SELECT * FROM public.erp_replace_member_feature_grants($1,$2,true)",["unassigned-fixture",JSON.stringify(large)]);
+    assert.equal((await db.query("SELECT count(*)::int n FROM public.erp_member_feature_grants WHERE team_member_id='unassigned-fixture'")).rows[0].n,251);
+    const profile = (member, specs, enabled=true) => db.query("SELECT * FROM public.erp_replace_member_feature_grants($1,$2,$3)",[
+      member, JSON.stringify(Object.entries(specs).map(([key,allowed])=>({key:`orders.procurement.${key}`,allowed,scope:"all"}))), enabled,
+    ]);
+    const dbAccess = (who, fn) => db.query(`SELECT erp_order_handoff_private.${fn}($1) AS allowed`,[who]).then(r=>r.rows[0].allowed);
+    assert.equal(await dbAccess("buyer","procurement_access"),true);
+    assert.equal(await dbAccess("purchaser","procurement_can_buy"),true);
+    assert.equal(await dbAccess("other","procurement_access"),false);
+    await profile("purchaser",{view:true,view_details:true,mark_purchased:false});
+    const open199=await view(199,"not_started");
+    assert.ok(open199);
+    await assert.rejects(change("purchaser",open199,"purchase",{[open199.items[0].id]:1}),/Procurement edit access/);
+    await profile("purchaser",{view:true,view_details:false,mark_purchased:true,view_creator:true,history:true});
+    assert.equal(await dbAccess("purchaser","procurement_can_buy"),false);
+    await assert.rejects(history("purchaser",done197),/Procurement Orders access required/);
+    await assert.rejects(pricing("purchaser",done197),/Procurement Orders access required/);
+    await assert.rejects(creator("purchaser","procurement",null,done197.referralId,"delivered"),/creator access/);
+    await profile("purchaser",{view:true,view_details:true,mark_purchased:true,history:true,view_creator:true});
+    assert.equal(await dbAccess("purchaser","procurement_can_buy"),true);
+    assert.ok((await history("purchaser",done197)).events.length);
+    assert.equal(await creator("purchaser","procurement",null,done197.referralId,"delivered"),"owner");
+    await profile("buyer",{view:true,view_details:true,mark_purchased:true});
+    assert.equal(await dbAccess("buyer","procurement_can_buy"),false); // base View still cannot purchase
+    await profile("other",{view:true,view_details:true,mark_purchased:true});
+    assert.equal(await dbAccess("other","procurement_access"),false); // no Page Access row
+    await profile("buyer",{view:false,view_details:true,mark_purchased:true});
+    await assert.rejects(view(199,"not_started"),/Procurement Orders access required/);
+    assert.equal(await dbAccess("buyer","procurement_access"),false);
+    await profile("buyer",{view:false},false);
+    assert.ok(await view(199,"not_started")); // disabled advanced profile retains legacy access
+    assert.equal((await db.query("SELECT has_function_privilege('authenticated','public.erp_procurement_history_v1(text,bigint)','EXECUTE') allowed")).rows[0].allowed,false);
+    await db.exec("SET ROLE service_role");
+    try { assert.ok((await history("purchaser",done197)).events.length); }
+    finally { await db.exec("RESET ROLE"); }
+
   } finally { await db.close(); }
 });

@@ -22,7 +22,7 @@ test("Procurement uses the standard Orders list and opens one shared detail shee
 test("Procurement detail is limited to shortages, without unrelated workflow actions", () => {
   assert.match(detail,/const procurement = mode === "procurement"/);
   assert.match(detail,/const canExport = !loading && \(procurement \? procurementDownload/);
-  assert.match(detail,/const canHistory = !loading && \(procurement \? procurementDetails/);
+  assert.match(detail,/const canHistory = !loading && \(procurement \? procurementHistory/);
   assert.doesNotMatch(detail,/procurement-detail-status/);
   assert.match(detail,/const canDecide = canReceiveWithdrawal \|\| \(!procurement/);
   assert.match(detail,/enabled: !procurement && permissions\?\.export/);

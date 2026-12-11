@@ -6,10 +6,12 @@ const reply = (data, status = 200) => NextResponse.json(data, { status, headers:
 
 export async function GET(request) {
   try {
-    const { actor } = await procurementGate();
     const params = new URL(request.url).searchParams;
+    const view = params.get("view");
+    if (!["pricing", "history"].includes(view)) return reply({ error: "Invalid referral view." }, 400);
+    const { actor } = await procurementGate(view === "history" ? "history" : "view_details");
     return reply(await procurementDetail(actor, {
-      referralId: params.get("referralId"), view: params.get("view"), tab: params.get("tab"), revision: params.get("revision"),
+      referralId: params.get("referralId"), view, tab: params.get("tab"), revision: params.get("revision"),
     }));
   } catch (error) {
     const status = error?.details?.code === "42501" ? 403 : Number(error?.status);

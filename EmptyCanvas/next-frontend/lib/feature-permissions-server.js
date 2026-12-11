@@ -76,7 +76,7 @@ export async function replaceMemberFeatureAccess(memberId, rows, { enabled = tru
   requireServerCredential();
   const id = clean(memberId);
   if (!id) { const error = new Error("Missing member ID."); error.status = 400; throw error; }
-  if (!Array.isArray(rows) || rows.length > 250) {
+  if (!Array.isArray(rows) || rows.length > 512) {
     const error = new Error("Invalid feature list."); error.status = 400; throw error;
   }
   const unique = new Set();

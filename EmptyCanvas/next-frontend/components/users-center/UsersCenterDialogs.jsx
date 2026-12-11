@@ -650,8 +650,15 @@ function MoveMemberModal({ member, departments, onClose, onSaved }) {
 }
 
 function PageAccessRow({ row, onChange, onPreferences, subpage = false, preferenceDisabled = false }) {
+  const procurement = featureModuleForPage(row) === "orders.procurement";
   return <div className={`ua-page-access-row ua-page-access-row--page ${row.isEnabled ? "" : "is-disabled"}${subpage ? " ua-page-access-row--subpage" : ""}`}>
-    <div className="ua-page-access-name"><strong>{subpage ? <span className="ua-page-access-branch" aria-hidden="true"/> : null}{row.pageName}</strong><small>{row.moduleName}{row.routePath ? ` • ${row.routePath}` : ""}</small></div>
+    <div className="ua-page-access-name"><strong>{subpage ? <span className="ua-page-access-branch" aria-hidden="true"/> : null}{row.pageName}</strong><small>{row.moduleName}{row.routePath ? ` • ${row.routePath}` : ""}</small>
+      {procurement && row.isEnabled ? <select aria-label="Procurement Page Access level" className="ua-feature-scope-select"
+        value={row.accessLevel} onChange={event => onChange({ accessLevel: event.target.value })}>
+        <option value="view">View</option><option value="edit">Edit</option>
+        {row.accessLevel === "admin" ? <option value="admin">Admin</option> : null}
+      </select> : null}
+    </div>
     <button type="button" className="ua-page-preferences-btn" onClick={onPreferences} disabled={preferenceDisabled} aria-label={`Preferences for ${row.pageName}`} title={preferenceDisabled ? "Detailed actions are available when editing an existing user with feature access permission" : `Manage ${row.pageName} permissions`}><UAIcon name="preferences"/></button>
     <div className="ua-page-access-enable"><label className="ua-switch" title={`Enable ${row.pageName}`}><input type="checkbox" checked={!!row.isEnabled} onChange={(event) => onChange({ isEnabled: event.target.checked })}/><span/></label></div>
   </div>;
@@ -798,6 +805,7 @@ function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [
     { key: "orders.review", label: "Orders Review", optIn: true },
     { key: "orders.accounts", label: "Accounts Orders", optIn: true },
     { key: "orders.warehouse", label: "Warehouse Orders", optIn: true },
+    { key: "orders.procurement", label: "Procurement Orders", optIn: true },
     { key: "stocktaking", label: "Stocktaking", optIn: true },
     { key: "expenses", label: "Expenses", optIn: true },
     { key: "expenses.users", label: "Expenses by Users", optIn: true },
@@ -869,6 +877,7 @@ function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [
           "orders.review": stored.some(item => item.key === "orders.review.view"),
           "orders.accounts": stored.some(item => item.key === "orders.accounts.view"),
           "orders.warehouse": stored.some(item => item.key === "orders.warehouse.view"),
+          "orders.procurement": stored.some(item => item.key === "orders.procurement.view"),
           stocktaking: stored.some(item => item.key === "stocktaking.view"),
           expenses: stored.some(item => item.key === "expenses.view"),
           "expenses.users": stored.some(item => item.key === "expenses.users.view"),
@@ -1051,11 +1060,12 @@ function FeatureAccessModal({ member, onClose, protect, pageRow, allPageRows = [
         {!loading && !available ? <><p className="ua-feature-setup-notice" role="status">Detailed permissions are unavailable on this server. No user permissions have been changed. {setupReason ? `(${setupReason})` : ""}</p>{features.length ? <div className="ua-page-preferences-actions">{features.map(item => <div className="ua-page-preferences-action" key={item.key}><div><strong>{item.label}</strong><small>{item.key}</small></div><label className="ua-switch" title="Unavailable"><input type="checkbox" checked={false} disabled readOnly/><span/></label></div>)}</div> : null}</> : null}
         {available && module && features.length > 0 ? <>
           {!detailedEnabledForPage ? <p className="ua-page-preferences-note">Showing an initial preview based on existing Page Access. Opening this window does not change permissions. Your first saved edit enables detailed rules for this page; other pages keep their existing access.</p> : null}
+          {module.key === "orders.procurement" ? <p className="ua-page-preferences-note">Page Access must be enabled. Marking items purchased also requires Edit access. Turn on View order details before enabling the other order actions.</p> : null}
           {(ORDER_SCOPE_MARKERS[module.key] || module.key === "tasks" || module.key === "events.requests") ? <label className="ua-page-preferences-toggle"><input type="checkbox" checked={detailedEnabledForPage && !!scopedOrders[module.key]} onChange={e => updatePageRowScope(e.target.checked)}/><span>Use Own / Team / All scope</span></label> : null}
           <div className="ua-page-preferences-actions">{features.map(item => <div className="ua-page-preferences-action" key={item.key}>
             <div><strong>{item.label}</strong><small>{item.key}</small></div><div className="ua-page-preferences-action-controls">
             {((item.key === "home.analysis" || item.key.startsWith("expenses.users.")) || ((ORDER_SCOPE_MARKERS[item.module] || item.module === "tasks" || EVENT_REQUEST_ROW_KEYS.has(item.key)) && scopedOrders[item.module] && item.key !== "orders.tracking.view")) && pageGrants[item.key] === true ? <select className="ua-feature-scope-select" aria-label={`${item.label} data scope`} value={grantScopes[item.key] || "all"} onChange={e => updatePageScope(item.key, e.target.value)}><option value="own">Own</option><option value="team">Team</option><option value="all">All</option></select> : null}
-            <label className="ua-switch" title={item.label}><input type="checkbox" checked={pageGrants[item.key] === true} disabled={(item.key.startsWith("preparing.stage.") && pageGrants["preparing.stages.__granular"] !== true) || (item.key.startsWith("preparing.tab.") && (pageGrants["preparing.tabs.__granular"] !== true || (pageGrants["preparing.stages.__granular"] === true && pageGrants[`preparing.stage.${item.key.split(".")[2]}`] !== true))) || (item.key.startsWith("orders.shopping.source.") && pageGrants["orders.shopping.sources.__granular"] !== true)} onChange={e => updatePagePermission(item.key, e.target.checked)}/><span/></label>
+            <label className="ua-switch" title={item.label}><input type="checkbox" aria-label={item.label} checked={pageGrants[item.key] === true} disabled={(item.key.startsWith("preparing.stage.") && pageGrants["preparing.stages.__granular"] !== true) || (item.key.startsWith("preparing.tab.") && (pageGrants["preparing.tabs.__granular"] !== true || (pageGrants["preparing.stages.__granular"] === true && pageGrants[`preparing.stage.${item.key.split(".")[2]}`] !== true))) || (item.key.startsWith("orders.shopping.source.") && pageGrants["orders.shopping.sources.__granular"] !== true)} onChange={e => updatePagePermission(item.key, e.target.checked)}/><span/></label>
             </div></div>)}</div>
           {module.key === "stocktaking" ? <section className="ua-stock-scope" aria-label="Stocktaking folder access">
             <div className="ua-stock-scope__heading"><strong>Stock Folders</strong><small>Primary stock + selected additional folders</small></div>

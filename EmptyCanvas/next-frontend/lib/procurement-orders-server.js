@@ -1,5 +1,7 @@
 import "server-only";
 import { PROCUREMENT_TABS } from "./procurement-status.mjs";
+import { featureAllowed } from "./feature-permissions-registry";
+import { procurementPermissions, procurementOrderForViewer } from "./procurement-permissions.mjs";
 import { getDirectAccountGate } from "./products-auth";
 import { rpc } from "./supabase-rest";
 import { safeHandoffComponentUrl } from "./handoff-order-component-metadata.mjs";
@@ -10,17 +12,22 @@ const validNumber = value => /^[1-9]\d{0,9}$/.test(String(value));
 function failure(message, status) {
   return Object.assign(new Error(message), { status });
 }
-export async function procurementGate() {
+export async function procurementGate(action = "view") {
   const gate = await getDirectAccountGate([PROCUREMENT_TITLE]);
   if (!gate.ok) throw failure(gate.error || "Procurement Orders access required.", gate.status || 503);
   const actor = String(gate.memberId || gate.account?.teamMemberId || gate.account?.userSupabaseId || "");
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(actor)) throw failure("Verified member identity is unavailable.", 503);
-  return { account: gate.account, actor };
+  const permissions = procurementPermissions(gate.account, featureAllowed);
+  if (permissions.view !== true || !Object.hasOwn(permissions, action) || permissions[action] !== true) {
+    throw failure("Procurement Orders permission required.", 403);
+  }
+  return { account: gate.account, actor, permissions };
 }
 const validId = value => /^[1-9]\d{0,17}$/.test(String(value));
 const allowedTabs = new Set(PROCUREMENT_TABS.map(tab=>tab.key));
 
-export async function procurementOrders(actor, { number = null, cursor = null, tab, referralId = null } = {}) {
+export async function procurementOrders({ actor, permissions }, { number = null, cursor = null, tab, referralId = null } = {}) {
+  if (permissions?.view !== true) throw failure("Procurement Orders permission required.", 403);
   const activeFilter = tab || (number ? "any" : "not_started");
   if ((number !== null && !validNumber(number)) ||
       (cursor !== null && !validId(cursor)) || (referralId !== null && !validId(referralId)) ||
@@ -42,12 +49,10 @@ export async function procurementOrders(actor, { number = null, cursor = null, t
   }
   const activeTab = activeFilter === "any" ? orders[0]?.state || "not_started" : activeFilter;
   return {
-    tab: activeTab, cursor: data.cursor || null, canPurchase: data.canPurchase === true,
-    orders: orders.filter(order=>order.state===activeTab).map(
-      ({ referralId, orderNumber, state, revision, sentAt, purchasedAt, receivedAt, delivery, priority, requesterName, items }) => ({
-      referralId, orderNumber, state, revision, sentAt, purchasedAt, receivedAt, delivery, priority, requesterName,
-      items: items.map(({ id, name, code, url, qty }) => ({ id, name, code, url: safeHandoffComponentUrl(url), qty })),
-    })),
+    tab: activeTab, cursor: data.cursor || null, permissions,
+    canPurchase: data.canPurchase === true && permissions.mark_purchased === true,
+    orders: orders.filter(order => order.state === activeTab)
+      .map(order => procurementOrderForViewer(order, permissions, safeHandoffComponentUrl)),
   };
 }
 

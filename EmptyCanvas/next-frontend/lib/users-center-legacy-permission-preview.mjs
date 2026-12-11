@@ -19,6 +19,8 @@ export function legacyFeaturePreview(page, featureKey) {
   const key = String(featureKey || '');
   if (NEVER_INHERIT.has(key) || key.startsWith('preparing.stage.') || key.startsWith('preparing.tab.')
     || key.startsWith('orders.shopping.source.')) return false;
+  // These existing Procurement read actions all inherited the page level.
+  if (key.startsWith('orders.procurement.')) return key !== 'orders.procurement.mark_purchased' || ['edit', 'admin'].includes(level);
   if (key.endsWith('.view') || READ_ACTION.test(key)) return true;
   // A View-only page must not acquire mutation privileges during migration.
   return level === 'edit' || level === 'admin';

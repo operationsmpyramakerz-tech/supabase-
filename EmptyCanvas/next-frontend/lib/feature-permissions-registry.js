@@ -161,6 +161,36 @@ export const FEATURE_DEFINITIONS = Object.freeze(
     "label": "Mark ready for pickup"
   },
   {
+    "module": "orders.procurement",
+    "key": "orders.procurement.view",
+    "label": "View Procurement Orders"
+  },
+  {
+    "module": "orders.procurement",
+    "key": "orders.procurement.view_details",
+    "label": "View order details and prices"
+  },
+  {
+    "module": "orders.procurement",
+    "key": "orders.procurement.mark_purchased",
+    "label": "Mark components as purchased"
+  },
+  {
+    "module": "orders.procurement",
+    "key": "orders.procurement.export",
+    "label": "Download PDF and Excel"
+  },
+  {
+    "module": "orders.procurement",
+    "key": "orders.procurement.history",
+    "label": "View procurement history"
+  },
+  {
+    "module": "orders.procurement",
+    "key": "orders.procurement.view_creator",
+    "label": "View order creator contact"
+  },
+  {
     "module": "orders.review",
     "key": "orders.review.view",
     "label": "View review orders"
@@ -1194,6 +1224,17 @@ export function featureAllowed(account, key, { legacyAllowed = true, scopes = ["
     }
     return true;
   }
+  // Procurement activates independently on the first saved page preference.
+  // Existing Page Access stays authoritative even with detailed grants.
+  if (key.startsWith("orders.procurement.")) {
+    if (!legacyAllowed) return false;
+    const viewKey = "orders.procurement.view";
+    const grants = state?.mode === "enforced" ? state.grants || {} : {};
+    if (!Object.hasOwn(grants, viewKey)) return true;
+    const allowed = feature => grants[feature]?.allowed === true && (grants[feature].scope || "all") === "all";
+    return allowed(viewKey) && allowed(key)
+      && (key === viewKey || allowed("orders.procurement.view_details"));
+  }
   // Order history contains actor identities and audit records. Explicit opt-in
   // only: never inherit it from legacy Page Access or an unconfigured module.
   if (key === "orders.review.history" || key === "orders.operations.history" || key === "orders.my.history") {
@@ -1318,7 +1359,7 @@ export function shoppingSourceAllowed(account, source) {
   return featureAllowed(account, `orders.shopping.source.${source}`);
 }
 
-export const PILOT_FEATURE_MODULES = Object.freeze(["products", "orders.operations", "orders.my", "orders.maintenance", "orders.shopping", "tasks", "events.requests", "events.calendar", "events.components", "events.team", "kits", "proposals", "preparing", "orders.review", "orders.accounts", "orders.warehouse", "stocktaking", "expenses", "expenses.users", "users", "b2c.database", "b2c.forms", "backup", "history", "kpis", "sla", "home", "notifications", "account", "guide"]);
+export const PILOT_FEATURE_MODULES = Object.freeze(["products", "orders.operations", "orders.my", "orders.maintenance", "orders.shopping", "tasks", "events.requests", "events.calendar", "events.components", "events.team", "kits", "proposals", "preparing", "orders.review", "orders.accounts", "orders.warehouse", "orders.procurement", "stocktaking", "expenses", "expenses.users", "users", "b2c.database", "b2c.forms", "backup", "history", "kpis", "sla", "home", "notifications", "account", "guide"]);
 
 // Permissions with audited server-side gates and corresponding administrator controls.
 // Do not expose unprotected actions; that would imply false security.
@@ -1345,6 +1386,7 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "kits.view", "kits.create", "kits.edit", "kits.delete", "kits.copy", "kits.item_add", "kits.item_edit", "kits.item_delete", "kits.folder_create", "kits.folder_manage", "kits.send_stock", "proposals.view", "proposals.create", "proposals.edit", "proposals.delete", "proposals.copy", "proposals.item_add", "proposals.item_edit", "proposals.item_delete", "proposals.combine", "proposals.make_order", "proposals.send_stock", "proposals.receipt_upload", "orders.review.view", "orders.review.view_details", "orders.review.history", "orders.review.approve", "orders.review.bulk_approve", "orders.review.quantity", "orders.review.archive", "orders.review.unarchive", "orders.review.update_approval",
   "orders.accounts.view", "orders.accounts.view_details", "orders.accounts.export", "orders.accounts.history", "orders.accounts.approve",
   "orders.warehouse.view", "orders.warehouse.view_details", "orders.warehouse.export", "orders.warehouse.history", "orders.warehouse.mark_ready",
+  "orders.procurement.view", "orders.procurement.view_details", "orders.procurement.mark_purchased", "orders.procurement.export", "orders.procurement.history", "orders.procurement.view_creator",
   "orders.my.view", "orders.my.view_details", "orders.my.history", "orders.tracking.view", "orders.my.edit", "orders.my.archive",
   "orders.my.unarchive", "orders.my.delete", "orders.my.export", "orders.my.update_received",
   "products.view", "products.create", "products.edit", "products.delete", "products.export",

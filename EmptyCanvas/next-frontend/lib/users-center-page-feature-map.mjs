@@ -7,7 +7,7 @@ const PAGE_MODULES = Object.freeze({
   operationsorders: "orders.operations", requestedorders: "orders.operations", schoolsrequestedorders: "orders.operations",
   maintenanceorders: "orders.maintenance", shoppingcart: "orders.shopping", createneworder: "orders.shopping",
   ordersreview: "orders.review", svorders: "orders.review",
-  accountsorders: "orders.accounts", warehouseorders: "orders.warehouse",
+  accountsorders: "orders.accounts", warehouseorders: "orders.warehouse", procurementorders: "orders.procurement",
   orderdocuments: "orders.documents",
   products: "products", kits: "kits", productkits: "kits", proposals: "proposals", productproposals: "proposals",
   projectspreparing: "preparing", preparingprojects: "preparing",
