@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
+import EventsAddDock from "./EventsAddDock";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const ComponentFormModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.ComponentFormModal), { ssr: false });
@@ -29,41 +31,6 @@ const OWNERSHIP_LABELS = {
   company_owned: "Company Owned",
   external_rental: "External Rental",
 };
-
-const CATEGORY_THEME_MAP = Object.freeze({
-  project: { accent: "#2563eb", accent2: "#0ea5e9", soft: "#eff6ff", surface: "#f8fbff", border: "rgba(37,99,235,.24)", text: "#1d4ed8" },
-  marketing_material: { accent: "#ea580c", accent2: "#f59e0b", soft: "#fff7ed", surface: "#fffbf5", border: "rgba(234,88,12,.24)", text: "#c2410c" },
-  venue_equipment: { accent: "#059669", accent2: "#14b8a6", soft: "#ecfdf5", surface: "#f5fffb", border: "rgba(5,150,105,.24)", text: "#047857" },
-  other: { accent: "#64748b", accent2: "#475569", soft: "#f1f5f9", surface: "#f8fafc", border: "rgba(100,116,139,.24)", text: "#475569" },
-});
-
-const CUSTOM_CATEGORY_THEMES = Object.freeze([
-  { accent: "#db2777", accent2: "#f43f5e", soft: "#fdf2f8", surface: "#fff8fb", border: "rgba(219,39,119,.24)", text: "#be185d" },
-  { accent: "#7c3aed", accent2: "#8b5cf6", soft: "#f5f3ff", surface: "#fbfaff", border: "rgba(124,58,237,.24)", text: "#6d28d9" },
-  { accent: "#0891b2", accent2: "#06b6d4", soft: "#ecfeff", surface: "#f6feff", border: "rgba(8,145,178,.24)", text: "#0e7490" },
-  { accent: "#ca8a04", accent2: "#eab308", soft: "#fefce8", surface: "#fffef7", border: "rgba(202,138,4,.24)", text: "#a16207" },
-  { accent: "#4f46e5", accent2: "#6366f1", soft: "#eef2ff", surface: "#f8f9ff", border: "rgba(79,70,229,.24)", text: "#4338ca" },
-  { accent: "#0f766e", accent2: "#14b8a6", soft: "#f0fdfa", surface: "#f7fffd", border: "rgba(15,118,110,.24)", text: "#0f766e" },
-]);
-
-function categoryTheme(categoryCode) {
-  const code = text(categoryCode) || "other";
-  const preset = CATEGORY_THEME_MAP[code];
-  let theme = preset;
-  if (!theme) {
-    let hash = 0;
-    for (let index = 0; index < code.length; index += 1) hash = ((hash * 31) + code.charCodeAt(index)) >>> 0;
-    theme = CUSTOM_CATEGORY_THEMES[hash % CUSTOM_CATEGORY_THEMES.length];
-  }
-  return {
-    "--event-cat-accent": theme.accent,
-    "--event-cat-accent-2": theme.accent2,
-    "--event-cat-soft": theme.soft,
-    "--event-cat-surface": theme.surface,
-    "--event-cat-border": theme.border,
-    "--event-cat-text": theme.text,
-  };
-}
 
 const EMPTY_FORM = {
   id: "",
@@ -214,81 +181,97 @@ function Toast({ toast, onClose }) {
   );
 }
 
-function ComponentCard({ component, categoryLabel, canEdit, canDelete, onEdit, onDelete, onOpenPhotos }) {
-  const photos = (Array.isArray(component?.photoUrls) ? component.photoUrls : [component?.photoUrl])
-    .map(safeUrl)
-    .filter(Boolean);
+function componentPhotos(component) {
+  return (Array.isArray(component?.photoUrls) ? component.photoUrls : [component?.photoUrl]).map(safeUrl).filter(Boolean);
+}
+
+function ComponentPhoto({ src, className = "" }) {
+  const [failedSrc, setFailedSrc] = useState("");
+  return (
+    <span className={className} aria-hidden="true">
+      {src && failedSrc !== src
+        ? <img src={src} alt="" loading="lazy" onError={() => setFailedSrc(src)} />
+        : <EventIcon name="box" />}
+    </span>
+  );
+}
+
+function ComponentCard({ component, onOpen }) {
+  return (
+    <button type="button" className="event-component-tile" aria-haspopup="dialog" onClick={onOpen}>
+      <ComponentPhoto src={componentPhotos(component)[0]} className="event-component-tile__photo" />
+      <strong dir="auto">{component?.name || "Untitled component"}</strong>
+    </button>
+  );
+}
+
+function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClose, onEdit, onDelete, onOpenPhotos }) {
+  const dialog = useRef(null);
+  const titleId = useId();
+  const actionsId = useId();
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const photos = componentPhotos(component);
   const attachments = (Array.isArray(component?.attachments) ? component.attachments : []).map(normalizeAttachment).filter(Boolean);
-  const photo = photos[0] || "";
+  const fileCount = photos.length + attachments.length;
   const link = safeUrl(component?.linkUrl);
   const external = component?.ownershipType === "external_rental";
   const operating = Math.max(0, number(component?.operatingCost));
   const rental = external ? Math.max(0, number(component?.rentalCost)) : 0;
-  const unit = Math.max(0, number(component?.unitCost || operating + rental));
+  const unit = Math.max(0, number(component?.unitCost ?? operating + rental));
   const active = component?.isActive !== false;
 
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    node.showModal();
+    return () => { if (node.open) node.close(); };
+  }, []);
+
   return (
-    <article className={`events-component-card${active ? "" : " is-inactive"}`} style={categoryTheme(component?.category)}>
-      <div className="events-component-card__top">
-        <span className="events-component-badge"><EventIcon name="layers" />{categoryLabel}</span>
-        <span className={`events-status ${active ? "events-status--approved" : "events-status--cancelled"}`}>{active ? "Active" : "Inactive"}</span>
-      </div>
+    <dialog ref={dialog} className="event-component-sheet" aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); if (actionsOpen) setActionsOpen(false); else onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="event-component-sheet__surface">
+        <header className="event-component-sheet__head">
+          <h2 dir="auto" id={titleId}>{component?.name || "Untitled component"}</h2>
+          <button className="event-component-sheet__button" type="button" aria-label="Close component details" onClick={onClose} autoFocus><EventIcon name="x" /></button>
+        </header>
 
-      {photo ? (
-        <button type="button" className="events-component-card__photo events-component-card__photo-button" onClick={() => onOpenPhotos(component)} aria-label={`Open ${component?.name || "component"} photos and files`}>
-          <img src={photo} alt={`${component?.name || "Event component"} photo`} loading="lazy" />
-          {photos.length + attachments.length > 1 ? <span className="events-component-card__photo-count">+{photos.length + attachments.length - 1}</span> : null}
-        </button>
-      ) : attachments.length ? (
-        <button type="button" className="events-component-card__photo events-component-card__photo-button events-component-card__file-only" onClick={() => onOpenPhotos(component)} aria-label={`Open ${component?.name || "component"} files`}>
-          <EventIcon name="file-text" />
-          <span>{attachments.length} file{attachments.length === 1 ? "" : "s"}</span>
-        </button>
-      ) : (
-        <div className="events-component-card__photo"><EventIcon name="box" /></div>
-      )}
-
-      <div className="events-component-card__body">
-        <h3 title={component?.name || ""}>{component?.name || "Untitled component"}</h3>
-        <p>{text(component?.description) || "No description added yet."}</p>
-      </div>
-
-      <div className="events-component-card__meta">
-        <div><span>Source type</span><strong>{OWNERSHIP_LABELS[external ? "external_rental" : "company_owned"]}</strong></div>
-        <div><span>Default qty.</span><strong>{component?.defaultQuantity ?? 1}</strong></div>
-      </div>
-
-      <div className="events-component-card__cost">
-        <div><span>Event cost / unit</span><strong>{money(unit)}</strong></div>
-        <div className="events-component-card__cost-breakdown">
-          {external ? <><span>Rental {money(rental)}</span><span>Operating {money(operating)}</span></> : <span>Operating {money(operating)}</span>}
+        <div className="event-component-sheet__body">
+          {photos.length ? (
+            <button type="button" className="event-component-sheet__gallery" aria-label="Open component photos and files" onClick={onOpenPhotos}>
+              <ComponentPhoto src={photos[0]} className="event-component-sheet__photo" />
+              {fileCount > 1 ? <span className="event-component-sheet__count">{fileCount}</span> : null}
+            </button>
+          ) : null}
+          {!photos.length && attachments.length ? <button className="event-component-sheet__file" type="button" onClick={onOpenPhotos}><EventIcon name="file-text" />View {attachments.length} {attachments.length === 1 ? "file" : "files"}</button> : null}
+          <p className="event-component-sheet__description" dir="auto">{text(component?.description) || "No description added yet."}</p>
+          <span className={`events-status ${active ? "events-status--approved" : "events-status--cancelled"}`}>{active ? "Active" : "Inactive"}</span>
+          <dl className="event-component-sheet__meta">
+            <div><dt>Source Type</dt><dd>{OWNERSHIP_LABELS[external ? "external_rental" : "company_owned"]}</dd></div>
+            <div><dt>Resource Type</dt><dd>{categoryLabel}</dd></div>
+            <div><dt>Default Qty</dt><dd>{component?.defaultQuantity ?? 1}</dd></div>
+            <div className="event-component-sheet__cost"><dt>Unit Cost</dt><dd>{money(unit)}</dd><span>{external ? `Rental ${money(rental)} · ` : ""}Operating {money(operating)}</span></div>
+          </dl>
+          {link ? <a className="event-component-sheet__link" href={link} target="_blank" rel="noreferrer"><EventIcon name="external-link" />Open Link</a> : null}
         </div>
-      </div>
 
-      <div className="events-component-card__footer">
-        <div>
-          {link ? <a className="events-component-card__link" href={link} target="_blank" rel="noreferrer"><EventIcon name="external-link" /><span>Open Link</span></a> : <span className="events-component-card__no-link">No link</span>}
-        </div>
-        {canEdit ? (
-          <div className="events-component-card__actions">
-            <button type="button" className="events-action-btn" onClick={() => onEdit(component)}><EventIcon name="edit-3" /><span>Edit</span></button>
-            {canDelete ? <button type="button" className="events-action-btn events-action-btn--danger" onClick={() => onDelete(component)} aria-label="Delete component"><EventIcon name="trash-2" /></button> : null}
-          </div>
+        {canEdit || canDelete ? (
+          <footer className="event-component-sheet__actions">
+            {canEdit ? <button className="event-component-sheet__edit" type="button" onClick={onEdit}><EventIcon name="edit-3" />Edit</button> : null}
+            {canDelete ? (
+              <div className="event-component-sheet__more">
+                <button className="event-component-sheet__button" type="button" aria-label="More component actions"
+                  aria-expanded={actionsOpen} aria-controls={actionsId} onClick={() => setActionsOpen((open) => !open)}><EventIcon name="more-horizontal" /></button>
+                <div id={actionsId} hidden={!actionsOpen} className="event-component-sheet__more-panel">
+                  <button type="button" onClick={onDelete}><EventIcon name="trash-2" />Delete</button>
+                </div>
+              </div>
+            ) : null}
+          </footer>
         ) : null}
-      </div>
-    </article>
-  );
-}
-
-function AddNewComponentCard({ onClick }) {
-  return (
-    <button type="button" className="events-component-add-new" onClick={onClick}>
-      <span className="events-component-add-new__copy">
-        <strong>Add new</strong>
-        <small>Create a new event component</small>
-      </span>
-      <span className="events-component-add-new__plus"><EventIcon name="plus-circle" /></span>
-    </button>
+      </section>
+    </dialog>
   );
 }
 
@@ -300,6 +283,9 @@ export default function EventComponentsClient({ account, initialComponents, init
   const [status, setStatus] = useState("all");
   const [statusFilterOpen, setStatusFilterOpen] = useState(false);
   const statusFilterRef = useRef(null);
+  const tabScroll = useRef(null);
+  const detailTrigger = useRef(null);
+  const [detailId, setDetailId] = useState(null);
   const [formMode, setFormMode] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
   const [formBusy, setFormBusy] = useState(false);
@@ -350,6 +336,23 @@ export default function EventComponentsClient({ account, initialComponents, init
   const canCreate = canEdit && featureAllowed(account, "events.components.create");
   const canUpdate = canEdit && featureAllowed(account, "events.components.edit");
   const canUpload = canEdit && featureAllowed(account, "events.components.upload");
+
+  const detail = detailId === null ? null : components.find((component) => component.id === detailId);
+  const closeDetails = () => {
+    setDetailId(null);
+    const trigger = detailTrigger.current;
+    requestAnimationFrame(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); });
+  };
+
+  useLayoutEffect(() => {
+    const scroller = tabScroll.current;
+    const tab = scroller?.querySelector('[aria-selected="true"]');
+    if (!tab) return;
+    const bounds = scroller.getBoundingClientRect();
+    const selected = tab.getBoundingClientRect();
+    if (selected.left < bounds.left + 5) scroller.scrollLeft += selected.left - bounds.left - 5;
+    else if (selected.right > bounds.right - 5) scroller.scrollLeft += selected.right - bounds.right + 5;
+  }, [category]);
 
   const categoryMap = useMemo(() => new Map(categories.map((item) => [item.code, item.label])), [categories]);
 
@@ -649,6 +652,7 @@ export default function EventComponentsClient({ account, initialComponents, init
       setComponents((current) => current.filter((item) => text(item?.id) !== text(deleteTarget.id)));
       setToast({ type: "success", title: "Event Components", message: "Component deleted." });
       setDeleteTarget(null);
+      closeDetails();
     } catch (error) {
       setDeleteError(error?.message || "Could not delete the component.");
     } finally {
@@ -660,9 +664,10 @@ export default function EventComponentsClient({ account, initialComponents, init
     <section className="events-shell">
       <Toast toast={toast} onClose={() => setToast(null)} />
 
+      {canCreate ? <EventsAddDock singleActionLabel="Add event component" onCreate={() => requestForm("create")} /> : null}
       <section className="events-panel events-components-workspace">
         <div className="events-orders-toolbar events-component-filters-toolbar" aria-label="Event component filters">
-          <div className="events-orders-toolbar__scroll">
+          <div className="events-orders-toolbar__scroll" ref={tabScroll}>
             <div className="events-orders-tabs" role="tablist" aria-label="Event component categories">
               {FILTER_CATEGORIES.map((item) => (
                 <button
@@ -728,16 +733,13 @@ export default function EventComponentsClient({ account, initialComponents, init
         </div>
 
         <div className="events-component-cards" aria-live="polite">
-          {canCreate ? <AddNewComponentCard onClick={() => requestForm("create")} /> : null}
           {filtered.map((component) => (
             <ComponentCard
               component={component}
-              categoryLabel={categoryMap.get(text(component?.category)) || "Other"}
-              canEdit={canUpdate}
-              canDelete={canDelete}
-              onEdit={(item) => requestForm("edit", item)}
-              onDelete={(item) => { void import("./EventComponentsDialogs"); setDeleteTarget(item); }}
-              onOpenPhotos={(item) => { void import("./EventComponentsDialogs"); setGalleryTarget(item); }}
+              onOpen={(event) => {
+                detailTrigger.current = event.currentTarget;
+                setDetailId(component.id);
+              }}
               key={component?.id || component?.name}
             />
           ))}
@@ -747,32 +749,50 @@ export default function EventComponentsClient({ account, initialComponents, init
         </div>
       </section>
 
-      <ComponentFormModal
-        mode={formMode}
-        form={form}
-        categories={categories}
-        busy={formBusy}
-        error={formError}
-        onChange={patchForm}
-        onAssets={canUpload ? handleAssets : null}
-        canUpload={canUpload}
-        onRemovePhoto={removeFormPhoto}
-        onRemoveAttachment={removeFormAttachment}
-        onClose={() => { if (!formBusy) { setFormMode(""); setAuthorizationToken(""); setFormError(""); } }}
-        onSubmit={submitForm}
-      />
+      {detail && !formMode && !authorization && !deleteTarget && !galleryTarget ? (
+        <ComponentDetails
+          component={detail}
+          categoryLabel={categoryMap.get(text(detail.category)) || "Other"}
+          canEdit={canUpdate}
+          canDelete={canUpdate && canDelete}
+          onClose={closeDetails}
+          onEdit={() => requestForm("edit", detail)}
+          onDelete={() => { void import("./EventComponentsDialogs"); setDeleteTarget(detail); }}
+          onOpenPhotos={() => { void import("./EventComponentsDialogs"); setGalleryTarget(detail); }}
+        />
+      ) : null}
 
-      <PhotoGalleryModal component={galleryTarget} onClose={() => setGalleryTarget(null)} />
+      {formMode || galleryTarget || authorization ? createPortal(
+        <div className="event-component-dialog-layer">
+          <ComponentFormModal
+            mode={formMode}
+            form={form}
+            categories={categories}
+            busy={formBusy}
+            error={formError}
+            onChange={patchForm}
+            onAssets={canUpload ? handleAssets : null}
+            canUpload={canUpload}
+            onRemovePhoto={removeFormPhoto}
+            onRemoveAttachment={removeFormAttachment}
+            onClose={() => { if (!formBusy) { setFormMode(""); setAuthorizationToken(""); setFormError(""); } }}
+            onSubmit={submitForm}
+          />
 
-      <AuthorizationModal
-        authorization={authorization}
-        busy={authBusy}
-        error={authError}
-        password={adminPassword}
-        onPassword={(value) => { setAdminPassword(value); setAuthError(""); }}
-        onClose={() => { if (!authBusy) { setAuthorization(null); setAuthError(""); } }}
-        onSubmit={submitAuthorization}
-      />
+          <PhotoGalleryModal component={galleryTarget} onClose={() => setGalleryTarget(null)} />
+
+          <AuthorizationModal
+            authorization={authorization}
+            busy={authBusy}
+            error={authError}
+            password={adminPassword}
+            onPassword={(value) => { setAdminPassword(value); setAuthError(""); }}
+            onClose={() => { if (!authBusy) { setAuthorization(null); setAuthError(""); } }}
+            onSubmit={submitAuthorization}
+          />
+        </div>,
+        document.body,
+      ) : null}
 
       <DeleteModal
         component={deleteTarget}

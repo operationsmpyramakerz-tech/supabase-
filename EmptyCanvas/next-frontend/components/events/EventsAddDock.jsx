@@ -6,7 +6,7 @@ import EventIcon from "./EventIcon";
 
 // Keep the existing authorized navigation list intact. The separate creation
 // rail is a portal into the real dock, mounted by the authorized page.
-export default function EventsAddDock({ onCreate, canConfirm, memberOptions }) {
+export default function EventsAddDock({ onCreate, canConfirm, memberOptions, singleActionLabel }) {
   const isMember = Array.isArray(memberOptions);
   const noun = isMember ? "member" : "event";
   const [host, setHost] = useState(null);
@@ -98,7 +98,7 @@ export default function EventsAddDock({ onCreate, canConfirm, memberOptions }) {
     onCreate(status);
   };
 
-  const panel = (
+  const panel = singleActionLabel ? null : (
     <div className="events-add-menu" id={panelId} role="group" aria-label={isMember ? "Add member role" : "Add event type"}
       data-open={open} aria-hidden={!open} inert={!open}>
       {isMember ? memberOptions.map(({ key, label, icon }) => (
@@ -123,9 +123,9 @@ export default function EventsAddDock({ onCreate, canConfirm, memberOptions }) {
 
   if (!host) return (
     <div className="events-add-inline" ref={rail}>
-      <button type="button" className="agenda-add" ref={trigger} aria-expanded={open}
-        aria-controls={panelId} onClick={() => setOpen(value => !value)}>
-        <EventIcon name="plus-circle" />{isMember ? "Add Member" : "Add New Event"}
+      <button type="button" className="agenda-add" ref={trigger} aria-expanded={singleActionLabel ? undefined : open}
+        aria-controls={singleActionLabel ? undefined : panelId} onClick={() => singleActionLabel ? onCreate() : setOpen(value => !value)}>
+        <EventIcon name="plus-circle" />{singleActionLabel || (isMember ? "Add Member" : "Add New Event")}
       </button>
       {panel}
     </div>
@@ -137,10 +137,10 @@ export default function EventsAddDock({ onCreate, canConfirm, memberOptions }) {
         className="events-add-dock__trigger"
         type="button"
         ref={trigger}
-        aria-label={open ? `Close add ${noun} menu` : isMember ? "Add member" : "Add new event"}
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen(previous => !previous)}
+        aria-label={singleActionLabel || (open ? `Close add ${noun} menu` : isMember ? "Add member" : "Add new event")}
+        aria-expanded={singleActionLabel ? undefined : open}
+        aria-controls={singleActionLabel ? undefined : panelId}
+        onClick={() => singleActionLabel ? onCreate() : setOpen(previous => !previous)}
       >
         <span className="events-add-dock__accent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></span>
       </button>
