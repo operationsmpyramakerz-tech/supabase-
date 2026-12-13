@@ -10,12 +10,19 @@ const valid = {
   url: 'https://example.org/adapter', imageUrl: 'https://example.org/adapter.webp',
 };
 
-test('all new product request fields are mandatory except ID Code', () => {
+test('ID Code and Tag are optional in Shopping Cart; all other new product request fields remain mandatory', () => {
   assert.equal(validateProductAddition(valid).idCode, '');
   assert.equal(validateProductAddition(valid).unitPrice, 0);
+  const { tag, ...noTag } = valid;
+  for (const draft of [noTag, { ...valid, tag: "" }, { ...valid, tag: "   " }]) {
+    assert.equal(validateProductAddition(draft).tag, "");
+    assert.throws(() => validateProductAddition(draft, undefined, { requireTag: true }), /Tag is required/);
+  }
+  assert.equal(validateProductAddition({ ...valid, tag: "  " + tag + "  " }).tag, tag);
+  assert.throws(() => validateProductAddition({ ...valid, tag: "x".repeat(121) }), /120 characters/);
   for (const [field, pattern] of [
     ['name', /Product Name/], ['unitPrice', /Unit Price/],
-    ['unit', /Unit of Measurement/], ['tag', /Tag/],
+    ['unit', /Unit of Measurement/],
     ['url', /Product URL/], ['imageUrl', /Product Image/],
     ['quantity', /Qty/],
   ]) {
@@ -39,7 +46,8 @@ test('Add New dialog mirrors Select Component, and catalog options do not use fr
   const page = read('../components/orders/ShoppingCartPageServer.jsx');
   assert.match(form, /addition-dialog__icon[\s\S]*?name="plus"/);
   assert.match(form, /addition-dialog__footer/);
-  assert.match(form, /AdditionSelect label="Tag"/);
+  assert.match(form, /AdditionSelect label="Tag" name="tag" required=\{review\}/);
+  assert.match(form, /showNoTag[\s\S]*?selectCatalogOption\(""\)/);
   assert.match(form, /AdditionSelect label="Unit of Measurement"/);
   assert.doesNotMatch(form, /<datalist/);
   assert.match(form, /uploadPreparedProductImage/);

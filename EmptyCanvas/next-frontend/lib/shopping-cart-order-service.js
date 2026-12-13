@@ -654,7 +654,7 @@ export async function submitReturnedOrderRevisionDirect({
       return {
         rowId: null,
         patch: { ...patch, product_name: custom.name, product_url: custom.url, unit_price: custom.unitPrice,
-          product_tag: custom.tag, kit_tag: null, quantity_requested: item.quantity, issue_description: null },
+          product_tag: custom.tag || null, kit_tag: null, quantity_requested: item.quantity, issue_description: null },
         customRequest: { name: custom.name, id_code: custom.idCode || null, unit_price: custom.unitPrice,
           unit: custom.unit || null, tag: custom.tag || null, url: custom.url || null, image_url: custom.imageUrl || null, quantity: item.quantity },
       };
@@ -749,7 +749,7 @@ async function updateExistingOrderDirect({ account = {}, products = [], orderTyp
             order_number: orderNumber, order_type: finalType,
             notion_created_time: createdTime,
             product_id: null, product_name: custom.name, product_url: custom.url,
-            unit_price: custom.unitPrice, product_tag: custom.tag, kit_tag: null,
+            unit_price: custom.unitPrice, product_tag: custom.tag || null, kit_tag: null,
             quantity_requested: item.quantity, quantity_progress: item.quantity,
             quantity_received_by_operations: 0, quantity_remaining: item.quantity,
             status: "Under Supervision", sv_approval: null,

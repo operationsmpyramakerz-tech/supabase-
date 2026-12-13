@@ -20,7 +20,7 @@ const optionalUrl = value => {
   } catch { throw new Error("Use a valid HTTP or HTTPS product URL."); }
 };
 export const isCustomCartItem = item => /^new:[a-f0-9-]{16,80}$/i.test(clean(item?.id)) && !!item?.customProduct;
-export function validateProductAddition(value = {}, quantityOverride) {
+export function validateProductAddition(value = {}, quantityOverride, { requireTag = false } = {}) {
   const body = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   const bounded = (key, limit) => {
     const result = clean(body[key]);
@@ -45,7 +45,7 @@ export function validateProductAddition(value = {}, quantityOverride) {
   const unit = bounded("unit", 80);
   if (!unit) throw new Error("Unit of Measurement is required.");
   const tag = bounded("tag", 120);
-  if (!tag) throw new Error("Tag is required.");
+  if (requireTag && !tag) throw new Error("Tag is required.");
   const url = optionalUrl(body.url);
   if (!url) throw new Error("Product URL is required.");
   const imageUrl = allowedImage(body.imageUrl);

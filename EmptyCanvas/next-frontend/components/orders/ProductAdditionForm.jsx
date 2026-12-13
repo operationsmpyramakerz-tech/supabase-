@@ -24,7 +24,7 @@ function AdditionIcon({ name, size = 19 }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{icons[name] || icons.plus}</svg>;
 }
 
-function AdditionSelect({ label, name, value, options, onChange, icon, placeholder, disabled }) {
+function AdditionSelect({ label, name, value, options, onChange, icon, placeholder, disabled, required = true }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [customMode, setCustomMode] = useState(false);
@@ -40,6 +40,7 @@ function AdditionSelect({ label, name, value, options, onChange, icon, placehold
   const enteringOther = customMode || customValue;
   const filtered = catalogOptions.filter(option => option.toLowerCase().includes(query.toLowerCase()));
   const showOther = "other".includes(query.trim().toLowerCase());
+  const showNoTag = !required && "no tag".includes(query.trim().toLowerCase());
   useEffect(() => {
     if (!open) return undefined;
     const outside = event => { if (!root.current?.contains(event.target)) setOpen(false); };
@@ -53,7 +54,7 @@ function AdditionSelect({ label, name, value, options, onChange, icon, placehold
   const selectCatalogOption = option => { setCustomMode(false); onChange(option); setOpen(false); setQuery(""); };
   const selectOther = () => { setCustomMode(true); onChange(""); setOpen(false); setQuery(""); };
   return <div className="addition-field addition-select" ref={root}>
-    <label id={`addition-${name}-label`} htmlFor={`addition-${name}-trigger`}>{label} <b>*</b></label>
+    <label id={`addition-${name}-label`} htmlFor={`addition-${name}-trigger`}>{label} {required ? <b>*</b> : <small>(Optional)</small>}</label>
     <input type="hidden" name={name} value={value} readOnly />
     <button id={`addition-${name}-trigger`} type="button" className={`addition-select__trigger ${open ? "is-open" : ""} ${value ? "has-value" : ""}`} aria-labelledby={`addition-${name}-label`} aria-expanded={open} aria-haspopup="listbox" onClick={toggle} disabled={disabled}>
       <span className="addition-select__icon"><AdditionIcon name={icon}/></span>
@@ -63,12 +64,13 @@ function AdditionSelect({ label, name, value, options, onChange, icon, placehold
     {open ? <div className="addition-select__panel">
       <div className="addition-select__search"><AdditionIcon name="search" size={16}/><input ref={searchInput} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={`Search ${name}s...`} aria-label={`Search ${name}s`} /></div>
       <div className="addition-select__options" role="listbox" aria-labelledby={`addition-${name}-label`}>
+        {showNoTag ? <button type="button" role="option" aria-selected={!value && !enteringOther} className={!value && !enteringOther ? "is-selected" : ""} onClick={() => selectCatalogOption("")}><span>No tag</span>{!value && !enteringOther ? <AdditionIcon name="check" size={16}/> : null}</button> : null}
         {filtered.map(option => <button key={option} type="button" role="option" aria-selected={value === option && !enteringOther} className={value === option && !enteringOther ? "is-selected" : ""} onClick={() => selectCatalogOption(option)}><span>{option}</span>{value === option && !enteringOther ? <AdditionIcon name="check" size={16}/> : null}</button>)}
         {showOther ? <button type="button" role="option" aria-selected={enteringOther} className={`addition-select__other-option ${enteringOther ? "is-selected" : ""}`} onClick={selectOther}><span>Other <small>Enter a custom {name === "unit" ? "unit" : "tag"}</small></span>{enteringOther ? <AdditionIcon name="check" size={16}/> : <AdditionIcon name="plus" size={16}/>}</button> : null}
-        {!filtered.length && !showOther ? <p className="addition-select__empty">No matching {name}s</p> : null}
+        {!filtered.length && !showOther && !showNoTag ? <p className="addition-select__empty">No matching {name}s</p> : null}
       </div>
     </div> : null}
-    {enteringOther ? <input className="addition-select__custom" type="text" required disabled={disabled} maxLength={name === "unit" ? 80 : 120} placeholder={`Enter other ${name === "unit" ? "unit of measurement" : "tag"}`} aria-label={`Other ${label}`} value={value} onChange={event => onChange(event.target.value)} /> : null}
+    {enteringOther ? <input className="addition-select__custom" type="text" required={required} disabled={disabled} maxLength={name === "unit" ? 80 : 120} placeholder={`Enter other ${name === "unit" ? "unit of measurement" : "tag"}`} aria-label={`Other ${label}`} value={value} onChange={event => onChange(event.target.value)} /> : null}
   </div>;
 }
 
@@ -102,13 +104,14 @@ export default function ProductAdditionForm({ initial = {}, units = [], tags = [
     event.preventDefault();
     if (busy) return;
     setError("");
-    if (!clean(form.unit) || !clean(form.tag)) { setError("Select Unit of Measurement and Tag."); return; }
+    if (!clean(form.unit)) { setError("Select Unit of Measurement."); return; }
+    if (review && !clean(form.tag)) { setError("Select a Tag before adding the product to the catalog."); return; }
     if (!clean(form.url)) { setError("Product URL is required."); return; }
     if (!preview) { setError("Product Image is required."); return; }
     setBusy(true);
     try {
       const finalImageUrl = image?.blob ? await uploadPreparedProductImage(image, uploadEndpoint, uploadTicketHeaders) : form.imageUrl;
-      const validated = validateProductAddition({ ...form, imageUrl: finalImageUrl });
+      const validated = validateProductAddition({ ...form, imageUrl: finalImageUrl }, undefined, { requireTag: review });
       await onSave(validated);
     } catch (exception) { setError(exception?.message || "Could not save the requested component."); }
     finally { setBusy(false); }
@@ -127,7 +130,7 @@ export default function ProductAdditionForm({ initial = {}, units = [], tags = [
           <label className="addition-field"><span>ID Code <small>(Optional)</small></span><input maxLength={80} disabled={busy} placeholder="Optional" value={form.idCode} onChange={event => update("idCode", event.target.value)} /></label>
           <label className="addition-field"><span>Unit Price <b>*</b></span><span className="addition-field__price"><input required disabled={busy} type="number" step="0.01" min="0" max="100000000" placeholder="0.00" value={form.unitPrice} onChange={event => update("unitPrice", event.target.value)} /><b>EGP</b></span></label>
           <AdditionSelect label="Unit of Measurement" name="unit" value={form.unit} options={units} onChange={value => update("unit", value)} icon="unit" placeholder="Select unit" disabled={busy}/>
-          <AdditionSelect label="Tag" name="tag" value={form.tag} options={tags} onChange={value => update("tag", value)} icon="tag" placeholder="Select tag" disabled={busy}/>
+          <AdditionSelect label="Tag" name="tag" required={review} value={form.tag} options={tags} onChange={value => update("tag", value)} icon="tag" placeholder="Select tag" disabled={busy}/>
           <label className="addition-field"><span>Qty <b>*</b></span><input required disabled={busy} type="number" min="0.01" max="100000" step="0.001" value={form.quantity} onChange={event => update("quantity", event.target.value)} /></label>
           <label className="addition-field addition-field--full"><span>Product URL <b>*</b></span><input required disabled={busy} type="url" maxLength={2000} placeholder="https://supplier.com/product" value={form.url} onChange={event => update("url", event.target.value)} /></label>
           <div className="addition-field addition-field--full"><span>Product Image <b>*</b></span>

@@ -53,3 +53,22 @@ test('request items are added to an order, but Products creation is reserved for
   assert.match(ui, /Add to Products/);
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
 });
+
+test('untagged requests are stored as null and still wait for catalog review', async () => {
+  const source = read('../lib/product-addition-requests-service.js').replace(/^import .*;$/gm, '').replace(/^export /gm, '');
+  const inserts = [];
+  let reserved = false;
+  const api = new Function('validateProductAddition','insertMany','select','supabaseRequest',
+    source + '\nreturn { createProductAdditionRequests, approveProductAdditionRequest };')(
+    validateProductAddition, async (table, rows) => inserts.push({ table, rows }),
+    async () => [{ status: 'pending', tag: null }], async () => { reserved = true; });
+  const draft = {name:'Demo sensor', tag:'  ', unit:'Piece', unitPrice:10, url:'https://example.test/p', imageUrl:'https://example.test/p.webp'};
+  assert.equal(await api.createProductAdditionRequests([{customProduct:draft,quantity:2}], [{id:'8'}], {teamMemberId:'12'}, 40), 1);
+  const row = inserts[0].rows[0];
+  assert.equal(inserts[0].table, 'product_addition_requests');
+  assert.equal(row.tag, null);
+  assert.equal(row.status, 'pending');
+  assert.equal(row.order_row_id, '8');
+  await assert.rejects(api.approveProductAdditionRequest('draft'), { status: 400, message: /Choose a Tag in Edit Details/ });
+  assert.equal(reserved, false);
+});

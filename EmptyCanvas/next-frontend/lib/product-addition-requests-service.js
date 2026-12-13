@@ -7,8 +7,8 @@ import { validateProductAddition } from "./product-addition-request-payload.mjs"
 const table = () => String(process.env.SUPABASE_PRODUCT_ADDITION_REQUESTS_TABLE || "product_addition_requests").trim();
 const clean = value => String(value ?? "").trim();
 const fail = (message, status = 400) => { const error = new Error(message); error.status = status; return error; };
-const fields = value => {
-  const item = validateProductAddition(value, value?.quantity);
+const fields = (value, options) => {
+  const item = validateProductAddition(value, value?.quantity, options);
   return {
     name: item.name,
     id_code: item.idCode || null,
@@ -100,7 +100,7 @@ async function patchPending(id, patch, fromStatus = "pending") {
 export async function saveProductAdditionRequest(id, body, { canUploadImage = false } = {}) {
   const record = await getRequest(id);
   if (record.status !== "pending") throw fail("Only pending requests can be edited.", 409);
-  const next = fields(body);
+  const next = fields(body, { requireTag: true });
   if (!canUploadImage && clean(next.image_url) !== clean(record.image_url)) {
     throw fail("Product image editing permission is required to change the image.", 403);
   }
@@ -130,6 +130,7 @@ export async function saveProductAdditionRequest(id, body, { canUploadImage = fa
 export async function approveProductAdditionRequest(id, account = {}) {
   const record = await getRequest(id);
   if (record.status !== "pending") throw fail("Only pending requests can be added to Products.", 409);
+  if (!clean(record.tag)) throw fail("Choose a Tag in Edit Details before adding this item to Products.");
   const reserved = await patchPending(id, { status: "processing", updated_at: new Date().toISOString() });
   let product = null;
   try {

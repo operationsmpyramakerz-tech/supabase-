@@ -253,3 +253,14 @@ test('Completing or cancelling one edit does not erase another tab’s transfer'
  c.clearEditTransfer('current-a');assert.equal(db.has('shopping_cart:edit_payload:v2:current-a'),false);assert.equal(db.has('shopping_cart:edit_fallback:v1:other'),false);assert.equal(db.has('shopping_cart:edit_payload:v2:current-b'),true);assert.equal(db.has('shopping_cart:edit_pending:v2'),true);
  c.clearEditTransfer('current-b');assert.equal(db.size,0);
 });
+
+test('editing an existing Request Products order can add an untagged new component', async()=>{
+ const rows=rowsFor(catalog);
+ const {ctx,writes,requests}=serverContext(catalog,rows);
+ const {products}=await ctx.initializeCurrentOrderEditDirect({orderIds:rows.map(r=>r.id)});
+ const {tag,...untagged}=customDetails;
+ const response=await ctx.updateExistingOrderDirect({products:[...products,{...customItem,customProduct:untagged}],removedOrderRowIds:[],editToken:'signed'});
+ assert.equal(response.success,true);
+ assert.equal(writes.find(write=>write.id==='new').patch.product_tag,null);
+ assert.equal(requests[0].items[0].customProduct.tag,'');
+});
