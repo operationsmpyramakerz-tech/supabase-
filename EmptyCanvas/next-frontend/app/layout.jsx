@@ -144,7 +144,7 @@ export default async function RootLayout({ children }) {
       window.removeEventListener('load',check);
       try{delete window.__opsFinishColdStart;}catch(e){}
     }
-    if(!pathname.startsWith('/next/')||/^\/next\/(login|pwa-start|pwa-offline|app-install)(\/|$)/.test(pathname)){
+    if(!pathname.startsWith('/next/')||/^\/next\/(login|pwa-start|pwa-offline|app-install|event-team\/join)(\/|$)/.test(pathname)){
       finish();
       return;
     }

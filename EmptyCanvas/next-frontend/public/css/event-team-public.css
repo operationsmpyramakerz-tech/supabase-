@@ -1,3 +1,7 @@
+/* The signed-in ERP shell supplies its own scroller. The standalone portal does not. */
+html:has(> body .event-team-public-page){height:auto;overflow-y:auto}
+body:has(.event-team-public-page){height:auto;overflow:visible!important}
+.event-team-public-page{box-sizing:border-box}
 .event-team-public-page{--et-orange:#f87916;--et-accent:#9e3f06;--et-text:#171717;--et-muted:#565656;--et-border:#d3d3d3;--et-inset:18px;min-height:100dvh;background:linear-gradient(150deg,#f2f2f2,#fafafa);padding:16px 16px 24px;color:var(--et-text);font:inherit}
 .event-team-public-page *{box-sizing:border-box}
 .event-team-public-page :where(button,input,textarea,select){font-family:inherit}

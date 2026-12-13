@@ -125,7 +125,7 @@ function ProfileRow({ label, value }) {
 
 export default function EventTeamPublicPortal({ role }) {
   const roleConfig = ROLE_CONFIG[role] || ROLE_CONFIG.instructor;
-  const [mode, setMode] = useState("signup");
+  const [mode, setMode] = useState("login");
   const [status, setStatus] = useState("checking");
   const [signup, setSignup] = useState({ ...EMPTY_SIGNUP });
   const [login, setLogin] = useState({ nationalId: "", password: "" });
@@ -134,6 +134,8 @@ export default function EventTeamPublicPortal({ role }) {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState("");
   const [photoError, setPhotoError] = useState({});
+  const authHeadingRef = useRef(null);
+  const focusHeadingOnModeChange = useRef(false);
   const profilePhotoRef = useRef(null);
   const photoJob = useRef(false);
   const idPhotoRef = useRef(null);
@@ -165,7 +167,16 @@ export default function EventTeamPublicPortal({ role }) {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (!focusHeadingOnModeChange.current) return;
+    focusHeadingOnModeChange.current = false;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    authHeadingRef.current?.focus({ preventScroll: true });
+  }, [mode]);
+
   function switchMode(nextMode) {
+    if (busy || nextMode === mode) return;
+    focusHeadingOnModeChange.current = true;
     setMode(nextMode);
     setMessage(null);
     if (nextMode === "login" && signup.nationalId && !login.nationalId) {
@@ -294,7 +305,7 @@ export default function EventTeamPublicPortal({ role }) {
 
   return (
     <main className="event-team-public-page">
-      <link rel="stylesheet" href="/next/css/event-team-public.css?v=registration-design-v2" precedence="erp-detail" />
+      <link rel="stylesheet" href="/next/css/event-team-public.css?v=registration-scroll-login-v1" precedence="erp-detail" />
       <section className="event-team-public-shell">
         {status === "checking" ? (
           <section className="event-team-public-card event-team-public-loading" aria-live="polite">
@@ -346,13 +357,13 @@ export default function EventTeamPublicPortal({ role }) {
           <section className="event-team-public-card">
             <header className="et-hero">
               <span><EventIcon name={roleConfig.icon} />{roleConfig.label}</span>
-              <h1>{mode === "signup" ? "Join the Event Team" : "Sign in to your profile"}</h1>
+              <h1 ref={authHeadingRef} tabIndex={-1}>{mode === "signup" ? "Join the Event Team" : "Sign in to your profile"}</h1>
               <p>{mode === "signup" ? `Create your ${roleConfig.label.toLowerCase()} profile for upcoming events.` : "Welcome back to the Event Team."}</p>
             </header>
 
             <div className="event-team-public-switch" role="group" aria-label="Registration mode">
-              <button type="button" className={mode === "signup" ? "is-active" : ""} aria-pressed={mode === "signup"} onClick={() => switchMode("signup")}>Sign up</button>
-              <button type="button" className={mode === "login" ? "is-active" : ""} aria-pressed={mode === "login"} onClick={() => switchMode("login")}>Sign in</button>
+              <button type="button" className={mode === "login" ? "is-active" : ""} disabled={busy} aria-pressed={mode === "login"} onClick={() => switchMode("login")}>Sign in</button>
+              <button type="button" className={mode === "signup" ? "is-active" : ""} disabled={busy} aria-pressed={mode === "signup"} onClick={() => switchMode("signup")}>Sign up</button>
             </div>
 
             {message ? <div role={message.type === "error" ? "alert" : "status"} className={`event-team-public-message is-${message.type || "info"}`}>{message.text}</div> : null}
@@ -413,7 +424,7 @@ export default function EventTeamPublicPortal({ role }) {
               <form className="event-team-public-form event-team-public-form--login" onSubmit={submitLogin}>
                 <label className="event-team-public-field event-team-public-field--wide">
                   <span>ID number</span>
-                  <input inputMode="numeric" value={login.nationalId} onChange={(event) => setLogin((current) => ({ ...current, nationalId: normalizeId(event.target.value) }))} autoComplete="username" placeholder="Enter your ID number" autoFocus />
+                  <input inputMode="numeric" value={login.nationalId} onChange={(event) => setLogin((current) => ({ ...current, nationalId: normalizeId(event.target.value) }))} autoComplete="username" placeholder="Enter your ID number" />
                 </label>
                 <label className="event-team-public-field event-team-public-field--wide">
                   <span>Password</span>
@@ -422,7 +433,7 @@ export default function EventTeamPublicPortal({ role }) {
                 <button type="submit" className="event-team-public-primary event-team-public-field--wide" disabled={busy || !normalizeId(login.nationalId) || !login.password}>
                   {busy ? "Signing in..." : "Sign in"}
                 </button>
-                <p className="event-team-public-footnote event-team-public-field--wide">New here? <button type="button" onClick={() => switchMode("signup")}>Create a profile</button></p>
+                <p className="event-team-public-footnote event-team-public-field--wide">Don’t have an account? <button type="button" onClick={() => switchMode("signup")} disabled={busy}>Sign up</button></p>
               </form>
             )}
           </section>
