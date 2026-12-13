@@ -341,8 +341,10 @@ function UserExpenseOrderActions({ orders, canViewOrderReceipts = true }) {
     const href = text(order?.publicDetailsHref);
     const label = [text(order?.orderId), text(order?.orderType)].filter(Boolean).join(" · ") || text(order?.label) || "Order";
     const style = { "--expense-order-btn-bg": meta.bg, "--expense-order-btn-fg": meta.fg, "--expense-order-btn-border": meta.bd };
-    const content = <><UserClassicIcon name={meta.icon} size={15}/><span>{label}</span>{href ? <UserClassicIcon name="external" size={14}/> : null}</>;
-    return href ? <a className="expense-ticket__order-btn" style={style} href={href} target="_blank" rel="noreferrer" key={`${label}-${index}`}>{content}</a> : <span className="expense-ticket__order-btn expense-ticket__order-btn--disabled" style={style} key={`${label}-${index}`}>{content}</span>;
+    const content = <><UserClassicIcon name={meta.icon} size={15}/><span>{label}</span></>;
+    // This endpoint returns a complete read-only HTML document, not a Next
+    // page. Navigate in the current window so Android Back stays in the PWA.
+    return href ? <a className="expense-ticket__order-btn" style={style} href={href} target="_self" data-next-navigation="off" referrerPolicy="no-referrer" key={`${label}-${index}`}>{content}</a> : <span className="expense-ticket__order-btn expense-ticket__order-btn--disabled" style={style} key={`${label}-${index}`}>{content}</span>;
   })}</div>;
 }
 
