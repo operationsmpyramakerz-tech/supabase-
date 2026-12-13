@@ -8,11 +8,16 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-import { deleteStorageObjects, insert, select, selectById, updateById } from "./supabase-rest";
+import { deleteStorageObjects, insert, rpc, select, selectById, updateById } from "./supabase-rest";
 import { createEventTeamMember, deleteEventTeamMember, uploadEventTeamIdPhoto } from "./event-team-data";
 import { parseEventTeamProfileImage, publicTeamUploadIsWithinLimit } from "./event-team-public-image-policy.mjs";
 import { normalizeRegistrationId, publicRegistrationPayment } from "./event-team-registration-policy.mjs";
 import { eventTeamProfilePhotoUrl, removeEventTeamProfilePhoto, storeEventTeamProfilePhoto } from "./event-team-profile-photo";
+
+import { eventTeamLinkEmail, normalizePortalEmail } from "./event-team-portal-links.mjs";
+import { validInviteId, validInviteToken } from "./event-staffing-invite.mjs";
+import { sendStaffingInviteMessage } from "./users-center-email";
+import { validStaffingDay } from "./event-staffing.mjs";
 
 const PUBLIC_ROLES = new Set(["instructor", "usher", "organizer"]);
 const SESSION_COOKIE = "event_team_public_session_v1";
@@ -81,6 +86,7 @@ export function createPublicEventTeamSession(account = {}) {
   const payload = encodeJson({
     aid: text(account?.id, 120),
     mid: text(account?.member_id || account?.memberId, 120),
+    ver: account?.session_version || 0,
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   });
   return `${payload}.${signatureFor(payload)}`;
@@ -100,7 +106,7 @@ export function verifyPublicEventTeamSession(token) {
   const memberId = text(payload?.mid, 120);
   const exp = Number(payload?.exp || 0);
   if (!accountId || !memberId || !Number.isFinite(exp) || exp <= Math.floor(Date.now() / 1000)) return null;
-  return { accountId, memberId, exp };
+  return { accountId, memberId, exp, version: Number(payload?.ver ?? 0) };
 }
 
 export const publicEventTeamSessionCookie = Object.freeze({
@@ -152,7 +158,8 @@ function profileFrom(member = {}, account = {}) {
     name: text(member?.name, 180),
     nationalId: normalizePublicNationalId(account?.national_id || member?.national_id),
     phone: text(member?.phone, 60),
-    email: text(member?.email, 220),
+    email: text(account?.recovery_email || member?.email, 220),
+    recoveryEmail: text(account?.recovery_email, 220),
     governorate: text(member?.governorate, 120),
     instapay: text(member?.instapay, 120),
     wallet: text(member?.wallet, 120),
@@ -190,6 +197,8 @@ export async function registerPublicEventTeamMember(body = {}) {
 
   const name = text(body?.name, 180);
   if (!name) throw publicError("Full name is required.");
+  const recoveryEmail = normalizePortalEmail(body.email);
+  if (text(body.email) && !recoveryEmail) throw publicError("Enter a valid email address.");
   const payment = publicRegistrationPayment(body);
   if (!payment.ok) throw publicError(payment.error, 400, "INVALID_PAYMENT");
 
@@ -224,7 +233,7 @@ export async function registerPublicEventTeamMember(body = {}) {
       name,
       nationalId,
       phone: body?.phone,
-      email: body?.email,
+      email: recoveryEmail,
       governorate: body?.governorate,
       instapay: payment.instapay,
       wallet: payment.wallet,
@@ -238,6 +247,7 @@ export async function registerPublicEventTeamMember(body = {}) {
       member_id: member.id,
       national_id: nationalId,
       password_hash: encodedPassword,
+      ...(recoveryEmail ? { recovery_email: recoveryEmail } : {}),
       last_login_at: new Date().toISOString(),
     });
 
@@ -255,6 +265,9 @@ export async function registerPublicEventTeamMember(body = {}) {
     // Do not leave an orphan public document if account creation fails.
     if (uploaded?.objectPath) {
       await deleteStorageObjects([uploaded.objectPath]).catch(() => null);
+    }
+    if (JSON.stringify(error?.details || {}).includes("erp_event_team_recovery_email") || String(error?.message).includes("erp_event_team_recovery_email")) {
+      throw publicError("Use a different email address or leave the email blank and add one from your profile.", 400, "EMAIL_UNAVAILABLE");
     }
     if (duplicateError(error?.message)) {
       throw publicError("This ID number is already registered. Sign in to view your data.", 409, "ALREADY_REGISTERED");
@@ -281,15 +294,112 @@ export async function loginPublicEventTeamMember(body = {}) {
   return { account, member, profile: await publicProfile(member, account) };
 }
 
-export async function profileFromPublicEventTeamSession(token) {
+export async function requirePublicEventTeamIdentity(token) {
   const session = verifyPublicEventTeamSession(token);
   if (!session) return null;
 
   const account = await accountById(session.accountId);
-  if (!account || text(account?.member_id) !== session.memberId) return null;
+  if (!account || text(account?.member_id) !== session.memberId || (account.session_version || 0) !== session.version) return null;
   const member = await selectById(teamTable(), session.memberId, { profileName: "events.team-public-member-profile" });
   if (!member || member.is_active === false) return null;
-  return { account, member, profile: await publicProfile(member, account) };
+  return { account, member };
+}
+
+export async function profileFromPublicEventTeamSession(token) {
+  const identity = await requirePublicEventTeamIdentity(token);
+  return identity && { ...identity, profile: await publicProfile(identity.member, identity.account) };
+}
+
+export async function getPublicTeamOpportunities(identity, month) {
+  const from = String(month || "");
+  if (!/^\d{4}-\d{2}-01$/.test(from) || !validStaffingDay(from)) throw publicError("Choose a valid calendar month.");
+  return await rpc("erp_event_team_portal_read_v1", { p_member: identity.member.id, p_from: from }, { attempts: 1 });
+}
+
+export async function requestPublicTeamShift(identity, payload) {
+  if (!validInviteId(payload?.eventId) || !validStaffingDay(payload?.day) || !normalizeRole(payload?.role)) throw publicError("Choose a valid shift.");
+  await rpc("erp_event_team_portal_write_v1", {
+    p_event: payload.eventId, p_day: payload.day, p_action: "apply", p_member: identity.member.id, p_actor: null,
+    p_body: { role: normalizeRole(payload.role), station: text(payload.station, 140), start: text(payload.start, 30), end: text(payload.end, 30) },
+  }, { attempts: 1 });
+}
+
+export async function updatePublicTeamProfile(identity, body = {}) {
+  const { member, account } = identity;
+  const name = text(body.name, 180);
+  const payment = publicRegistrationPayment(body);
+  if (!name || !payment.ok) throw publicError(!name ? "Full name is required." : payment.error);
+  if (payment.instapay !== text(member.instapay) || payment.wallet !== text(member.wallet)) {
+    if (!passwordMatches(body.currentPassword, account.password_hash)) throw publicError("Enter your current password to change payment details.", 403);
+  }
+  const photo = String(body.profilePhotoDataUrl || "");
+  if (photo) parseEventTeamProfileImage(photo);
+  const oldPath = text(member.profile_photo_path);
+  const newPath = photo ? await storeEventTeamProfilePhoto(photo) : "";
+  const replacePhoto = Boolean(newPath || body.removePhoto === true);
+  const changes = {
+    name, phone: text(body.phone,60) || null, governorate: text(body.governorate,120) || null,
+    instapay: payment.instapay || null, wallet: payment.wallet || null, registration_payment_method: payment.method,
+    ...(normalizeRole(member.role) === "instructor" ? { station: text(body.station,180) || null } : {}),
+    ...(replacePhoto ? { profile_photo_path: newPath || null } : {}),
+  };
+  let saved;
+  try {
+    saved = await updateById(teamTable(), member.id, changes);
+    if (!saved) throw publicError("Your profile could not be saved.", 409);
+  } catch (error) {
+    if (newPath) await removeEventTeamProfilePhoto(newPath).catch(() => {});
+    throw error;
+  }
+  if (replacePhoto && oldPath && oldPath !== newPath) await removeEventTeamProfilePhoto(oldPath).catch(() => {});
+  return await publicProfile(saved, account);
+}
+
+const digestToken = value => createHash("sha256").update(value).digest("hex");
+
+async function sendPublicTeamAccountLink(account, recipient, kind) {
+  const token = randomBytes(32).toString("base64url");
+  const origin = process.env.ERP_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://operation.propyramakerz.com";
+  const email = eventTeamLinkEmail({ recipient, kind, origin, token });
+  const issued = await rpc("erp_event_team_issue_link_v1", {
+    p_account: account.id, p_kind: kind, p_destination: recipient, p_digest: digestToken(token), p_version: account.session_version || 0,
+  }, { attempts: 1 });
+  if (issued !== true) return false;
+  await sendStaffingInviteMessage(email);
+  return true;
+}
+
+export async function requestPublicTeamRecovery(value) {
+  const email = normalizePortalEmail(value);
+  if (!email) return;
+  // Quoting prevents email characters from being interpreted as PostgREST filter syntax.
+  const filter = JSON.stringify(email);
+  const rows = await select(publicAccountTable(), { select: "id,session_version,recovery_email", recovery_email: `eq.${filter}`, limit: 1 });
+  if (rows?.[0]?.recovery_email === email) await sendPublicTeamAccountLink(rows[0], email, "reset");
+}
+
+export async function requestPublicTeamEmailChange(identity, payload) {
+  const email = normalizePortalEmail(payload?.email);
+  if (!email || email === identity.account.recovery_email) throw publicError("Enter a different, valid email address.");
+  if (!passwordMatches(payload?.currentPassword, identity.account.password_hash)) throw publicError("Enter your current password to change your email.", 403);
+  let sent;
+  try { sent = await sendPublicTeamAccountLink(identity.account, email, "email"); }
+  catch { throw publicError("Could not send the confirmation email. Try again shortly.", 503); }
+  if (!sent) throw publicError("Email change is unavailable for this address right now. Try again later or choose another address.", 409);
+}
+
+export async function completePublicTeamLink(kind, body) {
+  if (!validInviteToken(body?.token)) throw publicError("This link is invalid or expired. Request a new one.");
+  const digest = digestToken(body.token);
+  if (kind === "reset" && (typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128)) {
+    throw publicError("Use a password between 8 and 128 characters.");
+  }
+  const valid = await rpc("erp_event_team_link_valid_v1", { p_kind: kind, p_digest: digest }, { attempts: 1 });
+  if (valid !== true) throw publicError("This link is invalid or expired. Request a new one.");
+  const completed = await rpc("erp_event_team_use_link_v1", {
+    p_kind: kind, p_digest: digest, p_password_hash: kind === "reset" ? passwordHash(body.password) : null,
+  }, { attempts: 1 });
+  if (completed !== true) throw publicError("This link is invalid or expired. Request a new one.");
 }
 
 export function eventTeamPublicAuthError(error) {

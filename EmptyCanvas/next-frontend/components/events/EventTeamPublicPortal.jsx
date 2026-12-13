@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
+import EventTeamMemberCalendar from "./EventTeamMemberCalendar";
 import { EVENT_TEAM_PAYMENT_METHODS, normalizeRegistrationId, publicRegistrationPayment } from "../../lib/event-team-registration-policy.mjs";
 
 const GOVERNORATES = ["Alexandria", "Aswan", "Asyut", "Beheira", "Beni Suef", "Cairo", "Dakahlia", "Damietta", "Faiyum", "Gharbia", "Giza", "Ismailia", "Kafr El Sheikh", "Luxor", "Matrouh", "Minya", "Monufia", "New Valley", "North Sinai", "Port Said", "Qalyubia", "Qena", "Red Sea", "Sharqia", "Sohag", "South Sinai", "Suez"];
@@ -28,12 +29,12 @@ function Field({ label, children, wide = false }) {
   return <label className={wide ? "event-team-public-field event-team-public-field--wide" : "event-team-public-field"}><span>{label}</span>{children}</label>;
 }
 
-function PasswordField({ id, label, placeholder, value, onChange, error }) {
+function PasswordField({ id, label, placeholder, value, onChange, error, minLength = 6 }) {
   const [show, setShow] = useState(false);
   return <div className="event-team-public-field">
     <label htmlFor={id}>{label} *</label>
     <div className="et-password">
-      <input id={id} required minLength={6} maxLength={128} type={show ? "text" : "password"} placeholder={placeholder} value={value} onChange={onChange} autoComplete="new-password" />
+      <input id={id} required minLength={minLength} maxLength={128} type={show ? "text" : "password"} placeholder={placeholder} value={value} onChange={onChange} autoComplete="new-password" />
       <button type="button" aria-label={`${show ? "Hide" : "Show"} ${label.toLowerCase()}`} aria-pressed={show} onClick={() => setShow(!show)}><FormIcon name="eye" /></button>
     </div>
     {error ? <small className="event-team-public-field-error">Passwords do not match.</small> : null}
@@ -123,6 +124,83 @@ function ProfileRow({ label, value }) {
   );
 }
 
+function ProfileEditor({ profile, onSave, onCancel }) {
+  const [draft, setDraft] = useState({ name:profile.name, phone:profile.phone, governorate:profile.governorate, station:profile.station,
+    paymentMethod:profile.paymentMethod || "none", instapay:profile.instapay, wallet:profile.wallet, currentPassword:"", profilePhotoDataUrl:"", removePhoto:false });
+  const [email, setEmail] = useState(profile.email || "");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const photoInput = useRef(null);
+  const change = (field,value) => setDraft(prev=>({...prev,[field]:value}));
+  const payment=publicRegistrationPayment(draft);
+  const paymentChanged=payment.ok && (payment.instapay!==profile.instapay || payment.wallet!==profile.wallet);
+  const post=(action,payload)=>requestJson("/next/api/events/team/public",{method:"POST",body:JSON.stringify({action,payload})});
+  async function prepare(file) {
+    setBusy("photo");setError("");
+    try {
+      const { compressImage } = await import("./EventComponentAssetProcessing");
+      const photo = await compressImage(file,{maxSide:720,targetBytes:400*1024,maxBytes:512*1024});
+      setDraft(prev=>({...prev,profilePhotoDataUrl:photo.dataUrl,removePhoto:false}));
+    } catch (err) {setError(err.message||"Could not prepare the photo.");}
+    finally {setBusy("");}
+  }
+  async function save(e) {
+    e.preventDefault(); if (busy || !payment.ok) return;
+    setBusy("profile");setError("");setNotice("");
+    try { const result=await post("update-profile",draft); onSave(result.profile); }
+    catch(err){setError(err.message);} finally{setBusy("");}
+  }
+  async function changeEmail(e) {
+    e.preventDefault(); if (busy) return;
+    setBusy("email");setError("");setNotice("");
+    try {
+      await post("change-email",{email,currentPassword:password});
+      setPassword("");setNotice("Check the new address for a confirmation link. Your email stays the same until you confirm.");
+    } catch(err){setError(err.message);} finally{setBusy("");}
+  }
+  return <div className="et-member-body">
+    {error ? <div className="et-portal-notice is-error" role="alert">{error}</div> : null}
+    {notice ? <div className="et-portal-notice" role="status">{notice}</div> : null}
+    <form className="et-member-edit" onSubmit={save}>
+      <PhotoPicker kind="profile" inputRef={photoInput} value={draft.removePhoto ? "" : draft.profilePhotoDataUrl || profile.profilePhotoUrl}
+        uploading={busy==="photo" ? "profile" : ""} busy={Boolean(busy)} onChange={prepare}
+        onRemove={()=>setDraft(prev=>({...prev,profilePhotoDataUrl:"",removePhoto:true}))} />
+      <Group title="Personal details" icon="user">
+        <div className="et-grid">
+          <Field label="Full name" wide><input required maxLength={180} autoComplete="name" value={draft.name} onChange={e=>change("name",e.target.value)} /></Field>
+          <Field label="Mobile number"><input type="tel" maxLength={60} autoComplete="tel" value={draft.phone} onChange={e=>change("phone",e.target.value)} /></Field>
+          <Field label="Governorate"><select aria-label="Governorate" value={draft.governorate} onChange={e=>change("governorate",e.target.value)}>
+            <option value="">Select</option>{[...new Set([...GOVERNORATES,...(draft.governorate ? [draft.governorate] : [])])].map(value=><option key={value}>{value}</option>)}
+          </select></Field>
+          {profile.role==="instructor" ? <Field label="Stations / robotics experience" wide><textarea rows={2} maxLength={180} value={draft.station} onChange={e=>change("station",e.target.value)} /></Field> : null}
+        </div>
+      </Group>
+      <Group title="Payment details" icon="wallet">
+        <Field label="Payment method"><select value={draft.paymentMethod} onChange={e=>setDraft(prev=>({...prev,paymentMethod:e.target.value,instapay:"",wallet:""}))}>
+          {EVENT_TEAM_PAYMENT_METHODS.map(m=><option value={m.key} key={m.key}>{m.label}</option>)}
+        </select></Field>
+        {EVENT_TEAM_PAYMENT_METHODS.filter(m=>m.field&&m.key===draft.paymentMethod).map(m=><Field key={m.key} label={m.field}>
+          <input maxLength={120} required value={draft[m.key]} onChange={e=>change(m.key,e.target.value)} />
+        </Field>)}
+        {paymentChanged ? <Field label="Current password for payment changes"><input type="password" required maxLength={128} autoComplete="current-password" value={draft.currentPassword} onChange={e=>change("currentPassword",e.target.value)} /></Field> : null}
+      </Group>
+      <div className="et-edit-actions">
+        <button type="button" className="event-team-public-secondary" disabled={Boolean(busy)} onClick={onCancel}>Cancel</button>
+        <button type="submit" className="event-team-public-primary" disabled={Boolean(busy)||!payment.ok}>Save profile</button>
+      </div>
+    </form>
+    <form className="et-group et-member-edit" onSubmit={changeEmail}>
+      <h2>Email for sign-in recovery</h2>
+      <p>{profile.recoveryEmail ? "Confirm any new address before it can receive password reset links." : "Add and confirm a private email address to enable password recovery."}</p>
+      <Field label="Email address"><input type="email" required maxLength={220} autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} /></Field>
+      <Field label="Current password for email changes"><input type="password" required maxLength={128} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} /></Field>
+      <button type="submit" className="event-team-public-secondary" disabled={Boolean(busy)||!email||!password||email.trim().toLowerCase()===profile.recoveryEmail}>Send confirmation link</button>
+    </form>
+  </div>;
+}
+
 export default function EventTeamPublicPortal({ role }) {
   const roleConfig = ROLE_CONFIG[role] || ROLE_CONFIG.instructor;
   const [mode, setMode] = useState("login");
@@ -134,6 +212,14 @@ export default function EventTeamPublicPortal({ role }) {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState("");
   const [photoError, setPhotoError] = useState({});
+  const [memberTab, setMemberTab] = useState("events");
+  const [editing, setEditing] = useState(false);
+  const [recovery, setRecovery] = useState(null);
+  const [savedNote, setSavedNote] = useState("");
+  const [emailForReset, setEmailForReset] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [repeatPassword, setRepeatPassword] = useState("");
+  const openedAccountLink = useRef(false);
   const authHeadingRef = useRef(null);
   const focusHeadingOnModeChange = useRef(false);
   const profilePhotoRef = useRef(null);
@@ -151,20 +237,37 @@ export default function EventTeamPublicPortal({ role }) {
 
   useEffect(() => {
     let cancelled = false;
-    requestJson("/next/api/events/team/public")
+    const readAccountLink = () => {
+      const match = /^#(reset|email)=([A-Za-z0-9_-]{43})$/.exec(window.location.hash);
+      if (!match) return;
+      openedAccountLink.current = true;
+      setMessage(null);
+      setNewPassword("");
+      setRepeatPassword("");
+      setRecovery({ kind:match[1],token:match[2] });
+      setStatus("auth");
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    };
+    window.addEventListener("hashchange", readAccountLink);
+    readAccountLink();
+    if (!openedAccountLink.current) requestJson("/next/api/events/team/public")
       .then((payload) => {
-        if (cancelled) return;
+        if (cancelled || openedAccountLink.current) return;
         if (payload?.profile) {
           setProfile(payload.profile);
+          setMemberTab("events");
           setStatus("profile");
         } else {
           setStatus("auth");
         }
       })
       .catch(() => {
-        if (!cancelled) setStatus("auth");
+        if (!cancelled && !openedAccountLink.current) setStatus("auth");
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      window.removeEventListener("hashchange", readAccountLink);
+    };
   }, []);
 
   useEffect(() => {
@@ -247,6 +350,7 @@ export default function EventTeamPublicPortal({ role }) {
       setProfile(payload?.profile || null);
       // Drop the locally held ID image and signup password after registration.
       setSignup({ ...EMPTY_SIGNUP });
+      setMemberTab("events");
       setStatus("profile");
     } catch (error) {
       if (error?.code === "ALREADY_REGISTERED" || error?.status === 409) {
@@ -278,6 +382,7 @@ export default function EventTeamPublicPortal({ role }) {
         body: JSON.stringify({ action: "login", payload: { nationalId, password: login.password } }),
       });
       setProfile(payload?.profile || null);
+      setMemberTab("events");
       setStatus("profile");
     } catch (error) {
       setMessage({ type: "error", text: error?.message || "Could not sign in." });
@@ -296,6 +401,8 @@ export default function EventTeamPublicPortal({ role }) {
       });
     } catch {}
     setProfile(null);
+    setEditing(false);
+    setSavedNote("");
     setLogin({ nationalId: "", password: "" });
     setMode("login");
     setStatus("auth");
@@ -303,11 +410,42 @@ export default function EventTeamPublicPortal({ role }) {
     setBusy(false);
   }
 
+  async function submitRecovery(e) {
+    e.preventDefault();
+    if (!recovery || busy || (recovery.kind==="reset" && (newPassword.length<8 || newPassword!==repeatPassword))) return;
+    setBusy(true);setMessage(null);
+    try {
+      const action = recovery.kind==="reset" ? "reset-password" : recovery.kind==="email" ? "confirm-email" : "forgot";
+      await requestJson("/next/api/events/team/public",{method:"POST",body:JSON.stringify({
+        action,payload:{ token:recovery.token,email:emailForReset,password:recovery.kind==="reset" ? newPassword : undefined },
+      })});
+      setNewPassword("");setRepeatPassword("");setEmailForReset("");setLogin({nationalId:"",password:""});
+      setRecovery(null);setMode("login");setStatus("auth");setProfile(null);setEditing(false);
+      setMessage({type:"info",text:action==="forgot" ? "If the address is registered, you’ll receive a reset link. Check your inbox and spam folder." :
+        action==="confirm-email" ? "Email confirmed. Sign in again to continue." : "Password updated. Sign in with your new password."});
+    } catch(err){setMessage({type:"error",text:err.message});} finally{setBusy(false);}
+  }
+
   return (
     <main className="event-team-public-page">
-      <link rel="stylesheet" href="/next/css/event-team-public.css?v=registration-scroll-login-v1" precedence="erp-detail" />
+      <link rel="stylesheet" href="/next/css/event-team-public.css?v=team-member-portal-v1" precedence="erp-detail" />
       <section className="event-team-public-shell">
-        {status === "checking" ? (
+        {recovery ? <section className="event-team-public-card">
+          <header className="et-hero"><span><FormIcon name="lock" /> Event Team</span>
+            <h1>{recovery.kind==="email" ? "Confirm your email" : "Reset your password"}</h1>
+            <p>{recovery.kind==="forgot" ? "Enter the email saved on your Event Team account." : "This link is private and can only be used once."}</p>
+          </header>
+          <form className="event-team-public-form et-recovery-form" onSubmit={submitRecovery}>
+            {message ? <p role="alert" className="et-portal-notice is-error">{message.text}</p> : null}
+            {recovery.kind==="forgot" ? <Field label="Email address"><input required type="email" autoComplete="email" maxLength={220} value={emailForReset} onChange={e=>setEmailForReset(e.target.value)} /></Field> : null}
+            {recovery.kind==="reset" ? <>
+              <PasswordField id="et-reset-password" label="New password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters" />
+              <PasswordField id="et-reset-repeat" label="Confirm new password" minLength={8} value={repeatPassword} onChange={e=>setRepeatPassword(e.target.value)} error={repeatPassword&&newPassword!==repeatPassword} />
+            </> : null}
+            <button type="submit" className="event-team-public-primary" disabled={busy||(recovery.kind==="reset" && (newPassword.length<8||newPassword!==repeatPassword))}>{busy ? "Please wait…" : recovery.kind==="reset" ? "Set new password" : recovery.kind==="email" ? "Confirm email" : "Email me a reset link"}</button>
+            <button type="button" className="et-text-button" disabled={busy} onClick={()=>{setRecovery(null);setMessage(null);setNewPassword("");setRepeatPassword("");}}>Back to sign in</button>
+          </form>
+        </section> : status === "checking" ? (
           <section className="event-team-public-card event-team-public-loading" aria-live="polite">
             <span className="event-team-public-spinner" />
             <strong>Opening your registration portal...</strong>
@@ -316,7 +454,7 @@ export default function EventTeamPublicPortal({ role }) {
           <section className="event-team-public-card event-team-public-profile">
             <div className="event-team-public-card__head">
               <div>
-                <small>Your Event Team profile</small>
+                <small>Event Team Portal</small>
                 <h1>{profile.name || "Registration details"}</h1>
               </div>
               {profile.profilePhotoUrl ? <img className="et-profile-avatar" src={profile.profilePhotoUrl} alt="Your profile photo" referrerPolicy="no-referrer" />
@@ -329,8 +467,16 @@ export default function EventTeamPublicPortal({ role }) {
               <b>{profile.isActive === false ? "Inactive" : "Registered"}</b>
             </div>
 
+            <div className="event-team-public-switch" role="group" aria-label="Member portal">
+              <button type="button" className={memberTab==="events" ? "is-active" : ""} aria-pressed={memberTab==="events"} disabled={editing} onClick={()=>setMemberTab("events")}>Events</button>
+              <button type="button" className={memberTab==="profile" ? "is-active" : ""} aria-pressed={memberTab==="profile"} onClick={()=>setMemberTab("profile")}>My profile</button>
+            </div>
+            {memberTab==="events" ? <EventTeamMemberCalendar requestJson={requestJson} /> : editing ? <ProfileEditor profile={profile}
+              onSave={next=>{setProfile(next);setEditing(false);setSavedNote("Your profile was updated.");}}
+              onCancel={()=>setEditing(false)} /> : <>
+            {savedNote ? <p className="et-portal-notice" role="status">{savedNote}</p> : null}
             <div className="event-team-public-profile__grid">
-              <ProfileRow label="ID number" value={profile.nationalId} />
+              <ProfileRow label="ID number" value={profile.nationalId ? "•••• " + profile.nationalId.slice(-4) : ""} />
               <ProfileRow label="Phone" value={profile.phone} />
               <ProfileRow label="Email" value={profile.email} />
               <ProfileRow label="Governorate" value={profile.governorate} />
@@ -349,7 +495,9 @@ export default function EventTeamPublicPortal({ role }) {
               </a>
             ) : null}
 
-            <button type="button" className="event-team-public-secondary event-team-public-logout" onClick={logout} disabled={busy}>
+            <button type="button" className="event-team-public-primary event-team-public-logout" onClick={()=>{setSavedNote("");setEditing(true);}}>Edit profile</button>
+            </>}
+            <button type="button" className="event-team-public-secondary event-team-public-logout" onClick={logout} disabled={busy||editing}>
               {busy ? "Signing out..." : "Sign out"}
             </button>
           </section>
@@ -366,7 +514,7 @@ export default function EventTeamPublicPortal({ role }) {
               <button type="button" className={mode === "signup" ? "is-active" : ""} disabled={busy} aria-pressed={mode === "signup"} onClick={() => switchMode("signup")}>Sign up</button>
             </div>
 
-            {message ? <div role={message.type === "error" ? "alert" : "status"} className={`event-team-public-message is-${message.type || "info"}`}>{message.text}</div> : null}
+            {message ? <div role={message.type === "error" ? "alert" : "status"} className={`et-portal-notice is-${message.type || "info"}`}>{message.text}</div> : null}
 
             {mode === "signup" ? (
               <form className="et-register-form" onSubmit={submitSignup} aria-busy={busy}>
@@ -433,6 +581,7 @@ export default function EventTeamPublicPortal({ role }) {
                 <button type="submit" className="event-team-public-primary event-team-public-field--wide" disabled={busy || !normalizeId(login.nationalId) || !login.password}>
                   {busy ? "Signing in..." : "Sign in"}
                 </button>
+                <button type="button" className="et-text-button" disabled={busy} onClick={()=>{setMessage(null);setRecovery({kind:"forgot"});}}>Forgot password?</button>
                 <p className="event-team-public-footnote event-team-public-field--wide">Don’t have an account? <button type="button" onClick={() => switchMode("signup")} disabled={busy}>Sign up</button></p>
               </form>
             )}

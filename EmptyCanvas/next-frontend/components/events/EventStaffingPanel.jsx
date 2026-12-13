@@ -164,6 +164,26 @@ export default function EventStaffingPanel({ event }) {
           </button>;
         })}
       </div>
+      {editable && data.portal ? <details className="event-staffing-day-target">
+        <summary>Member portal · Join requests ({data.portal.requests.filter(row => row.status === "pending").length})</summary>
+        <div className="event-staffing-assign">
+          <strong>{data.portal.published ? "Published to Event Team members" : "Not published"}</strong>
+          <p>Publishing shares the event name, venue and available shifts for this day with signed-in members. Add shift targets before publishing.</p>
+          <button type="button" disabled={busy} onClick={() => save(data.portal.published ? "portal-unpublish" : "portal-publish", {})}>
+            {data.portal.published ? "Stop taking requests" : "Publish this day"}
+          </button>
+          {data.portal.requests.map(row => <article key={row.id} className="event-staffing-person">
+            <strong>{row.name}</strong>
+            <p>{STAFFING_ROLES.find(item => item.id === row.role)?.label} · {row.station || "General duty"} · {inviteTime(row.start)}–{inviteTime(row.end)}</p>
+            {row.member_role !== row.role ? <small>Directory role: {STAFFING_ROLES.find(item => item.id === row.member_role)?.label || row.member_role}</small> : null}
+            {row.status === "pending" ? <div className="event-staffing-shift-actions">
+              <button type="button" disabled={busy} onClick={() => save("portal-decline", { requestId: row.id })}>Decline</button>
+              <button type="button" className="event-staffing-primary" disabled={busy} onClick={() => save("portal-accept", { requestId: row.id })}>Approve &amp; assign</button>
+            </div> : <span>{row.status === "accepted" ? "Approved" : "Declined"}</span>}
+          </article>)}
+          {!data.portal.requests.length ? <small>No join requests yet.</small> : null}
+        </div>
+      </details> : null}
       {!editable ? <p className="event-staffing-note">View only</p> : <>
         <div className="event-staffing-controls">
           {shiftReady ? <button type="button" disabled={busy} onClick={() => openTarget()}><EventIcon name="plus-circle" /> Add shift target</button> : null}

@@ -1,7 +1,14 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { PUBLIC_TEAM_MAX_BODY_BYTES } from "../../../../../lib/event-team-public-image-policy.mjs";
 
 import {
+  completePublicTeamLink,
+  getPublicTeamOpportunities,
+  requestPublicTeamEmailChange,
+  requestPublicTeamRecovery,
+  requestPublicTeamShift,
+  requirePublicEventTeamIdentity,
+  updatePublicTeamProfile,
   createPublicEventTeamSession,
   eventTeamPublicAuthError,
   loginPublicEventTeamMember,
@@ -50,12 +57,20 @@ function clearSession(response) {
 
 export async function GET(request) {
   try {
+    const month = new URL(request.url).searchParams.get("month");
+    if (month !== null) {
+      const identity = await requirePublicEventTeamIdentity(sessionToken(request));
+      if (!identity) return json({ ok: false, error: "Sign in to view available events." }, { status: 401 });
+      const opportunities = await getPublicTeamOpportunities(identity, month);
+      return json({ ok: true, ...opportunities });
+    }
     const result = await profileFromPublicEventTeamSession(sessionToken(request));
     if (!result?.profile) return json({ ok: false, authenticated: false }, { status: 401 });
     return json({ ok: true, authenticated: true, profile: result.profile });
   } catch (error) {
-    console.error("[events-team-public] profile failed:", error?.details || error?.message || error);
-    return json({ ok: false, authenticated: false, error: eventTeamPublicAuthError(error), code: error?.code || "" }, { status: Number(error?.status) || 500 });
+    const status = Number(error?.status) || 500;
+    if (status !== 400) console.error("[events-team-public] Profile or opportunities could not be loaded.");
+    return json({ ok: false, authenticated: false, error: status === 400 ? "Choose a valid calendar month." : "Could not load the Event Team portal. Try again." }, { status });
   }
 }
 
@@ -90,12 +105,36 @@ async function readBoundedJson(request) {
 }
 
 export async function POST(request) {
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "") ||
+      request.headers.get("sec-fetch-site") === "cross-site") return json({ ok: false, error: "Invalid request." }, { status: 400 });
   let body;
   try { body = await readBoundedJson(request); }
   catch (error) { return json({ ok: false, error: error?.message || "Invalid request." }, { status: error?.status || 400 }); }
-  const action = String(body?.action || "").trim().toLowerCase();
+  const action = typeof body?.action === "string" ? body.action.trim().toLowerCase() : "";
 
   try {
+    const payload = body?.payload || body;
+    if (action === "forgot") {
+      const email = payload?.email;
+      after(async () => {
+        try { await requestPublicTeamRecovery(email); }
+        catch { console.warn("[events-team-public] Email recovery could not be processed."); }
+      });
+      return json({ ok: true }, { status: 202 });
+    }
+    if (action === "reset-password" || action === "confirm-email") {
+      await completePublicTeamLink(action === "reset-password" ? "reset" : "email", payload);
+      return clearSession(json({ ok: true }));
+    }
+    if (["apply", "update-profile", "change-email"].includes(action)) {
+      const identity = await requirePublicEventTeamIdentity(sessionToken(request));
+      if (!identity) return json({ ok: false, error: "Sign in again to continue." }, { status: 401 });
+      if (action === "apply") await requestPublicTeamShift(identity, payload);
+      if (action === "change-email") await requestPublicTeamEmailChange(identity, payload);
+      const profile = action === "update-profile" ? await updatePublicTeamProfile(identity, payload) : undefined;
+      return json({ ok: true, profile });
+    }
+
     if (action === "signup") {
       const result = await registerPublicEventTeamMember(body?.payload || body);
       const response = json({ ok: true, authenticated: true, profile: result.profile }, { status: 201 });
@@ -115,7 +154,14 @@ export async function POST(request) {
 
     return json({ ok: false, error: "Unsupported public Event Team action." }, { status: 400 });
   } catch (error) {
-    console.error(`[events-team-public] ${action || "unknown"} failed:`, error?.details || error?.message || error);
+    const code = error?.details?.code || error?.code;
+    const known = { "23514": 409, "23P01": 409, "22P02": 400, "22023": 400, P0002: 404 };
+    if (["apply","update-profile","change-email","reset-password","confirm-email"].includes(action)) {
+      const businessStatus = Object.hasOwn(known, code) ? known[code] : 0;
+      const status = businessStatus || Number(error?.status) || 502;
+      return json({ ok: false, error: (businessStatus || [400,403,409,413,503].includes(status)) ? eventTeamPublicAuthError(error) : "Could not complete the request. Try again." }, { status });
+    }
+    console.error("[events-team-public] Authentication action failed.", Number(error?.status) || 500);
     return json({
       ok: false,
       error: eventTeamPublicAuthError(error),
