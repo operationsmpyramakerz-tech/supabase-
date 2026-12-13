@@ -12,6 +12,8 @@ export const HANDOFF_WORKSPACE_TABS = Object.freeze({
     { key: "preparing", label: "To Prepare", icon: "package" },
     { key: "ready", label: "Ready", icon: "check-circle" },
     { key: "collected", label: "Collected", icon: "truck" },
+  ],
+  warehouseReturns: [
     { key: "withdrawal_receiving", label: "Incoming Returns", icon: "log-out" },
     { key: "withdrawal_received", label: "Returns Received", icon: "check-circle" },
   ],

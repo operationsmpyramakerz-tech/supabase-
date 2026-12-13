@@ -7,7 +7,9 @@ import { productFulfillmentStage } from "../lib/order-fulfillment-progress.mjs";
 const read = file => readFileSync(new URL("../" + file, import.meta.url),"utf8");
 test("legacy Warehouse preparation tabs remain; Returns tabs have independent states", () => {
   assert.deepEqual(HANDOFF_WORKSPACE_TABS.warehouse.map(x=>x.key),
-    ["preparing","ready","collected","withdrawal_receiving","withdrawal_received"]);
+    ["preparing","ready","collected"]);
+  assert.deepEqual(HANDOFF_WORKSPACE_TABS.warehouseReturns.map(x=>x.key),
+    ["withdrawal_receiving","withdrawal_received"]);
   assert.deepEqual(HANDOFF_WORKSPACE_TABS.accounts.map(x=>x.key),["pending_accounts","approved"]);
   for (const [status,step] of [["withdrawal_pickup",2],["withdrawal_receiving",3],["withdrawal_received",3],["withdrawal_closed",4]]) {
     assert.equal(productFulfillmentStage([],status),step);

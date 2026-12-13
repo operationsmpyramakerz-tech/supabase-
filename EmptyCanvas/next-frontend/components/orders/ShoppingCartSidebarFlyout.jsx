@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { OPERATIONS_ORDER_PAGES } from "../../lib/operations-order-pages.mjs";
 import { REVIEW_ORDER_PAGES } from "../../lib/review-order-pages.mjs";
+import { WAREHOUSE_ORDER_PAGES } from "../../lib/warehouse-order-pages.mjs";
 import { MY_ORDER_PAGES } from "../../lib/my-order-pages.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
@@ -93,16 +94,19 @@ export default function ShoppingCartSidebarFlyout({ allowedPages = [], activePat
     const operations = module === "operations";
     const review = module === "review";
     const myOrders = module === "my-orders";
-    const pages = myOrders
+    const warehouse = module === "warehouse";
+    const pages = warehouse
+      ? (featureAllowed(account, "orders.warehouse.view") ? WAREHOUSE_ORDER_PAGES : [])
+      : myOrders
       ? (featureAllowed(account, "orders.my.view") ? MY_ORDER_PAGES : [])
       : review
       ? (featureAllowed(account, "orders.review.view") ? REVIEW_ORDER_PAGES : [])
       : operations
         ? (featureAllowed(account, "orders.operations.view") ? OPERATIONS_ORDER_PAGES : [])
         : allowedShoppingPages(allowedPages);
-    const parentPath = myOrders ? "/next/orders" : review ? "/next/orders-review" : operations ? "/next/operations-orders" : "/next/orders/new";
-    const panelId = myOrders ? "my-orders-secondary-sidebar-next" : review ? "orders-review-secondary-sidebar-next" : operations ? "operations-orders-secondary-sidebar-next" : "shopping-cart-secondary-sidebar-next";
-    const moduleLabel = myOrders ? "My Orders" : review ? "Orders Review" : operations ? "Operations Orders" : "Shopping Cart";
+    const parentPath = warehouse ? "/next/warehouse-orders" : myOrders ? "/next/orders" : review ? "/next/orders-review" : operations ? "/next/operations-orders" : "/next/orders/new";
+    const panelId = warehouse ? "warehouse-orders-secondary-sidebar-next" : myOrders ? "my-orders-secondary-sidebar-next" : review ? "orders-review-secondary-sidebar-next" : operations ? "operations-orders-secondary-sidebar-next" : "shopping-cart-secondary-sidebar-next";
+    const moduleLabel = warehouse ? "Warehouse Orders" : myOrders ? "My Orders" : review ? "Orders Review" : operations ? "Operations Orders" : "Shopping Cart";
     const parent = document.querySelector(`.classic-app-shell a.nav-link[href="${parentPath}"]`);
     if (!(parent instanceof HTMLAnchorElement)) return undefined;
 
@@ -110,7 +114,8 @@ export default function ShoppingCartSidebarFlyout({ allowedPages = [], activePat
     if (parentLi instanceof HTMLElement) parentLi.style.display = pages.length ? "" : "none";
     if (!pages.length) return undefined;
 
-    if (myOrders) parent.dataset.myOrdersSubpageCount = String(pages.length);
+    if (warehouse) parent.dataset.warehouseOrdersSubpageCount = String(pages.length);
+    else if (myOrders) parent.dataset.myOrdersSubpageCount = String(pages.length);
     else if (review) parent.dataset.ordersReviewSubpageCount = String(pages.length);
     else if (operations) parent.dataset.operationsOrdersSubpageCount = String(pages.length);
     else parent.dataset.shoppingCartSubpageCount = String(pages.length);

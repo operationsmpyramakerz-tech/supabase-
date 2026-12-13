@@ -25,7 +25,9 @@ test("Withdrawal: split receipt, owner-only atomic debit, Warehouse match and se
     (143,'Withdraw Products','owner','Owner','Rejected',-1,-1,-1,'In progress','Rejected'),
     (144,'Request Products','owner','Owner','Purchase',5,5,5,'In progress','Approved'),
     (145,'Withdraw Products','owner','Owner','In supervision',-2,-2,-2,'Under Supervision','Not started'),
-    (146,'Withdraw Products','owner','Owner','Legacy',-3,-3,0,'Arrived','Approved');
+    (146,'Withdraw Products','owner','Owner','Legacy',-3,-3,0,'Arrived','Approved'),
+    (148,'Request Products','owner','Owner','Historical request',4,4,0,'Arrived','Approved'),
+    (149,'Withdraw Products','owner','Owner','Ready using older process',-2,-2,-2,'Preparing','Approved');
    INSERT INTO stocktaking(source_order_id,source_order_number,product_name,owner_a_done,owner_b_done) VALUES(6,146,'Legacy',-3,NULL);
   `);
   for (const name of ["2026-12-01-order-accounts-warehouse-handoff-v1","2026-12-01-order-handoff-delivered-history-v2",
@@ -37,6 +39,11 @@ test("Withdrawal: split receipt, owner-only atomic debit, Warehouse match and se
   const original=(await db.query("SELECT * FROM orders ORDER BY id")).rows;
   const m=sql("2026-12-08-withdrawal-return-workflow-v1");
   await db.exec(m); await db.exec(m);
+  assert.deepEqual((await db.query("SELECT * FROM orders ORDER BY id")).rows,original);
+  await db.exec(`INSERT INTO erp_order_handoff_private.handoffs(order_number,document,accounts_by,accounts_name,warehouse_by,warehouse_name,warehouse_at)
+     VALUES ('149',erp_order_handoff_private.source('149')->'document','accounts','Accountant','warehouse','Storekeeper',now());`);
+  const split = sql("2026-12-13-warehouse-order-page-split-v1");
+  await db.exec(split); await db.exec(split);
   assert.deepEqual((await db.query("SELECT * FROM orders ORDER BY id")).rows,original);
   const call=async(fn,args)=>(await db.query("SELECT public."+fn+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") result",args)).rows[0].result;
   const state=n=>call("erp_order_handoff_pickup_v2",[[String(n)]]).then(x=>x[String(n)]);
@@ -57,6 +64,15 @@ test("Withdrawal: split receipt, owner-only atomic debit, Warehouse match and se
   assert.equal(await exact("warehouse",143),undefined);
   assert.equal((await state(145)).state,"review_pending");
   assert.equal((await state(146)).withdrawalReturn,undefined);
+  assert.deepEqual(await page("warehouse","collected"),["148"]);
+  assert.deepEqual(await page("warehouse","withdrawal_received"),["146"]);
+  assert.deepEqual(await page("warehouse","ready"),[]);
+  assert.deepEqual(await page("warehouse","withdrawal_receiving"),["149"]);
+  const oldReturn = (await call("erp_order_handoff_page_v2",["warehouse","warehouse","withdrawal_received","Legacy",null])).orders[0];
+  assert.equal(oldReturn.state,"collected"); // Not a verified warehouse check-in.
+  assert.equal(oldReturn.withdrawalReturn,undefined);
+  assert.equal((await exact("warehouse",146)).state,"collected");
+  await assert.rejects(call("erp_order_handoff_page_v2",["owner","warehouse","withdrawal_receiving","",null]),/page access required/);
   await assert.rejects(db.exec("UPDATE orders SET status='Shipped',quantity_received_by_operations=-1 WHERE id=1"),/Accounts approval/);
   await assert.rejects(act(v.revision,"pickup",{"1":6},[]),/photos/);
   await assert.rejects(act(v.revision,"pickup",{"1":6},photos,"operator",["1"]),/scope/);
@@ -67,7 +83,7 @@ test("Withdrawal: split receipt, owner-only atomic debit, Warehouse match and se
   assert.deepEqual(await net(),[[1,-6,null]]);
   v=await state(143);
   assert.deepEqual(v.readyById,{"1":4,"2":2});
-  assert.ok((await page("warehouse","withdrawal_receiving")).includes("143"));
+  assert.deepEqual(await page("warehouse","withdrawal_receiving"),["149","143"]);
   let order=await exact("warehouse",143);
   assert.equal(order.items[0].inTransitQty,6);
   assert.equal(order.items[0].pickupQty,4);

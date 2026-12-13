@@ -12,9 +12,8 @@ import OrdersListLoading from "./OrdersListLoading";
 import { creatorPopoverPlacement } from "./UnifiedOrderCreatorPopover";
 import HandoffOrderCreatorPopover from "./HandoffOrderCreatorPopover";
 import { warehouseTabOrder } from "../../lib/warehouse-preparation-policy.mjs";
-import { HANDOFF_WORKSPACE_TABS, handoffDisplayState, handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
+import { handoffDisplayState, handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
 
-const tabsFor = mode => HANDOFF_WORKSPACE_TABS[mode];
 const statusColors = {
   pending_accounts: ["#FFEDD5", "#9A3412", "#FED7AA"],
   preparing: ["#DBEAFE", "#1D4ED8", "#BFDBFE"],
@@ -57,9 +56,7 @@ async function readResponse(response) {
   if (!response.ok) throw Object.assign(new Error(data.error || "Request failed."), { status: response.status });
   return data;
 }
-export default function OrderHandoffClient({ mode, initial }) {
-  const tabs = tabsFor(mode);
-  const defaultTab = tabs[0].key;
+export default function OrderHandoffClient({ mode, tabs, initialTab: defaultTab, title, initial }) {
   const [orders,setOrders]=useState(initial.orders||[]);
   const [selected,setSelected]=useState(null);
   const [creator,setCreator]=useState(null);
@@ -185,7 +182,10 @@ export default function OrderHandoffClient({ mode, initial }) {
       setCanAct(data.canAct===true && data.permissions?.[actionPermission]===true);
       if(data.permissions?.view_details!==true) { cancelDetails(); return; }
       if(String(data.order?.orderNumber)!==String(order.orderNumber) || !Array.isArray(data.order?.items)) throw new Error("Could not load order details.");
-      const detail=mode==="warehouse"?warehouseTabOrder(data.order,tab):data.order;
+      // Legacy withdrawal cards keep their recorded prep/ready/collected
+      // status and actions, even though they now sit under the returns route.
+      const detailTab = tab.startsWith("withdrawal_") && data.order.withdrawalReturn !== true ? order.state : tab;
+      const detail=mode==="warehouse"?warehouseTabOrder(data.order,detailTab):data.order;
       if(mode==="warehouse" && data.order.managedPreparation && !detail.items.length) throw new Error("This order has moved to another tab. Refresh the list.");
       setSelected(detail);
     } catch(e) {
@@ -198,7 +198,7 @@ export default function OrderHandoffClient({ mode, initial }) {
   return <section className="next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace">
     {notice ? <div className="orders-parity-success" role="status"><ClassicOrderIcon name="check-circle"/>{notice}</div>:null}
     <OperationsTabMotion active={tab} tabs={tabs}>
-      <ConnectedOrderStatusTabs tabs={tabs} active={tab} onChange={changeTab} label={mode==="accounts"?"Accounts Orders status":"Warehouse Orders status"}/>
+      <ConnectedOrderStatusTabs tabs={tabs} active={tab} onChange={changeTab} label={`${title} status`}/>
     </OperationsTabMotion>
     {error ? <div role="alert" className="oh-error"><p>{error}</p><button type="button" className="oh-retry" onClick={()=>refresh()} disabled={loading}>Retry</button></div>:null}
     <section className="operations-orders-list-surface">

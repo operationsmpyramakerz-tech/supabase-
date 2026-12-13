@@ -233,6 +233,7 @@ export default function AppShell({
       <TaskManagementSidebarFlyout allowedPages={allowedPages} account={account} activePath={activePath} />
       <EventsSidebarFlyout allowedPages={allowedPages} account={account} activePath={activePath} />
       <ShoppingCartSidebarFlyout allowedPages={allowedPages} activePath={activePath} />
+      <ShoppingCartSidebarFlyout module="warehouse" account={account} allowedPages={allowedPages} activePath={activePath} />
       <ShoppingCartSidebarFlyout module="operations" account={account} allowedPages={allowedPages} activePath={activePath} />
       <ShoppingCartSidebarFlyout module="review" account={account} allowedPages={allowedPages} activePath={activePath} />
       <ShoppingCartSidebarFlyout module="my-orders" account={account} allowedPages={allowedPages} activePath={activePath} />

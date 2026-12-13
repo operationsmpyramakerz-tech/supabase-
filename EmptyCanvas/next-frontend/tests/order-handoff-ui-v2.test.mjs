@@ -14,7 +14,7 @@ test("both handoff routes use persistent Operations Orders styling",()=>{
   }
   assert.match(shell,/\["\/orders", "\/orders-review", "\/operations-orders", "\/accounts-orders", "\/warehouse-orders"\]\.includes\(localPath\)/);
   assert.match(client,/next-classic-orders-parity next-classic-operations-parity orders-workspace handoff-orders-workspace/);
-  for(const shared of ["ConnectedOrderStatusTabs","OrderHandoffCard","OrdersEmptyState","OrdersListLoading","UnifiedOrderCreatorPopover"])
+  for(const shared of ["ConnectedOrderStatusTabs","OrderHandoffCard","OrdersEmptyState","OrdersListLoading","HandoffOrderCreatorPopover"])
     assert.ok(client.includes("<"+shared));
   const card=read("components/orders/OrderHandoffCard.jsx");
   assert.match(card,/co-card next-operations-order-card/);
@@ -51,10 +51,10 @@ test("handoff workspaces have only the named status tabs and use their first tab
     ["preparing","To Prepare"],["ready","Ready"],["collected","Collected"]
   ]);
   const page=read("components/orders/OrderHandoffPage.jsx");
-  assert.match(page,/loadHandoffWorkspace\(account, actor, mode, \{ tab: HANDOFF_WORKSPACE_TABS\[mode\]\[0\]\.key \}\)/);
-  assert.match(page,/<OrderHandoffClient key=\{mode\} mode=\{mode\} initial=\{initial\}/);
-  assert.match(client,/const tabsFor = mode => HANDOFF_WORKSPACE_TABS\[mode\]/);
-  assert.match(client,/const defaultTab = tabs\[0\]\.key;/);
+  assert.match(page,/loadHandoffWorkspace\(account, actor, mode, \{ tab: initialTab \}\)/);
+  assert.match(page,/<OrderHandoffClient [^\n]+ mode=\{mode\} tabs=\{tabs\} initialTab=\{initialTab\}/);
+  assert.match(page,/const tabs = HANDOFF_WORKSPACE_TABS\[tabGroup\];/);
+  assert.match(client,/initialTab: defaultTab/);
   assert.match(client,/useState\(defaultTab\)/);
   assert.match(client,/useRef\(JSON.stringify\(\[defaultTab,""\]\)\)/);
   assert.match(client,/<ConnectedOrderStatusTabs tabs=\{tabs\} active=\{tab\}/);
