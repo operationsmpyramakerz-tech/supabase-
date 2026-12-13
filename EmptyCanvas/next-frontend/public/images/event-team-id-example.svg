@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="123" height="59" viewBox="-1 -1 125 61" font-family="DejaVu Sans,Arial,sans-serif"><g transform="translate(0 0)" aria-label="Illustrated example of a national ID card; no real data">
+  <rect width="123" height="59" rx="8" fill="#fff9ef" stroke="#e1b38e"/>
+  <path d="M5 44C38 27 84 52 119 33M5 46C39 31 83 55 119 36M5 48C49 37 77 56 119 39" stroke="#f5dcc7" stroke-width=".6" fill="none"/>
+  <text x="115" y="12" font-family="DejaVu Sans" text-anchor="end" font-size="8.3" fill="#43281a" font-weight="700">بطاقة الرقم القومي</text>
+  <text x="115" y="21" text-anchor="end" font-size="5.2" fill="#734123" font-weight="700">NATIONAL ID · SAMPLE</text>
+  <rect x="8" y="24" width="23" height="21" rx="3" fill="#ebdac9"/>
+  <circle cx="19.5" cy="31.4" r="3.3" fill="#9f806a"/>
+  <path d="M12 41a7.6 6.7 0 0115 0Z" fill="#9f806a"/>
+  <rect x="66" y="26" width="48" height="2" rx="1" fill="#d5bbab"/>
+  <rect x="75" y="31.3" width="39" height="2" rx="1" fill="#d5bbab"/>
+  <rect x="41" y="39" width="74" height="13" rx="3.8" fill="#ffeddf" stroke="#f87916"/>
+  <text x="78" y="48.1" text-anchor="middle" font-size="7" font-weight="700" fill="#9e3f06" letter-spacing=".6">••••••••••••••</text>
+</g></svg>

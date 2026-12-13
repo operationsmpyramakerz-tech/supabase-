@@ -27,7 +27,7 @@ function loadImage(file) {
   });
 }
 
-export async function compressImage(file) {
+export async function compressImage(file, { maxSide = 1500, targetBytes = 2.6 * 1024 * 1024, maxBytes = 2.9 * 1024 * 1024 } = {}) {
   const allowed = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
   if (!allowed.has(String(file?.type || "").toLowerCase())) {
     throw new Error("Choose a PNG, JPG, WEBP, or GIF image.");
@@ -42,7 +42,6 @@ export async function compressImage(file) {
   const image = await loadImage(file);
   let width = image.naturalWidth || image.width;
   let height = image.naturalHeight || image.height;
-  const maxSide = 1500;
   const scale = Math.min(1, maxSide / Math.max(width, height));
   width = Math.max(1, Math.round(width * scale));
   height = Math.max(1, Math.round(height * scale));
@@ -58,10 +57,10 @@ export async function compressImage(file) {
   let blob = null;
   for (const quality of [0.84, 0.74, 0.64, 0.54]) {
     blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality));
-    if (blob && blob.size <= 2.6 * 1024 * 1024) break;
+    if (blob && blob.size <= targetBytes) break;
   }
   if (!blob) throw new Error("Could not prepare the selected image.");
-  if (blob.size > 2.9 * 1024 * 1024) throw new Error("The compressed image is still too large. Choose a smaller image.");
+  if (blob.size > maxBytes) throw new Error("The compressed image is still too large. Choose a smaller image.");
 
   const baseName = text(file.name).replace(/\.[^.]+$/, "") || "event-component";
   return { dataUrl: await readBlobAsDataUrl(blob), fileName: `${baseName}.webp` };

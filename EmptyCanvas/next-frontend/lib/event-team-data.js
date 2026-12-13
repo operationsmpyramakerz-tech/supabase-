@@ -2,6 +2,7 @@ import { TEAM_MEMBER_DIRECTORY_COLUMNS, teamMemberDirectoryView } from "./event-
 import "server-only";
 
 import { deleteById, insert, select, selectById, updateById, uploadStorageObject } from "./supabase-rest";
+import { removeEventTeamProfilePhoto } from "./event-team-profile-photo";
 import { parseEventTeamIdImage } from "./event-team-public-image-policy.mjs";
 
 const TEAM_ROLES = new Set(["instructor", "usher", "organizer"]);
@@ -211,9 +212,13 @@ export async function loadEventTeamPageData(account = null, { canManagePrivate =
   return { members, account };
 }
 
-export async function createEventTeamMember(body = {}, account = {}) {
+export async function createEventTeamMember(body = {}, account = {}, publicRegistration = null) {
   const payload = memberWriteRow(body, account);
   payload.created_by_user_id = memberIdFromAccount(account);
+  if (publicRegistration) {
+    payload.profile_photo_path = publicRegistration.profilePhotoPath || null;
+    payload.registration_payment_method = publicRegistration.paymentMethod;
+  }
   const row = await insert(teamTable(), payload);
   return serializeMember(row || payload);
 }
@@ -248,6 +253,7 @@ export async function deleteEventTeamMember(id) {
     error.status = 404;
     throw error;
   }
+  await removeEventTeamProfilePhoto(row.profile_photo_path).catch(() => null);
   return serializeMember(row);
 }
 

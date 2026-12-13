@@ -2,6 +2,66 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
+import { EVENT_TEAM_PAYMENT_METHODS, normalizeRegistrationId, publicRegistrationPayment } from "../../lib/event-team-registration-policy.mjs";
+
+const GOVERNORATES = ["Alexandria", "Aswan", "Asyut", "Beheira", "Beni Suef", "Cairo", "Dakahlia", "Damietta", "Faiyum", "Gharbia", "Giza", "Ismailia", "Kafr El Sheikh", "Luxor", "Matrouh", "Minya", "Monufia", "New Valley", "North Sinai", "Port Said", "Qalyubia", "Qena", "Red Sea", "Sharqia", "Sohag", "South Sinai", "Suez"];
+const PHOTO_MIMES = ["image/jpeg", "image/png", "image/webp"];
+
+function FormIcon({ name }) {
+  const marks = {
+    camera: <><path d="M3 6h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="3.6"/></>,
+    id: <><rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M6 15c0-2 5-2 5 0m3-5h4m-4 4h4"/></>,
+    lock: <><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 118 0v3m-4 4v3"/></>,
+    wallet: <path d="M20 8V6a2 2 0 00-2-2H6a3 3 0 000 6h13a2 2 0 012 2v6a2 2 0 01-2 2H6a3 3 0 01-3-3V7m18 6h-5a2 2 0 000 4h5"/>,
+    eye: <><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/></>,
+    plus: <path d="M12 5v14M5 12h14"/>,
+    arrow: <path d="M4 12h15m-6-6 6 6-6 6"/>,
+  };
+  return marks[name] ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{marks[name]}</svg> : <EventIcon name={name} />;
+}
+
+function Group({ title, icon, children }) {
+  return <section className="et-group"><h2><FormIcon name={icon} />{title}</h2>{children}</section>;
+}
+
+function Field({ label, children, wide = false }) {
+  return <label className={wide ? "event-team-public-field event-team-public-field--wide" : "event-team-public-field"}><span>{label}</span>{children}</label>;
+}
+
+function PasswordField({ id, label, placeholder, value, onChange, error }) {
+  const [show, setShow] = useState(false);
+  return <div className="event-team-public-field">
+    <label htmlFor={id}>{label} *</label>
+    <div className="et-password">
+      <input id={id} required minLength={6} maxLength={128} type={show ? "text" : "password"} placeholder={placeholder} value={value} onChange={onChange} autoComplete="new-password" />
+      <button type="button" aria-label={`${show ? "Hide" : "Show"} ${label.toLowerCase()}`} aria-pressed={show} onClick={() => setShow(!show)}><FormIcon name="eye" /></button>
+    </div>
+    {error ? <small className="event-team-public-field-error">Passwords do not match.</small> : null}
+  </div>;
+}
+
+function PhotoPicker({ kind, inputRef, value, uploading, busy, error, onChange, onRemove }) {
+  const profile = kind === "profile";
+  const title = uploading === kind ? "Preparing..." : value ? (profile ? "Replace photo" : "Replace ID photo") : (profile ? "Add a photo" : "Add ID photo");
+  return <div className={profile ? "et-photo-picker et-group et-profile-photo" : "et-photo-picker"}>
+    <input ref={inputRef} type="file" hidden accept={PHOTO_MIMES.join(",")} aria-label={profile ? "Choose profile photo" : "Choose ID photo"}
+      onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onChange(file); }} />
+    <button type="button" className={profile ? "et-photo-action et-photo-action--profile" : "et-photo-action et-photo-action--id"}
+      disabled={Boolean(uploading) || busy} onClick={() => inputRef.current?.click()}>
+      <span className="et-photo-symbol">{profile ? <>
+        {value ? <img src={value} alt="" /> : <EventIcon name="user" />}
+        <span><FormIcon name="camera" /></span>
+      </> : <FormIcon name="id" />}</span>
+      <span className="et-photo-copy">
+        {profile ? <small>Profile photo · Optional</small> : null}<strong>{title}</strong>
+        <span>{profile ? "Take a photo or choose one" : value ? "Photo ready to upload" : "Take or choose a photo of your ID card"}</span>
+      </span>
+      <span className="et-photo-plus"><FormIcon name={value ? "check" : "plus"} /></span>
+    </button>
+    {value ? <button type="button" className="et-photo-remove" disabled={Boolean(uploading) || busy} onClick={onRemove}>{profile ? "Remove photo" : "Remove ID photo"}</button> : null}
+    {error ? <p role="alert" className="et-photo-error">{error}</p> : null}
+  </div>;
+}
 
 const ROLE_CONFIG = Object.freeze({
   instructor: { label: "Instructor", plural: "Instructors", icon: "user" },
@@ -15,9 +75,11 @@ const EMPTY_SIGNUP = Object.freeze({
   phone: "",
   email: "",
   governorate: "",
+  paymentMethod: "",
   instapay: "",
   wallet: "",
   station: "",
+  profilePhotoDataUrl: "",
   idPhotoDataUrl: "",
   idPhotoFileName: "",
   password: "",
@@ -29,7 +91,7 @@ function text(value) {
 }
 
 function normalizeId(value) {
-  return String(value ?? "").replace(/\D+/g, "").slice(0, 30);
+  return normalizeRegistrationId(value).slice(0, 30);
 }
 
 async function requestJson(url, options = {}) {
@@ -70,12 +132,16 @@ export default function EventTeamPublicPortal({ role }) {
   const [profile, setProfile] = useState(null);
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState("");
+  const [photoError, setPhotoError] = useState({});
+  const profilePhotoRef = useRef(null);
+  const photoJob = useRef(false);
   const idPhotoRef = useRef(null);
 
   const signupReady = useMemo(() => (
     text(signup.name)
-    && normalizeId(signup.nationalId).length >= 6
+    && signup.nationalId.length === 14
+    && publicRegistrationPayment(signup).ok
     && signup.password.length >= 6
     && signup.password === signup.confirmPassword
     && !uploading
@@ -107,29 +173,49 @@ export default function EventTeamPublicPortal({ role }) {
     }
   }
 
-  async function uploadIdPhoto(file) {
-    if (!file) return;
-    if (!String(file.type || "").toLowerCase().startsWith("image/")) {
-      setMessage({ type: "error", text: "Choose an image for the ID photo." });
+  function fieldChange(field) {
+    return event => setSignup(current => ({ ...current, [field]: event.target.value }));
+  }
+
+  async function preparePhoto(kind, file, applyPhoto) {
+    if (photoJob.current || !file) return;
+    if (!PHOTO_MIMES.includes(file.type)) {
+      setPhotoError(current => ({ ...current, [kind]: "Choose a PNG, JPG, or WebP image." }));
       return;
     }
-    setUploading(true);
-    setMessage(null);
+    photoJob.current = true;
+    setUploading(kind);
+    setPhotoError(current => ({ ...current, [kind]: "" }));
     try {
       const { compressImage } = await import("./EventComponentAssetProcessing");
-      const prepared = await compressImage(file);
-      setSignup((current) => ({ ...current, idPhotoDataUrl: prepared.dataUrl, idPhotoFileName: prepared.fileName || file.name }));
-      setMessage({ type: "success", text: "ID photo prepared. It will be uploaded when you create your profile." });
+      const prepared = await compressImage(file, kind === "profile"
+        ? { maxSide: 480, targetBytes: 380 * 1024, maxBytes: 512 * 1024 }
+        : { targetBytes: 2.15 * 1024 * 1024, maxBytes: 2.4 * 1024 * 1024 });
+      applyPhoto(prepared);
     } catch (error) {
-      setMessage({ type: "error", text: error?.message || "Could not prepare the ID photo." });
+      setPhotoError(current => ({ ...current, [kind]: error?.message || "Could not prepare the selected photo." }));
     } finally {
-      setUploading(false);
+      photoJob.current = false;
+      setUploading("");
     }
+  }
+
+  async function uploadIdPhoto(file) {
+    await preparePhoto("id", file, prepared => setSignup(current => ({
+      ...current, idPhotoDataUrl: prepared.dataUrl, idPhotoFileName: prepared.fileName || file.name,
+    })));
+  }
+
+  async function uploadProfilePhoto(file) {
+    await preparePhoto("profile", file, prepared => setSignup(current => ({
+      ...current, profilePhotoDataUrl: prepared.dataUrl,
+    })));
   }
 
   async function submitSignup(event) {
     event.preventDefault();
-    if (busy || !signupReady) return;
+    if (busy || !signupReady || photoJob.current) return;
+    const payment = publicRegistrationPayment(signup);
     setBusy(true);
     setMessage(null);
     try {
@@ -142,8 +228,8 @@ export default function EventTeamPublicPortal({ role }) {
             ...signup,
             nationalId: normalizeId(signup.nationalId),
             phone: text(signup.phone).replace(/\s+/g, ""),
-            instapay: text(signup.instapay).replace(/\s+/g, ""),
-            wallet: text(signup.wallet).replace(/\s+/g, ""),
+            instapay: payment.instapay,
+            wallet: payment.wallet,
           },
         }),
       });
@@ -208,27 +294,8 @@ export default function EventTeamPublicPortal({ role }) {
 
   return (
     <main className="event-team-public-page">
-      <link rel="stylesheet" href="/next/css/event-team-public.css?v=public-team-portal-v1" precedence="erp-detail" />
-      <div className="event-team-public-orb event-team-public-orb--one" aria-hidden="true" />
-      <div className="event-team-public-orb event-team-public-orb--two" aria-hidden="true" />
-
+      <link rel="stylesheet" href="/next/css/event-team-public.css?v=registration-design-v2" precedence="erp-detail" />
       <section className="event-team-public-shell">
-        <header className="event-team-public-brand">
-          <div className="event-team-public-brand__mark">P</div>
-          <div>
-            <strong>Pyramakerz Events</strong>
-            <span>Event Team Registration</span>
-          </div>
-        </header>
-
-        <div className="event-team-public-role">
-          <span><EventIcon name={roleConfig.icon} /></span>
-          <div>
-            <small>Registration link</small>
-            <strong>{roleConfig.plural}</strong>
-          </div>
-        </div>
-
         {status === "checking" ? (
           <section className="event-team-public-card event-team-public-loading" aria-live="polite">
             <span className="event-team-public-spinner" />
@@ -241,7 +308,8 @@ export default function EventTeamPublicPortal({ role }) {
                 <small>Your Event Team profile</small>
                 <h1>{profile.name || "Registration details"}</h1>
               </div>
-              <span className="event-team-public-success"><EventIcon name="check-circle" /></span>
+              {profile.profilePhotoUrl ? <img className="et-profile-avatar" src={profile.profilePhotoUrl} alt="Your profile photo" referrerPolicy="no-referrer" />
+                : <span className="event-team-public-success"><EventIcon name="check-circle" /></span>}
             </div>
 
             <div className="event-team-public-profile__badge">
@@ -255,8 +323,10 @@ export default function EventTeamPublicPortal({ role }) {
               <ProfileRow label="Phone" value={profile.phone} />
               <ProfileRow label="Email" value={profile.email} />
               <ProfileRow label="Governorate" value={profile.governorate} />
-              <ProfileRow label="InstaPay" value={profile.instapay} />
-              <ProfileRow label="Wallet" value={profile.wallet} />
+              {profile.paymentMethod === "none" ? <ProfileRow label="Payment details" value="No payment method" /> : <>
+                <ProfileRow label="InstaPay" value={profile.instapay} />
+                <ProfileRow label="Wallet" value={profile.wallet} />
+              </>}
               {profile.role === "instructor" ? <ProfileRow label="Station" value={profile.station} /> : null}
             </div>
 
@@ -274,81 +344,70 @@ export default function EventTeamPublicPortal({ role }) {
           </section>
         ) : (
           <section className="event-team-public-card">
-            <div className="event-team-public-card__head">
-              <div>
-                <small>Welcome</small>
-                <h1>{mode === "signup" ? `Join as ${roleConfig.label}` : "Sign in to your profile"}</h1>
-              </div>
+            <header className="et-hero">
+              <span><EventIcon name={roleConfig.icon} />{roleConfig.label}</span>
+              <h1>{mode === "signup" ? "Join the Event Team" : "Sign in to your profile"}</h1>
+              <p>{mode === "signup" ? `Create your ${roleConfig.label.toLowerCase()} profile for upcoming events.` : "Welcome back to the Event Team."}</p>
+            </header>
+
+            <div className="event-team-public-switch" role="group" aria-label="Registration mode">
+              <button type="button" className={mode === "signup" ? "is-active" : ""} aria-pressed={mode === "signup"} onClick={() => switchMode("signup")}>Sign up</button>
+              <button type="button" className={mode === "login" ? "is-active" : ""} aria-pressed={mode === "login"} onClick={() => switchMode("login")}>Sign in</button>
             </div>
 
-            <div className="event-team-public-switch" role="tablist" aria-label="Registration mode">
-              <button type="button" className={mode === "signup" ? "is-active" : ""} onClick={() => switchMode("signup")}>Sign up</button>
-              <button type="button" className={mode === "login" ? "is-active" : ""} onClick={() => switchMode("login")}>Sign in</button>
-            </div>
-
-            {message ? <div className={`event-team-public-message is-${message.type || "info"}`}>{message.text}</div> : null}
+            {message ? <div role={message.type === "error" ? "alert" : "status"} className={`event-team-public-message is-${message.type || "info"}`}>{message.text}</div> : null}
 
             {mode === "signup" ? (
-              <form className="event-team-public-form" onSubmit={submitSignup}>
-                <label className="event-team-public-field event-team-public-field--wide">
-                  <span>Full name *</span>
-                  <input value={signup.name} onChange={(event) => setSignup((current) => ({ ...current, name: event.target.value }))} autoComplete="name" placeholder="Your full name" />
-                </label>
-                <label className="event-team-public-field">
-                  <span>ID number *</span>
-                  <input inputMode="numeric" value={signup.nationalId} onChange={(event) => setSignup((current) => ({ ...current, nationalId: normalizeId(event.target.value) }))} autoComplete="off" placeholder="Enter your ID number" />
-                </label>
-                <label className="event-team-public-field">
-                  <span>Phone</span>
-                  <input inputMode="tel" value={signup.phone} onChange={(event) => setSignup((current) => ({ ...current, phone: event.target.value }))} autoComplete="tel" placeholder="01xxxxxxxxx" />
-                </label>
-                <label className="event-team-public-field">
-                  <span>Email</span>
-                  <input type="email" value={signup.email} onChange={(event) => setSignup((current) => ({ ...current, email: event.target.value }))} autoComplete="email" placeholder="name@example.com" />
-                </label>
-                <label className="event-team-public-field">
-                  <span>Governorate</span>
-                  <input value={signup.governorate} onChange={(event) => setSignup((current) => ({ ...current, governorate: event.target.value }))} placeholder="Cairo" />
-                </label>
-                <label className="event-team-public-field">
-                  <span>InstaPay</span>
-                  <input inputMode="tel" value={signup.instapay} onChange={(event) => setSignup((current) => ({ ...current, instapay: event.target.value }))} placeholder="InstaPay number" />
-                </label>
-                <label className="event-team-public-field">
-                  <span>Wallet</span>
-                  <input inputMode="tel" value={signup.wallet} onChange={(event) => setSignup((current) => ({ ...current, wallet: event.target.value }))} placeholder="Wallet number" />
-                </label>
-                {role === "instructor" ? (
-                  <label className="event-team-public-field event-team-public-field--wide">
-                    <span>Station / Robotics experience</span>
-                    <input value={signup.station} onChange={(event) => setSignup((current) => ({ ...current, station: event.target.value }))} placeholder="e.g. 3D Printer, Robotics, Arduino" />
-                  </label>
-                ) : null}
-
-                <div className="event-team-public-field event-team-public-field--wide">
-                  <span>ID photo</span>
-                  <input ref={idPhotoRef} className="event-team-public-file-input" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) uploadIdPhoto(file); }} />
-                  <button type="button" className="event-team-public-upload" onClick={() => idPhotoRef.current?.click()} disabled={uploading || busy}>
-                    <EventIcon name="image" />
-                    <span>{uploading ? "Preparing..." : signup.idPhotoDataUrl ? "Replace ID photo" : "Choose ID photo"}</span>
-                    {signup.idPhotoDataUrl ? <b>Ready</b> : null}
-                  </button>
-                </div>
-
-                <label className="event-team-public-field">
-                  <span>Password *</span>
-                  <input type="password" value={signup.password} onChange={(event) => setSignup((current) => ({ ...current, password: event.target.value }))} autoComplete="new-password" placeholder="At least 6 characters" />
-                </label>
-                <label className="event-team-public-field">
-                  <span>Confirm password *</span>
-                  <input type="password" value={signup.confirmPassword} onChange={(event) => setSignup((current) => ({ ...current, confirmPassword: event.target.value }))} autoComplete="new-password" placeholder="Repeat password" />
-                  {signup.confirmPassword && signup.password !== signup.confirmPassword ? <small className="event-team-public-field-error">Passwords do not match.</small> : null}
-                </label>
-
-                <button type="submit" className="event-team-public-primary event-team-public-field--wide" disabled={!signupReady || busy}>
-                  {busy ? "Creating your profile..." : "Create profile"}
+              <form className="et-register-form" onSubmit={submitSignup} aria-busy={busy}>
+                <PhotoPicker kind="profile" inputRef={profilePhotoRef} value={signup.profilePhotoDataUrl} uploading={uploading} busy={busy} error={photoError.profile}
+                  onChange={uploadProfilePhoto} onRemove={() => setSignup(current => ({ ...current, profilePhotoDataUrl: "" }))} />
+                <Group title="Personal details" icon="user">
+                  <div className="et-grid">
+                    <Field label="Full name *" wide><input required value={signup.name} onChange={fieldChange("name")} maxLength={180} autoComplete="name" placeholder="Enter your full name" /></Field>
+                    <Field label="Email" wide><input type="email" value={signup.email} onChange={fieldChange("email")} maxLength={220} autoComplete="email" placeholder="name@example.com" /></Field>
+                    <Field label="Mobile number"><input type="tel" value={signup.phone} onChange={fieldChange("phone")} maxLength={60} autoComplete="tel" placeholder="01XXXXXXXXX" /></Field>
+                    <Field label="Governorate"><select aria-label="Governorate" value={signup.governorate} onChange={fieldChange("governorate")} autoComplete="address-level1"><option value="">Select</option>{GOVERNORATES.map(value => <option key={value}>{value}</option>)}</select></Field>
+                  </div>
+                </Group>
+                {role === "instructor" ? <Group title="Experience" icon="star">
+                  <Field label="Stations / robotics experience"><textarea rows={2} value={signup.station} onChange={fieldChange("station")} maxLength={180} placeholder="e.g. Arduino, Robotics, 3D Printing" /></Field>
+                </Group> : null}
+                <Group title="Identity verification" icon="id">
+                  <div className="et-id-field">
+                    <Field label="National ID number *">
+                      <input required inputMode="numeric" autoComplete="off" pattern="[0-9]{14}" aria-describedby="et-id-guide"
+                        value={signup.nationalId} onChange={event => setSignup(current => ({ ...current, nationalId: normalizeRegistrationId(event.target.value).slice(0, 14) }))} placeholder="Enter 14 digits" />
+                      <small id="et-id-guide">Use the number on your national ID card.</small>
+                    </Field>
+                    <img className="et-id-example" src="/next/images/event-team-id-example.svg?v=1" width="123" height="59" alt="Sample national ID card with the number highlighted" />
+                  </div>
+                  <PhotoPicker kind="id" inputRef={idPhotoRef} value={signup.idPhotoDataUrl} uploading={uploading} busy={busy} error={photoError.id}
+                    onChange={uploadIdPhoto} onRemove={() => setSignup(current => ({ ...current, idPhotoDataUrl: "", idPhotoFileName: "" }))} />
+                </Group>
+                <Group title="Account security" icon="lock">
+                  <div className="et-grid et-password-grid">
+                    <PasswordField id="et-password" label="Password" value={signup.password} onChange={fieldChange("password")} placeholder="At least 6 characters" />
+                    <PasswordField id="et-password-repeat" label="Confirm password" value={signup.confirmPassword} onChange={fieldChange("confirmPassword")} placeholder="Repeat password" error={signup.confirmPassword && signup.password !== signup.confirmPassword} />
+                  </div>
+                </Group>
+                <fieldset className="et-group et-payment">
+                  <legend className="et-sr">Payment details (required)</legend>
+                  <div className="et-payment-heading"><span><FormIcon name="wallet" /></span><div><h2>Payment details <b>Required</b></h2><p>Choose one payment method.</p></div></div>
+                  <div className="et-payment-choices">
+                    {EVENT_TEAM_PAYMENT_METHODS.map(method => <label key={method.key} className={`et-payment-choice${method.key === "none" ? " et-payment-choice--wide" : ""}`}>
+                      <input type="radio" name="paymentMethod" value={method.key} checked={signup.paymentMethod === method.key} required
+                        onChange={() => setSignup(current => ({ ...current, paymentMethod: method.key, instapay: "", wallet: "" }))} />
+                      <span className="et-payment-marker"><EventIcon name="check" /></span><span>{method.label}</span>
+                    </label>)}
+                  </div>
+                  {signup.paymentMethod === "none" ? <p className="et-payment-note">You can still create a profile.</p> : EVENT_TEAM_PAYMENT_METHODS.filter(method => method.field && method.key === signup.paymentMethod).map(method =>
+                    <Field key={method.key} label={`${method.field} *`}><input required maxLength={120} inputMode={method.key === "wallet" ? "tel" : "text"} autoComplete="off" value={signup[method.key]} onChange={fieldChange(method.key)} placeholder={`Enter your ${method.field}`} /></Field>
+                  )}
+                </fieldset>
+                <button type="submit" className="event-team-public-primary" disabled={!signupReady || busy}>
+                  {busy ? "Creating your profile..." : <>Create profile <FormIcon name="arrow" /></>}
                 </button>
-                <p className="event-team-public-footnote event-team-public-field--wide">Already registered? <button type="button" onClick={() => switchMode("login")}>Sign in instead</button></p>
+                <p className="event-team-public-footnote">Already registered? <button type="button" onClick={() => switchMode("login")}>Sign in</button></p>
               </form>
             ) : (
               <form className="event-team-public-form event-team-public-form--login" onSubmit={submitLogin}>
@@ -369,7 +428,7 @@ export default function EventTeamPublicPortal({ role }) {
           </section>
         )}
 
-        <footer className="event-team-public-footer">Pyramakerz · Event Team Portal</footer>
+        <footer className="event-team-public-footer">Pyramakerz · Event Team</footer>
       </section>
     </main>
   );

@@ -10,7 +10,9 @@ import {
 
 import { deleteStorageObjects, insert, select, selectById, updateById } from "./supabase-rest";
 import { createEventTeamMember, deleteEventTeamMember, uploadEventTeamIdPhoto } from "./event-team-data";
-import { publicTeamUploadIsWithinLimit } from "./event-team-public-image-policy.mjs";
+import { parseEventTeamProfileImage, publicTeamUploadIsWithinLimit } from "./event-team-public-image-policy.mjs";
+import { normalizeRegistrationId, publicRegistrationPayment } from "./event-team-registration-policy.mjs";
+import { eventTeamProfilePhotoUrl, removeEventTeamProfilePhoto, storeEventTeamProfilePhoto } from "./event-team-profile-photo";
 
 const PUBLIC_ROLES = new Set(["instructor", "usher", "organizer"]);
 const SESSION_COOKIE = "event_team_public_session_v1";
@@ -31,7 +33,7 @@ function normalizeRole(value) {
 }
 
 export function normalizePublicNationalId(value) {
-  return String(value ?? "").replace(/\D+/g, "").slice(0, 30);
+  return normalizeRegistrationId(value).slice(0, 30);
 }
 
 function publicAccountTable() {
@@ -156,9 +158,16 @@ function profileFrom(member = {}, account = {}) {
     wallet: text(member?.wallet, 120),
     station: text(member?.station, 180),
     idPhotoUrl: text(member?.id_photo_url || member?.idPhotoUrl, 2000),
+    paymentMethod: member?.instapay ? "instapay" : member?.wallet ? "wallet" : member?.registration_payment_method === "none" ? "none" : "",
     isActive: member?.is_active !== false && member?.isActive !== false,
     createdAt: member?.created_at || member?.createdAt || null,
   };
+}
+
+async function publicProfile(member, account, path = member?.profile_photo_path) {
+  const profile = profileFrom(member, account);
+  profile.profilePhotoUrl = await eventTeamProfilePhotoUrl(path).catch(() => "");
+  return profile;
 }
 
 function duplicateError(message = "") {
@@ -176,28 +185,37 @@ export async function registerPublicEventTeamMember(body = {}) {
   const role = normalizeRole(body?.role);
   if (!role) throw publicError("This team registration link is not valid.", 400, "INVALID_ROLE");
 
-  const nationalId = normalizePublicNationalId(body?.nationalId || body?.national_id);
-  if (nationalId.length < 6) throw publicError("Enter a valid ID number.", 400, "INVALID_ID");
+  const nationalId = normalizeRegistrationId(body?.nationalId || body?.national_id);
+  if (nationalId.length !== 14) throw publicError("Enter all 14 digits of your national ID number.", 400, "INVALID_ID");
 
   const name = text(body?.name, 180);
   if (!name) throw publicError("Full name is required.");
+  const payment = publicRegistrationPayment(body);
+  if (!payment.ok) throw publicError(payment.error, 400, "INVALID_PAYMENT");
 
   // Validate credentials and reject user-provided image URLs before any
   // storage write. A public signup must not attach arbitrary external URLs.
   if (text(body?.idPhotoUrl || body?.id_photo_url, 2000)) {
     throw publicError("Please refresh the registration form and choose your ID photo again.", 400, "PHOTO_URL_NOT_ALLOWED");
   }
+  if (text(body?.profilePhotoUrl || body?.profile_photo_url || body?.profilePhotoPath || body?.profile_photo_path, 2000)) {
+    throw publicError("Choose the profile photo from your device.", 400, "PHOTO_URL_NOT_ALLOWED");
+  }
   const encodedPassword = passwordHash(body?.password);
   const imageData = String(body?.idPhotoDataUrl || "");
   if (imageData && !publicTeamUploadIsWithinLimit(imageData)) {
     throw publicError("The ID photo is too large. Please choose a smaller image.", 413, "PHOTO_TOO_LARGE");
   }
+  const profileImage = String(body?.profilePhotoDataUrl || "");
+  if (profileImage) parseEventTeamProfileImage(profileImage);
   const existing = await accountByNationalId(nationalId);
   if (existing) throw publicError("This ID number is already registered. Sign in to view your data.", 409, "ALREADY_REGISTERED");
 
   let member = null;
   let uploaded = null;
+  let profilePhotoPath = "";
   try {
+    if (profileImage) profilePhotoPath = await storeEventTeamProfilePhoto(profileImage);
     if (imageData) {
       uploaded = await uploadEventTeamIdPhoto({ dataUrl: imageData, fileName: body?.idPhotoFileName || "id-photo.webp" });
     }
@@ -208,13 +226,13 @@ export async function registerPublicEventTeamMember(body = {}) {
       phone: body?.phone,
       email: body?.email,
       governorate: body?.governorate,
-      instapay: body?.instapay,
-      wallet: body?.wallet,
+      instapay: payment.instapay,
+      wallet: payment.wallet,
       station: role === "instructor" ? body?.station : "",
       idPhotoUrl: uploaded?.url || "",
       notes: "",
       isActive: true,
-    }, {});
+    }, {}, { profilePhotoPath, paymentMethod: payment.method });
 
     const account = await insert(publicAccountTable(), {
       member_id: member.id,
@@ -226,11 +244,13 @@ export async function registerPublicEventTeamMember(body = {}) {
     return {
       account,
       member,
-      profile: profileFrom(member, account),
+      profile: await publicProfile({ ...member, registration_payment_method: payment.method }, account, profilePhotoPath),
     };
   } catch (error) {
     if (member?.id) {
       await deleteEventTeamMember(member.id).catch(() => null);
+    } else if (profilePhotoPath) {
+      await removeEventTeamProfilePhoto(profilePhotoPath).catch(() => null);
     }
     // Do not leave an orphan public document if account creation fails.
     if (uploaded?.objectPath) {
@@ -258,7 +278,7 @@ export async function loginPublicEventTeamMember(body = {}) {
   if (member?.is_active === false) throw publicError("This Event Team registration is inactive. Contact the event organizer.", 403, "INACTIVE_MEMBER");
 
   await updateById(publicAccountTable(), account.id, { last_login_at: new Date().toISOString() }).catch(() => null);
-  return { account, member, profile: profileFrom(member, account) };
+  return { account, member, profile: await publicProfile(member, account) };
 }
 
 export async function profileFromPublicEventTeamSession(token) {
@@ -268,8 +288,8 @@ export async function profileFromPublicEventTeamSession(token) {
   const account = await accountById(session.accountId);
   if (!account || text(account?.member_id) !== session.memberId) return null;
   const member = await selectById(teamTable(), session.memberId, { profileName: "events.team-public-member-profile" });
-  if (!member) return null;
-  return { account, member, profile: profileFrom(member, account) };
+  if (!member || member.is_active === false) return null;
+  return { account, member, profile: await publicProfile(member, account) };
 }
 
 export function eventTeamPublicAuthError(error) {
