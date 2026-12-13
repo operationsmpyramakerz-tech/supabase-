@@ -13,6 +13,7 @@ import {
   hasEventComponentsAdminAccess,
   hasEventRequestsAdminAccess,
   saveGovernorateRates,
+  setEventComponentStatus,
   transitionEventRequest,
   updateEventComponent,
   updateEventRequest,
@@ -52,7 +53,7 @@ function uuid(value) {
 }
 
 function actionPage(action = "") {
-  return ["create-component", "update-component", "delete-component", "upload-photo", "upload-file"].includes(action)
+  return ["create-component", "update-component", "set-component-status", "delete-component", "upload-photo", "upload-file"].includes(action)
     ? "Event Components"
     : "Event Requests";
 }
@@ -71,6 +72,7 @@ const ACTION_PERMISSION = Object.freeze({
   "save-governorate-rates": "events.requests.governorate_rates",
   "create-component": "events.components.create",
   "update-component": "events.components.edit",
+  "set-component-status": "events.components.edit",
   "delete-component": "events.components.delete",
   "upload-photo": "events.components.upload",
   "upload-file": "events.components.upload",
@@ -186,13 +188,15 @@ export async function POST(request) {
       return json({ ok: true, component, source: "supabase-next" }, { status: 201 });
     }
 
-    if (action === "update-component") {
+    if (action === "update-component" || action === "set-component-status") {
       const componentId = uuid(body?.componentId || body?.id);
       if (!componentId) return json({ ok: false, error: "Invalid component ID." }, { status: 400 });
       if (!hasEventComponentsAdminAccess(gate.account || {})) {
         requireToken(body, gate.account, "events-component-edit", { componentId });
       }
-      const component = await updateEventComponent(componentId, body?.payload || body);
+      const component = action === "set-component-status"
+        ? await setEventComponentStatus(componentId, body?.payload?.isActive)
+        : await updateEventComponent(componentId, body?.payload || body);
       return json({ ok: true, component, source: "supabase-next" });
     }
 

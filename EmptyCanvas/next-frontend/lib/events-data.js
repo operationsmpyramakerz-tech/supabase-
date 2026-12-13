@@ -1062,6 +1062,24 @@ export async function updateEventComponent(id, body = {}) {
   return serializeComponent(row || existing);
 }
 
+// Change only availability, never overwrite other edits with catalog values from the browser.
+export async function setEventComponentStatus(id, active) {
+  const cleanId = uuid(id);
+  if (!cleanId || typeof active !== "boolean") {
+    const error = new Error("A valid component ID and status are required.");
+    error.status = 400;
+    throw error;
+  }
+  const row = await updateById(componentsTable(), cleanId, { is_active: active });
+  if (!row?.id) {
+    const error = new Error("Event component was not found.");
+    error.status = 404;
+    throw error;
+  }
+  clearEventsCache();
+  return serializeComponent(row);
+}
+
 export async function deleteEventComponent(id) {
   const cleanId = uuid(id);
   if (!cleanId) {
