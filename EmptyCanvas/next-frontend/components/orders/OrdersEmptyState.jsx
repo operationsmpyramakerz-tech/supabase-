@@ -161,7 +161,7 @@ function EmptyCabinet() {
 
 // Static decorative placeholders, never a loading skeleton or actual order.
 // Keep the existing call signature compatible with all four orders clients.
-export default function OrdersEmptyState() {
+export default function OrdersEmptyState({ message = "No orders in this category." } = {}) {
   return (
     <div className={styles.root} role="status" aria-live="polite" aria-atomic="true">
       <div className={styles.content}>
@@ -176,7 +176,7 @@ export default function OrdersEmptyState() {
           </span>
           <span className={styles.rule} aria-hidden="true" />
         </div>
-        <p className={styles.message}>No orders in this category.</p>
+        <p className={styles.message}>{message}</p>
         <div className={styles.placeholders} aria-hidden="true">
           {[0, 1, 2].map(index => (
             <div className={styles.placeholder} key={index}>

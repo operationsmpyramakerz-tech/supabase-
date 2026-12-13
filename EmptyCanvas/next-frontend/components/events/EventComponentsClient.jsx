@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
 import EventsAddDock from "./EventsAddDock";
 import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
+import OrdersEmptyState from "../orders/OrdersEmptyState";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const ComponentFormModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.ComponentFormModal), { ssr: false });
@@ -396,6 +397,11 @@ export default function EventComponentsClient({ account, initialComponents, init
     });
   }, [components, query, category, status, categoryMap]);
 
+  const orderStyleEmpty = !filtered.length && (category === "venue_equipment" || category === "other");
+  const emptyMessage = text(query) || status !== "all"
+    ? "No event components match this view."
+    : category === "venue_equipment" ? "No venue equipment to show." : "No components in this category.";
+
   const statusOptions = useMemo(() => [
     { key: "all", label: "All statuses", icon: "layers", count: components.length },
     { key: "active", label: "Active", icon: "check-circle", count: components.filter((item) => item?.isActive !== false).length },
@@ -738,7 +744,7 @@ export default function EventComponentsClient({ account, initialComponents, init
         </div>
 
         <div className="events-component-cards" id={categoryPanelId} role="tabpanel"
-          aria-labelledby={`${categoryPanelId}-tab-${category}`} aria-live="polite">
+          aria-labelledby={`${categoryPanelId}-tab-${category}`} aria-live={orderStyleEmpty ? undefined : "polite"}>
           {filtered.map((component) => (
             <ComponentCard
               component={component}
@@ -750,7 +756,7 @@ export default function EventComponentsClient({ account, initialComponents, init
               key={component?.id || component?.name}
             />
           ))}
-          {!filtered.length ? (
+          {orderStyleEmpty ? <OrdersEmptyState message={emptyMessage} /> : !filtered.length ? (
             <div className="events-empty events-component-cards__empty"><EventIcon name="layers" /><span>No event components match this view.</span></div>
           ) : null}
         </div>
