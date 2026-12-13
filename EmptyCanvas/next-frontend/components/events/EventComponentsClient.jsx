@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
 import EventsAddDock from "./EventsAddDock";
+import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const ComponentFormModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.ComponentFormModal), { ssr: false });
@@ -20,11 +21,11 @@ const STANDARD_CATEGORIES = [
 
 
 const FILTER_CATEGORIES = Object.freeze([
-  { code: "all", label: "All", icon: "layers" },
-  { code: "project", label: "Project Resource", icon: "cpu" },
-  { code: "marketing_material", label: "Marketing Material", icon: "image" },
-  { code: "venue_equipment", label: "Venue Equipment", icon: "tool" },
-  { code: "other", label: "Other", icon: "more-horizontal" },
+  { key: "all", label: "All", icon: "layers" },
+  { key: "project", label: "Project Resource", icon: "cpu" },
+  { key: "marketing_material", label: "Marketing Material", icon: "image" },
+  { key: "venue_equipment", label: "Venue Equipment", icon: "tool" },
+  { key: "other", label: "Other", icon: "more-horizontal" },
 ]);
 
 const OWNERSHIP_LABELS = {
@@ -196,11 +197,41 @@ function ComponentPhoto({ src, className = "" }) {
   );
 }
 
-function ComponentCard({ component, onOpen }) {
+function componentCosts(component) {
+  const external = component?.ownershipType === "external_rental";
+  const operating = Math.max(0, number(component?.operatingCost));
+  const rental = external ? Math.max(0, number(component?.rentalCost)) : 0;
+  const unit = Math.max(0, number(component?.unitCost ?? operating + rental));
+  return { external, operating, rental, unit };
+}
+
+function ComponentCard({ component, categoryLabel, onOpen }) {
+  const nameId = useId();
+  const summaryId = useId();
+  const statusId = useId();
+  const description = text(component?.description);
+  const active = component?.isActive !== false;
+  const { external, unit } = componentCosts(component);
+
   return (
-    <button type="button" className="event-component-tile" aria-haspopup="dialog" onClick={onOpen}>
+    <button type="button" className="event-component-tile" aria-haspopup="dialog"
+      aria-labelledby={nameId} aria-describedby={`${statusId} ${summaryId}`} onClick={onOpen}>
       <ComponentPhoto src={componentPhotos(component)[0]} className="event-component-tile__photo" />
-      <strong dir="auto">{component?.name || "Untitled component"}</strong>
+      <span className="event-component-tile__info">
+        <span className="event-component-tile__head">
+          <strong id={nameId} dir="auto">{component?.name || "Untitled component"}</strong>
+          <span className={`event-component-tile__status ${active ? "is-active" : "is-inactive"}`} id={statusId}>{active ? "Active" : "Inactive"}</span>
+        </span>
+        <span className="event-component-tile__summary" id={summaryId}>
+          <span className="event-component-tile__types" dir="auto">{categoryLabel} · {OWNERSHIP_LABELS[external ? "external_rental" : "company_owned"]}</span>
+          {description ? <span className="event-component-tile__description" dir="auto">{description}</span> : null}
+          <span className="event-component-tile__footer">
+            <span>Default Qty {component?.defaultQuantity ?? 1}</span>
+            <bdi className="event-component-tile__price">{money(unit)}</bdi>
+            <EventIcon name="chevron-right" />
+          </span>
+        </span>
+      </span>
     </button>
   );
 }
@@ -214,10 +245,7 @@ function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClos
   const attachments = (Array.isArray(component?.attachments) ? component.attachments : []).map(normalizeAttachment).filter(Boolean);
   const fileCount = photos.length + attachments.length;
   const link = safeUrl(component?.linkUrl);
-  const external = component?.ownershipType === "external_rental";
-  const operating = Math.max(0, number(component?.operatingCost));
-  const rental = external ? Math.max(0, number(component?.rentalCost)) : 0;
-  const unit = Math.max(0, number(component?.unitCost ?? operating + rental));
+  const { external, operating, rental, unit } = componentCosts(component);
   const active = component?.isActive !== false;
 
   useLayoutEffect(() => {
@@ -283,7 +311,7 @@ export default function EventComponentsClient({ account, initialComponents, init
   const [status, setStatus] = useState("all");
   const [statusFilterOpen, setStatusFilterOpen] = useState(false);
   const statusFilterRef = useRef(null);
-  const tabScroll = useRef(null);
+  const categoryPanelId = useId();
   const detailTrigger = useRef(null);
   const [detailId, setDetailId] = useState(null);
   const [formMode, setFormMode] = useState("");
@@ -343,16 +371,6 @@ export default function EventComponentsClient({ account, initialComponents, init
     const trigger = detailTrigger.current;
     requestAnimationFrame(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); });
   };
-
-  useLayoutEffect(() => {
-    const scroller = tabScroll.current;
-    const tab = scroller?.querySelector('[aria-selected="true"]');
-    if (!tab) return;
-    const bounds = scroller.getBoundingClientRect();
-    const selected = tab.getBoundingClientRect();
-    if (selected.left < bounds.left + 5) scroller.scrollLeft += selected.left - bounds.left - 5;
-    else if (selected.right > bounds.right - 5) scroller.scrollLeft += selected.right - bounds.right + 5;
-  }, [category]);
 
   const categoryMap = useMemo(() => new Map(categories.map((item) => [item.code, item.label])), [categories]);
 
@@ -667,22 +685,9 @@ export default function EventComponentsClient({ account, initialComponents, init
       {canCreate ? <EventsAddDock singleActionLabel="Add event component" onCreate={() => requestForm("create")} /> : null}
       <section className="events-panel events-components-workspace">
         <div className="events-orders-toolbar events-component-filters-toolbar" aria-label="Event component filters">
-          <div className="events-orders-toolbar__scroll" ref={tabScroll}>
-            <div className="events-orders-tabs" role="tablist" aria-label="Event component categories">
-              {FILTER_CATEGORIES.map((item) => (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={category === item.code}
-                  className={`events-order-status-tab${category === item.code ? " is-active" : ""}`}
-                  onClick={() => setCategory(item.code)}
-                  key={item.code}
-                >
-                  <span className="order-status-tab__icon"><EventIcon name={item.icon} /></span>
-                  <span className="order-status-tab__label">{item.label}</span>
-                </button>
-              ))}
-            </div>
+          <div className="event-component-category-tabs">
+            <ConnectedOrderStatusTabs tabs={FILTER_CATEGORIES} active={category} onChange={setCategory}
+              label="Event component categories" panelId={categoryPanelId} />
           </div>
 
           <div
@@ -732,10 +737,12 @@ export default function EventComponentsClient({ account, initialComponents, init
           </div>
         </div>
 
-        <div className="events-component-cards" aria-live="polite">
+        <div className="events-component-cards" id={categoryPanelId} role="tabpanel"
+          aria-labelledby={`${categoryPanelId}-tab-${category}`} aria-live="polite">
           {filtered.map((component) => (
             <ComponentCard
               component={component}
+              categoryLabel={categoryMap.get(text(component?.category)) || "Other"}
               onOpen={(event) => {
                 detailTrigger.current = event.currentTarget;
                 setDetailId(component.id);

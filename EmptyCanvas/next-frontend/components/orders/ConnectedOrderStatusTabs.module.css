@@ -105,3 +105,17 @@
     font-size: 11px;
   }
 }
+
+/* Catalogue tabs share the geometry, with room for the separate status filter.
+   Very narrow viewports still have a horizontally scrollable rail. */
+:global(body.events-components-page) .viewport { margin-bottom: 0; padding-block: 7px 10px; }
+@media (max-width: 480px) {
+  :global(body.events-components-page) .viewport { --tabs-hit: 34px; }
+  :global(body.events-components-page) .viewport .activeTab {
+    padding-inline: 8px;
+    min-width: 62px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  :global(body.events-components-page) .group { padding-inline: 4px; }
+}
