@@ -134,14 +134,14 @@ export default function OrderHandoffClient({ mode, tabs, initialTab: defaultTab,
       }
     } finally {if(version===listVersion.current){listPending.current=false;setLoading(false);}}
   }
-  async function approve(order, quantities) {
+  async function approve(order, decision) {
     if(busy)return;
     setBusy(true);setModalError("");
     try {
       const returns = mode === "warehouse" && order.withdrawalReturn === true;
       const url = returns ? "/next/api/orders/warehouse/withdrawal-receive" : "/next/api/orders/handoff";
-      const result = await readResponse(await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities}:{})})}));
-      setSelected(null);setNotice(returns ? "Warehouse receipt recorded." : mode==="accounts"?"Approved — sent to Warehouse.":result.procurementReceived ? "Selected quantities prepared. Matching purchases marked Delivered." : "Selected quantities prepared — visible to Operations.");
+      const result = await readResponse(await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities:decision}:{signature:decision,confirmed:true})})}));
+      setSelected(null);setNotice(returns ? "Warehouse receipt recorded." : mode==="accounts"?"Signed and approved. Sent to Warehouse.":result.procurementReceived ? "Selected quantities prepared. Matching purchases marked Delivered." : "Selected quantities prepared — visible to Operations.");
       await refresh();
     } catch(e){setModalError(e.message);}
     finally {setBusy(false);}
@@ -218,7 +218,7 @@ export default function OrderHandoffClient({ mode, tabs, initialTab: defaultTab,
       </div> : null}
     </section>
     {creator && canOpen ? <HandoffOrderCreatorPopover key={JSON.stringify(creator.request)} creator={creator} onClose={()=>setCreator(null)}/> : null}
-    {selected && mode==="accounts" && canOpen ? <AccountsOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve}/> :
+    {selected && mode==="accounts" && canOpen ? <AccountsOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve} onClearError={()=>setModalError("")}/> :
       selected && mode==="warehouse" && canOpen ? <WarehouseOrderDetail key={selected.orderNumber} order={selected} loading={opening!==null} permissions={permissions} canAct={canAct} busy={busy} error={modalError} onClose={()=>{if(!busy)cancelDetails();}} onConfirm={approve} onSendToProcurement={sendToProcurement} onClearError={()=>setModalError("")}/>:null}
   </section>;
 }

@@ -22,7 +22,7 @@ test("every workspace holds its existing detail sheet until signatures settle, t
   assert.match(gateways, /<AccountsOrderDetail[\s\S]+<WarehouseOrderDetail/);
   assert.match(gateways, /revision:order.revision/);
   const handoff = read("orders/HandoffOrderDetail.jsx");
-  assert.match(handoff, /scope: mode[\s\S]+refreshKey: order.revision/);
+  assert.match(handoff, /scope: mode[\s\S]+refreshKey: `\$\{order.revision\}/);
   assert.match(handoff, /loadingContent = loading \|\| signaturesPending/);
   assert.match(handoff, /loadingContent \? <HandoffLoadingBody\/>[\s\S]*<OrderApprovalSignatureCards signatures=\{approvalSignatures\}/);
   const panel = read("approvals/OrderSignPanel.jsx");

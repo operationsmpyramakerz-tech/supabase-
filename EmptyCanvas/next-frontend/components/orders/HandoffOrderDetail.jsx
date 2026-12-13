@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import WarehouseReturnReceiptForm from "./WarehouseReturnReceiptForm";
 import WarehousePreparationForm from "./WarehousePreparationForm";
 import ProcurementManagement from "./ProcurementManagement";
+import AccountsSignatureConfirm from "./AccountsSignatureConfirm";
 import { OrderApprovalSignatureCards, useOrderApprovalSignatures } from "./OrderApprovalSignatures";
 import OrderProgressTrack from "./OrderProgressTrack";
 import ClassicOrderIcon from "./ClassicOrderIcon";
@@ -104,7 +105,8 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const canExport = !loading && (procurement ? procurementDownload : permissions?.export === true);
   const { signatures: approvalSignatures, pending: signaturesPending } = useOrderApprovalSignatures({
     scope: mode, orderLabel: `ORD-${order.orderNumber}`,
-    enabled: !procurement && permissions?.export === true && permissions?.view_details === true, refreshKey: order.revision,
+    enabled: !loading && !procurement && permissions?.view_details === true && (permissions?.export === true || Boolean(order.accountsAt)),
+    refreshKey: `${order.revision}:${order.accountsAt || ""}`,
   });
   const loadingContent = loading || signaturesPending;
   const matchingItems = useMemo(() => order.items.filter(item => matchesOrderComponentSearch(item, query)), [order.items, query]);
@@ -135,7 +137,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (confirmProcurement && !busy) { setConfirmProcurement(false); return; }
       if (referralOpen && !busy) { setReferralOpen(false); onClearError?.(); return; }
-      if (confirming && !accounts && !busy) { setConfirming(false); return; }
+      if (confirming && !busy) { setConfirming(false); onClearError?.(); return; }
       if (historyOpen && canHistory) { setHistoryOpen(false); return; }
       if (downloadOpen && canExport || document.querySelector(".order-sort-portal-scope")) return;
       if (!busy) onClose();
@@ -238,7 +240,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           </> : null}
           {!procurement && !withdrawalReturn ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
           {!accounts && order.state==="preparing" && !order.managedPreparation ? <div className="oh-error" role="status">Install the Warehouse preparation database update to select ready quantities.</div> : null}
-          {order.accountsAt && !approvalSignatures.length ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
+          {order.accountsAt && !approvalSignatures.some(signature => signature.role === "accounts") ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
           {order.warehouseAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Last preparation" : "Ready for Pickup"}</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
           {order.collectedAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Collection recorded" : "Collected by Operations"}</strong><span>{date(order.collectedAt,true)}</span></div> : null}
           {order.procurement?.sentAt && shortages.length > 0 ? <div className="oh-audit" role="status">
@@ -262,11 +264,9 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
               if (await onSendToProcurement(order)) setReferralOpen(false);
             }}>{busy ? "Sending…" : "Confirm Send"}</button>
           </div></div> : canDecide ? confirming && accounts ?
-            <div className="oh-confirm"><strong>Confirm financial approval?</strong><div>
-              <button type="button" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
-              <button type="button" className="oh-primary" disabled={busy} onClick={() => onConfirm(order)}>{busy ? "Saving…" : "Confirm"}</button>
-            </div></div> : <div className={canRefer ? "oh-preparation-actions" : undefined}>
-              <button type="button" className="oh-primary" disabled={busy} onClick={() => {onClearError?.(); setConfirming(true);}}>{accounts ? "Approve" : withdrawalReturn ? "Received in Warehouse" : "Mark as Ready for Pickup"}</button>
+            <AccountsSignatureConfirm key={order.revision} orderNumber={String(order.orderNumber)} revision={order.revision} busy={busy}
+              onCancel={() => {setConfirming(false); onClearError?.();}} onConfirm={version => onConfirm(order, version)} /> : <div className={canRefer ? "oh-preparation-actions" : undefined}>
+              <button type="button" className="oh-primary" disabled={busy} onClick={() => {onClearError?.(); setConfirming(true);}}>{accounts ? "Sign & Approve" : withdrawalReturn ? "Received in Warehouse" : "Mark as Ready for Pickup"}</button>
               {canRefer ? <button type="button" className="oh-primary oh-procurement-button" disabled={busy} onClick={() => {
                 onClearError?.(); setReferralOpen(true);
               }}>Send to Procurement</button> : null}

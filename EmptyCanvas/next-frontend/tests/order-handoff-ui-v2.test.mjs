@@ -33,7 +33,7 @@ test("new page-specific icons are consistent in regular and loading chrome",()=>
 test("handoff search and mutation contract, both detail pages show recorded prices",()=>{
   assert.match(client,/\.classic-app-shell \.main-header \.searchbar input/);
   assert.match(client,/new URLSearchParams\(\{mode,tab:nextTab,q:nextQuery\}\)/);
-  assert.match(client,/JSON\.stringify\(\{mode,orderNumber:order\.orderNumber,revision:order\.revision,\.\.\.\(mode==="warehouse"\?\{quantities\}:\{\}\)\}\)/);
+  assert.match(client,/JSON\.stringify\(\{mode,orderNumber:order\.orderNumber,revision:order\.revision,\.\.\.\(mode==="warehouse"\?\{quantities:decision\}:\{signature:decision,confirmed:true\}\)\}\)/);
   const shared=read("components/orders/HandoffOrderDetail.jsx");
   assert.match(read("components/orders/AccountsOrderDetail.jsx"),/mode="accounts"/);
   assert.match(read("components/orders/WarehouseOrderDetail.jsx"),/mode="warehouse"/);

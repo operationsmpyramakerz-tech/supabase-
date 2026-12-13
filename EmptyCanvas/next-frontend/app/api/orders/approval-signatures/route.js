@@ -68,7 +68,7 @@ export async function POST(request) {
     }
     if (!certificate) return respond();
     return respond({ orderNumber, signatures: certificate.signatures
-      .map(({ name, decidedAt, png, ordinal }) => ({ name, decidedAt, png, ordinal }))
+      .map(({ name, decidedAt, png, ordinal, role }) => ({ name, decidedAt, png, ordinal, ...(role === "accounts" ? { role } : {}) }))
       .sort((a, b) => a.ordinal - b.ordinal) });
   } catch (error) {
     const status = Number(error?.status);

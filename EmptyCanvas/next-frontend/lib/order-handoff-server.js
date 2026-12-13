@@ -81,7 +81,24 @@ export async function loadExactHandoffOrder(actor, mode, number) {
   }
 }
 
-export async function decideHandoffOrder(actor, mode, number, revision, quantities) {
+export async function loadAccountsOrderSignaturePreview(actor, number) {
+  const exact = await loadExactHandoffOrder(actor, "accounts", number);
+  const order = exact.orders[0];
+  if (order?.state !== "pending_accounts" || exact.canAct !== true) error("This order is no longer waiting for Accounts approval.", 409);
+  const data = await rpc("erp_signature_current_v1", { p_member_id: actor, p_include_image: true });
+  if (data?.version === null) return { orderNumber: number, revision: order.revision, signature: null };
+  if (!data || !accountsSignatureVersion(data.version) || typeof data.png !== "string" ||
+      data.png.length < 100 || data.png.length > 300000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.png)) {
+    error("Your saved signature could not be loaded.", 503);
+  }
+  return { orderNumber: number, revision: order.revision, signature: { version: data.version, png: data.png } };
+}
+
+function accountsSignatureVersion(value) {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+
+export async function decideHandoffOrder(actor, mode, number, revision, quantities, signature, confirmed) {
   if (!/^[1-9]\d{0,9}$/.test(String(number)) || !/^[a-f0-9]{32}$/.test(String(revision))) error("Invalid order or revision.", 400);
   await assertOrderRecordVisible(actor,"orders."+mode,{number});
   let result;
@@ -93,9 +110,12 @@ export async function decideHandoffOrder(actor, mode, number, revision, quantiti
     result = await rpc("erp_order_handoff_prepare_with_procurement_v1", {
       p_member: actor, p_number: String(number), p_revision: revision, p_quantities: quantities,
     }, { profileName: "orders.handoff.prepare" });
-  } else result = await rpc("erp_order_handoff_decide_v1", {
-    p_member: actor, p_mode: mode, p_number: String(number), p_revision: revision,
-  }, { profileName: "orders.handoff.decide" });
+  } else if (mode === "accounts") {
+    if (confirmed !== true || !accountsSignatureVersion(signature)) error("Confirm Accounts approval with your saved signature.", 400);
+    result = await rpc("erp_accounts_order_sign_v1", {
+      p_member: actor, p_number: String(number), p_revision: revision, p_signature: signature, p_confirmed: true,
+    }, { profileName: "orders.accounts.sign" });
+  } else error("Invalid workspace.", 400);
   if (result?.ok !== true) error(result?.error || "Unable to update order handoff.", 409);
   return result;
 }

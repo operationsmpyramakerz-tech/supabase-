@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { handoffGate, accountsOrderPermissions } from "../../../../../lib/order-handoff-server";
+import { handoffGate, accountsOrderPermissions, loadAccountsOrderSignaturePreview } from "../../../../../lib/order-handoff-server";
 import { loadAccountsOrderSnapshot, loadAccountsOrderHistory, assertAccountsOrderFresh } from "../../../../../lib/accounts-order-details-server";
 import { renderAccountsOrderExport } from "../../../../../lib/order-export-service";
 import { exportDocumentOrigin } from "../../../../../lib/export-product-resource.mjs";
@@ -21,12 +21,16 @@ function failure(error) {
 export async function GET(request, context) {
   try {
     const { action } = await context.params;
-    const permission = { details: "view_details", history: "history" }[action];
-    if (!["details","history"].includes(action)) return respond({ error: "Unsupported action." }, 404);
+    const permission = { details: "view_details", history: "history", "signature-preview": "approve" }[action];
+    if (!["details","history","signature-preview"].includes(action)) return respond({ error: "Unsupported action." }, 404);
     const params = new URL(request.url).searchParams;
     if (params.getAll("number").length !== 1) return respond({ error: "Order number required." }, 400);
     const { actor, account } = await handoffGate("accounts", permission);
     const number = params.get("number");
+    if (action === "signature-preview") {
+      await handoffGate("accounts", "view_details");
+      return respond(await loadAccountsOrderSignaturePreview(actor, number));
+    }
     if (action === "history") return respond(await loadAccountsOrderHistory(actor, number));
     const snapshot = await loadAccountsOrderSnapshot(actor, number);
     return respond({ order: snapshot.order, permissions: accountsOrderPermissions(account), canAct: snapshot.order.canAct === true });

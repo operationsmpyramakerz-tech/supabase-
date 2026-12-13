@@ -77,9 +77,9 @@ test("Accounts and Warehouse use only exact server-authorized order snapshots", 
   }
   const source=read("lib/handoff-approval-signatures-server.js");
   const handoff=source.slice(source.indexOf("export async function loadHandoffOrderApprovalCertificate"));
-  assert.match(handoff,/handoffGate\(scope, "view_details"\)[\s\S]*featureAllowed\(account, `orders\.\$\{scope\}\.export`\)[\s\S]*await load\(actor, orderNumber/);
-  assert.match(handoff,/orderApprovalPdfInput\(snapshot.rows, ids, "pdf"\)/);
-  assert.match(handoff,/validateOrderApprovalPdfCertificate\(data, input\)[\s\S]*await assertFresh\(actor, snapshot\)/);
+  assert.match(handoff,/handoffGate\(scope, "view_details"\)[\s\S]*await load\(actor, orderNumber[\s\S]*featureAllowed\(account, `orders\.\$\{scope\}\.export`\) \? loadReviewCertificate/);
+  assert.match(source,/orderApprovalPdfInput\(snapshot.rows, ids, "pdf"\)/);
+  assert.match(source,/validateOrderApprovalPdfCertificate\(data, input\)[\s\S]*await assertFresh\(actor, snapshot\)/);
 });
 test("Order views use the shared right-aligned one-column card below their content", ()=>{
   for (const name of ["OperationsOrdersHeavyModals","OrdersReviewHeavyModals","CurrentOrdersHeavyModals","MaintenanceHeavyModals","HandoffOrderDetail"])
@@ -91,7 +91,7 @@ test("Order views use the shared right-aligned one-column card below their conte
   assert.match(shared,/timeZone: "Africa\/Cairo"/);
   assert.match(shared,/result\?\.request === request && result.refreshKey === refreshKey/);
   const handoff=read("components/orders/HandoffOrderDetail.jsx");
-  assert.match(handoff,/order\.accountsAt && !approvalSignatures.length[\s\S]*Last preparation[\s\S]*<OrderApprovalSignatureCards[^>]+>[\s\S]*oh-action-footer/);
+  assert.match(handoff,/order\.accountsAt && !approvalSignatures.some\(signature => signature.role === "accounts"\)[\s\S]*Last preparation[\s\S]*<OrderApprovalSignatureCards[^>]+>[\s\S]*oh-action-footer/);
 });
 
 test("Operations uses the same verified certificate, independently of fulfillment stage, for all three order types", async () => {

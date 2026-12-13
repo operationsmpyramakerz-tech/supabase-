@@ -20,7 +20,7 @@ async function eligibleOrder(actor, number) {
   return { ...order, canAct: result.canAct === true };
 }
 
-const snapshotKey = order => JSON.stringify([String(order.orderNumber), order.revision, order.state, order.items]);
+const snapshotKey = order => JSON.stringify([String(order.orderNumber), order.revision, order.state, order.accountsAt, order.items]);
 export async function assertAccountsOrderFresh(actor, snapshot) {
   const fresh = await eligibleOrder(actor, snapshot.order.orderNumber);
   if (snapshotKey(fresh) !== snapshot.sourceKey) fail("Order changed. Refresh and try again.", 409);

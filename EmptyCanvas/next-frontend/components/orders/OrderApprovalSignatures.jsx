@@ -33,7 +33,7 @@ export function useOrderApprovalSignatures({ scope, orderLabel, orderIds, enable
 export function OrderApprovalSignatureCards({ signatures }) {
   if (!signatures.length) return null;
   return <section className={styles.stack} aria-label="Verified order approval signatures" dir="ltr">
-    {signatures.map(({ ordinal, png, name, decidedAt }) =>
+    {signatures.map(({ ordinal, png, name, decidedAt, role }) =>
       <article className={styles.card} key={ordinal}>
         <div className={styles.signedArea}>
           <span className={styles.accent} aria-hidden="true"/>
@@ -42,7 +42,7 @@ export function OrderApprovalSignatureCards({ signatures }) {
           <span className={styles.signatureLabel}>SIGNATURE</span>
         </div>
         <footer className={styles.footer}>
-          <div><span>HEAD OF DEPARTMENT</span><strong dir="auto">{name}</strong></div>
+          <div><span>{role === "accounts" ? "APPROVED BY ACCOUNTS" : "HEAD OF DEPARTMENT"}</span><strong dir="auto">{name}</strong></div>
           <div><span>DATE</span><time dateTime={decidedAt}>{formatDate.format(new Date(decidedAt))}</time></div>
         </footer>
       </article>
