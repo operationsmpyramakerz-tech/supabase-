@@ -54,12 +54,11 @@ test('preserves explicit line breaks and original values without mixed scripts',
   assert.equal(prepareMixedArabicReason('بواسطة المخزن').text, 'بواسطة المخزن');
 });
 
-test('delivery receipt uses native Arabic shaping in summary reason and group heading', () => {
-  assert.match(delivery, /const drawReasonText = \(value, x, y, width, options = \{\}\) =>/);
-  assert.match(delivery, /withNativeArabicPdfText\(doc, \(\) => \{\s*const prepared = isMixedArabicReason\(raw\)/);
-  assert.match(delivery, /text: prepareNativeRtlPdfText\(doc, raw, width\)/);
-  assert.match(delivery, /summaryLabel\("reason", "Reason"\), reasonLabel, \{ isReason: true \}/);
-  assert.match(delivery, /drawReasonText\(reason \|\| "No Reason"/);
+test('summary and group use the same measured, native-shaped Reason lines', () => {
+  assert.match(delivery, /const summaryReason = layoutReason\(reasonLabel,/);
+  assert.match(delivery, /layoutReason\(group.reason \|\| "No Reason",/);
+  assert.match(delivery, /return native \? withNativeArabicPdfText\(doc, layout\) : layout\(\)/);
+  assert.match(delivery, /if \(layout.native\) withNativeArabicPdfText\(doc, draw\)/);
 });
 
 test('table Reason column measures and renders the same native-shaped wrapped string', () => {
@@ -133,7 +132,11 @@ test('the actual Delivery Receipt renderer passes mixed Reason to PDFKit in visu
   const output = instances[0]?.calls || [];
   const visual = 'Theme Two قبل من المطبوعة الكتب إعداد في الجزء استكمال';
   const matches = output.filter(({ value }) => value === visual);
-  assert.ok(matches.length >= 2, 'summary card and Reason group header should both use the corrected visual string');
+  assert.ok(matches.length >= 1, 'the wider group heading fits the full visual string');
+  const wrappedSummary = prepareMixedArabicReason(reason, { width: 235.5, measure: (text) => text.length * 5 }).text.split('\n');
+  assert.ok(wrappedSummary.length > 1);
+  assert.deepEqual(output.filter(call => call.native && call.args[0] > 280).map(call => call.value), wrappedSummary,
+    'the narrower summary wraps logical words before ordering and drawing every line');
   assert.ok(matches.every(({ native }) => native), 'mixed Arabic text must bypass legacy visual shaping');
   assert.ok(output.some(({ value, native }) => value === 'Djibouti School' && !native));
 

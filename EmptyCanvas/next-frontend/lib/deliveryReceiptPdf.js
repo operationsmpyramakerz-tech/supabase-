@@ -574,40 +574,104 @@ async function pipeDeliveryReceiptPDF(
   const infoW = (contentW - infoGap) / 2;
   const infoH = 38;
   const infoPadX = 10;
-  // All Arabic Reason text (including Arabic-only values) must use native
-  // fontkit shaping. The legacy PDF-wide visual reshaper reverses Arabic
-  // characters and can damage simple words such as "للاستخدام الإداري".
-  // Keep the existing mixed-script BiDi helper for English/Arabic reasons;
-  // for Arabic-only text reuse the proven RTL line/word ordering from the
-  // Instructions block. Both variants are right aligned inside the card.
-  const drawReasonText = (value, x, y, width, options = {}) => {
-    const raw = String(value || "—");
-    if (!containsArabicText(raw)) {
-      doc.text(raw, x, y, { width, ...options });
-      return;
-    }
-    withNativeArabicPdfText(doc, () => {
-      const prepared = isMixedArabicReason(raw)
-        ? prepareMixedArabicReason(raw)
-        : { text: prepareNativeRtlPdfText(doc, raw, width), align: "right" };
-      doc.text(prepared.text, x, y, { width, ...options, align: prepared.align });
-    });
-  };
+  // Wrap before measuring and draw exactly those lines. Fixed-height PDFKit
+  // text options silently discard overflow, and automatic page breaks would
+  // ignore the space already reserved for the handover signature.
+  function layoutReason(value, width, size) {
+    const raw = String(value || "—").replace(/\r\n?/g, "\n");
+    const native = containsArabicText(raw);
+    const layout = () => {
+      doc.font("Helvetica-Bold").fontSize(size);
+      const measure = (line) => doc.widthOfString(line);
+      const prepared = !native ? { text: raw, align: "left" }
+        : isMixedArabicReason(raw)
+          ? prepareMixedArabicReason(raw, { width, measure })
+          : { text: prepareNativeRtlPdfText(doc, raw, width), align: "right" };
+      const options = { width, align: prepared.align, lineGap: 2 };
+      const lines = [];
+      const add = (text) => lines.push({ text, height: doc.heightOfString(text || " ", options) });
+      for (const paragraph of prepared.text.split("\n")) {
+        if (measure(paragraph) <= width) {
+          add(paragraph);
+          continue;
+        }
+        let line = "";
+        for (const word of paragraph.match(/\S+/gu) || []) {
+          const candidate = line ? line + " " + word : word;
+          if (measure(candidate) <= width) {
+            line = candidate;
+            continue;
+          }
+          if (line) add(line);
+          line = "";
+          if (measure(word) <= width) {
+            line = word;
+            continue;
+          }
+          // An uninterrupted reference/URL can be wider than the entire box.
+          for (const { segment } of new Intl.Segmenter().segment(word)) {
+            if (line && measure(line + segment) > width) {
+              add(line);
+              line = "";
+            }
+            line += segment;
+          }
+        }
+        if (line) add(line);
+      }
+      return { lines, options, size, native };
+    };
+    return native ? withNativeArabicPdfText(doc, layout) : layout();
+  }
 
-  const drawInfoBox = (x, y, title, value, { isReason = false } = {}) => {
-    doc.roundedRect(x, y, infoW, infoH, 8).fillColor(COLORS.headerBg).fill();
-    doc.roundedRect(x, y, infoW, infoH, 8).lineWidth(0.8).strokeColor(COLORS.border).stroke();
+  function reasonHeight(lines) {
+    return lines.reduce((height, line) => height + line.height, 0);
+  }
+
+  function drawReasonLines(layout, lines, x, y, color) {
+    const draw = () => {
+      doc.fillColor(color).font("Helvetica-Bold").fontSize(layout.size);
+      for (const line of lines) {
+        if (line.text) doc.text(line.text, x, y, layout.options);
+        y += line.height;
+      }
+    };
+    if (layout.native) withNativeArabicPdfText(doc, draw);
+    else draw();
+  }
+
+  function drawReasonPanels(layout, verticalPadding, draw, finalReserve = 0) {
+    let start = 0;
+    while (start < layout.lines.length) {
+      const lastLine = start === layout.lines.length - 1;
+      ensureSpace(verticalPadding + Math.max(12, layout.lines[start].height) + (lastLine ? finalReserve : 0));
+      const limit = metrics().effectiveBottomY - doc.y - verticalPadding;
+      let end = start;
+      let height = 0;
+      while (end < layout.lines.length) {
+        const nextHeight = height + layout.lines[end].height;
+        const reserve = end === layout.lines.length - 1 ? finalReserve : 0;
+        if (end > start && Math.max(12, nextHeight) + reserve > limit) break;
+        height = nextHeight;
+        end += 1;
+      }
+      draw(layout.lines.slice(start, end), height, start > 0);
+      start = end;
+      if (start < layout.lines.length) ensureSpace(metrics().effectiveBottomY - doc.y + 1);
+    }
+  }
+
+  const drawInfoBox = (x, y, title, value, { height = infoH, reasonLayout, lines } = {}) => {
+    doc.roundedRect(x, y, infoW, height, 8).fillColor(COLORS.headerBg).fill();
+    doc.roundedRect(x, y, infoW, height, 8).lineWidth(0.8).strokeColor(COLORS.border).stroke();
     doc.fillColor(COLORS.muted).font("Helvetica-Bold").fontSize(8.5).text(String(title || ""), x + infoPadX, y + 6, {
       width: infoW - infoPadX * 2,
       align: "left",
     });
-    doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(10);
-    if (isReason) {
-      drawReasonText(value, x + infoPadX, y + 20, infoW - infoPadX * 2, {
-        ellipsis: true,
-        height: 16, // Keep a long mixed-language reason inside the summary card.
-      });
+    if (reasonLayout) {
+      drawReasonLines(reasonLayout, lines, x + infoPadX, y + 20, COLORS.text);
     } else {
+      doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(10);
       doc.text(String(value || "—"), x + infoPadX, y + 20, {
         width: infoW - infoPadX * 2,
         align: "left",
@@ -616,15 +680,20 @@ async function pipeDeliveryReceiptPDF(
     }
   };
 
-  const infoY1 = doc.y;
   const teamLabel = String(teamMember || "—");
   const reasonLabel = String(preparedBy || "—");
-  // An optional label override lets other reports reuse the exact Operations Orders
-  // PDF layout without referring to a stock folder as an order or team member.
+  // Other reports reuse this layout with their own metadata labels.
   const summaryLabel = (key, fallback) => String(summaryLabels?.[key] || fallback);
-  drawInfoBox(mL, infoY1, summaryLabel("teamMember", "Team member"), teamLabel);
-  drawInfoBox(mL + infoW + infoGap, infoY1, summaryLabel("reason", "Reason"), reasonLabel, { isReason: true });
-  const infoY2 = infoY1 + infoH + 8;
+  const summaryReason = layoutReason(reasonLabel, infoW - infoPadX * 2, 10);
+  drawReasonPanels(summaryReason, 26, (lines, lineHeight, continued) => {
+    const infoY1 = doc.y;
+    const height = Math.max(infoH, 26 + lineHeight);
+    if (!continued) drawInfoBox(mL, infoY1, summaryLabel("teamMember", "Team member"), teamLabel, { height });
+    const title = summaryLabel("reason", "Reason") + (continued ? " (continued)" : "");
+    drawInfoBox(mL + infoW + infoGap, infoY1, title, reasonLabel, { height, reasonLayout: summaryReason, lines });
+    doc.y = infoY1 + height + 8;
+  }, infoH + 10);
+  const infoY2 = doc.y;
   drawInfoBox(mL, infoY2, summaryLabel("orderId", "Order ID"), String(orderId || "—"));
   drawInfoBox(mL + infoW + infoGap, infoY2, summaryLabel("date", "Date"), formatDateTime(generatedAt));
   doc.y = infoY2 + infoH + 16;
@@ -761,20 +830,19 @@ async function pipeDeliveryReceiptPDF(
     doc.y = y + 24;
   }
 
-  function drawReasonHeader(reason, count = 0) {
-    const y = doc.y;
-    doc.rect(tableX, y, tableW, 24).fillColor("#F5F3FF").fill();
-    doc.rect(tableX, y, tableW, 24).lineWidth(0.5).strokeColor("#DDD6FE").stroke();
-    doc.fillColor("#5B21B6").font("Helvetica-Bold").fontSize(9.3);
-    drawReasonText(reason || "No Reason", tableX + cellPadX, y + 7, tableW - 110, {
-      ellipsis: true,
-      height: 13,
-    });
-    doc.fillColor("#6D28D9").font("Helvetica-Bold").fontSize(8).text(`${Number(count) || 0} item${Number(count) === 1 ? "" : "s"}`, tableX + tableW - 100, y + 8, {
-      width: 93,
-      align: "right",
-    });
-    doc.y = y + 24;
+  function drawReasonHeader(layout, count = 0) {
+    drawReasonPanels(layout, 14, (lines, lineHeight) => {
+      const y = doc.y;
+      const height = Math.max(24, 14 + lineHeight);
+      doc.rect(tableX, y, tableW, height).fillColor("#F5F3FF").fill();
+      doc.rect(tableX, y, tableW, height).lineWidth(0.5).strokeColor("#DDD6FE").stroke();
+      drawReasonLines(layout, lines, tableX + cellPadX, y + 7, "#5B21B6");
+      doc.fillColor("#6D28D9").font("Helvetica-Bold").fontSize(8).text(`${Number(count) || 0} item${Number(count) === 1 ? "" : "s"}`, tableX + tableW - 100, y + 8, {
+        width: 93,
+        align: "right",
+      });
+      doc.y = y + height;
+    }, headerH + 30);
   }
 
   function drawItemRow(r, visualIndex = 0, repeatHeader = null) {
@@ -905,12 +973,17 @@ async function pipeDeliveryReceiptPDF(
   } else {
     for (const group of groups) {
       const items = (group.rows || []).slice().sort((a, b) => naturalCompare(a?.component, b?.component));
+      const reasonHeader = (showReasonTagBarOpt || groupByReasonOpt)
+        ? layoutReason(group.reason || "No Reason", tableW - 110, 9.3)
+        : null;
+      const reasonHeaderH = reasonHeader ? Math.max(24, 14 + reasonHeight(reasonHeader.lines)) : 0;
       const repeatHeader = () => {
-        if (showReasonTagBarOpt || groupByReasonOpt) drawReasonHeader(group.reason || "No Reason", items.length);
+        // Do not reprint a multi-page reason for each page of components.
+        if (reasonHeader && reasonHeaderH <= 52) drawReasonHeader(reasonHeader, items.length);
         drawTableHeader();
       };
-      ensureSpace((showReasonTagBarOpt || groupByReasonOpt ? 24 : 0) + headerH + 8);
-      if (showReasonTagBarOpt || groupByReasonOpt) drawReasonHeader(group.reason || "No Reason", items.length);
+      ensureSpace(Math.min(reasonHeaderH, 52) + headerH + 30);
+      if (reasonHeader) drawReasonHeader(reasonHeader, items.length);
       drawTableHeader();
       items.forEach((row) => {
         drawItemRow(row, visualIndex, repeatHeader);
