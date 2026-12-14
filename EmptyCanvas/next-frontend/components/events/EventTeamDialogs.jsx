@@ -61,7 +61,7 @@ function memberToForm(member) {
   };
 }
 
-function Modal({ children, onClose, label }) {
+function Modal({ children, onClose, label, registrationStyle = false }) {
   useEffect(() => {
     const onKey = (event) => {
       if (event.key === "Escape") onClose?.();
@@ -74,17 +74,94 @@ function Modal({ children, onClose, label }) {
   // Keep form actions above the separate dock, outside the shell stacking context.
   return createPortal(
     <div
-      className="events-modal-overlay event-team-modal-overlay"
+      className={`events-modal-overlay event-team-modal-overlay${registrationStyle ? " event-team-add-overlay" : ""}`}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose?.();
       }}
     >
-      <section className="events-modal event-team-modal" role="dialog" aria-modal="true" aria-label={label}>
+      <section className={registrationStyle ? "events-modal event-team-add-modal event-team-public-card" : "events-modal event-team-modal"} role="dialog" aria-modal="true" aria-label={label}>
         {children}
       </section>
     </div>,
     document.body,
+  );
+}
+
+function AddGroup({ title, icon, children }) {
+  return <section className="et-group"><h2><EventIcon name={icon} />{title}</h2>{children}</section>;
+}
+
+function AddField({ label, wide, children }) {
+  return <label className={`event-team-public-field${wide ? " event-team-public-field--wide" : ""}`}><span>{label}</span>{children}</label>;
+}
+
+function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUploadPhoto, idInputRef, uploadIdPhoto }) {
+  const bind = key => ({ value: values[key], onChange: event => onChange(key, event.target.value) });
+  return (
+    <form className="et-register-form event-team-add-form" onSubmit={onSubmit} aria-busy={busy}>
+      <header className="et-hero">
+        <span><EventIcon name="user" />Event Team</span>
+        <h1>Add team member</h1>
+        <p>Add a member to the Event Team directory.</p>
+        <button type="button" className="event-team-add-close" aria-label="Close" onClick={onClose} disabled={busy} autoFocus>
+          <EventIcon name="x" />
+        </button>
+      </header>
+
+      <AddGroup title="Personal details" icon="user">
+        <div className="et-grid">
+          <AddField label="Full name *" wide><input required {...bind("name")} placeholder="Enter your full name" autoComplete="name" /></AddField>
+          <AddField label="Email" wide><input type="email" {...bind("email")} placeholder="name@example.com" autoComplete="email" /></AddField>
+          <AddField label="Mobile number"><input type="tel" {...bind("phone")} placeholder="01XXXXXXXXX" autoComplete="tel" /></AddField>
+          <AddField label="Governorate"><input {...bind("governorate")} placeholder="Cairo" autoComplete="address-level1" /></AddField>
+        </div>
+      </AddGroup>
+
+      <AddGroup title="Experience" icon="star">
+        <AddField label="Relevant experience"><textarea rows={2} {...bind("station")} placeholder="e.g. Robotics, event setup, guest registration" /></AddField>
+      </AddGroup>
+
+      <AddGroup title="Identity verification" icon="image">
+        <div className="et-photo-picker">
+          <input ref={idInputRef} type="file" hidden disabled={!canUploadPhoto || busy} accept="image/png,image/jpeg,image/webp"
+            aria-label="Choose ID photo" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) uploadIdPhoto(file); }} />
+          {canUploadPhoto ? <button type="button" className="et-photo-action et-photo-action--id" onClick={() => idInputRef.current?.click()} disabled={busy}>
+            <span className="et-photo-symbol"><EventIcon name="image" /></span>
+            <span className="et-photo-copy"><strong>{values.idPhotoUrl ? "Replace ID photo" : "Add ID photo"}</strong>
+              <span>{values.idPhotoUrl ? "ID photo uploaded" : "Take or choose a photo of the ID card"}</span>
+            </span>
+            <span className="et-photo-plus"><EventIcon name={values.idPhotoUrl ? "check" : "plus-circle"} /></span>
+          </button> : <p className="event-team-add-hint">ID photo upload isn’t available with your access.</p>}
+          {values.idPhotoUrl ? <a className="event-team-add-id-preview" href={values.idPhotoUrl} target="_blank" rel="noreferrer">
+            <img src={values.idPhotoUrl} alt="" referrerPolicy="no-referrer" /><span>View uploaded ID photo</span>
+          </a> : null}
+        </div>
+      </AddGroup>
+
+      <AddGroup title="Payment details" icon="credit-card">
+        <div className="et-grid">
+          <AddField label="InstaPay"><input inputMode="tel" {...bind("instapay")} placeholder="InstaPay number" /></AddField>
+          <AddField label="Mobile wallet"><input inputMode="tel" {...bind("wallet")} placeholder="Wallet number" /></AddField>
+        </div>
+      </AddGroup>
+
+      <AddGroup title="Member settings" icon="clipboard">
+        <AddField label="Notes"><textarea rows={2} {...bind("notes")} placeholder="Optional notes" /></AddField>
+        <label className="event-team-add-status">
+          <input type="checkbox" checked={values.isActive} onChange={event => onChange("isActive", event.target.checked)} />
+          <span>Active team member</span>
+        </label>
+      </AddGroup>
+
+      {error ? <p role="alert" className="et-portal-notice is-error">{error}</p> : null}
+      <div className="event-team-add-actions">
+        <button type="submit" className="event-team-public-primary" disabled={busy}>
+          {busy ? "Saving..." : <>Add member <EventIcon name="check" /></>}
+        </button>
+        <button type="button" className="event-team-public-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+      </div>
+    </form>
   );
 }
 
@@ -153,18 +230,25 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
   }
 
   const editing = !!text(memberForm.id);
+  const close = () => { if (!busy) onClose?.(); };
+
+  if (!editing) return (
+    <Modal label="Add team member" onClose={close} registrationStyle>
+      <AddMemberForm values={memberForm} onChange={(key, value) => setMemberForm(current => ({ ...current, [key]: value }))}
+        onClose={close} onSubmit={saveMember} busy={busy} error={formError}
+        canUploadPhoto={canUploadPhoto} idInputRef={idInputRef} uploadIdPhoto={uploadIdPhoto} />
+    </Modal>
+  );
 
   return (
     <Modal
-      label={`${editing ? "Edit" : "Add"} team member`}
-      onClose={() => {
-        if (!busy) onClose?.();
-      }}
+      label="Edit team member"
+      onClose={close}
     >
       <form onSubmit={saveMember}>
         <div className="event-team-modal__head">
           <div>
-            <span>{editing ? "Edit team member" : "New team member"}</span>
+            <span>Edit team member</span>
             <h3>Event Team</h3>
           </div>
           <button type="button" className="event-team-modal__close" onClick={onClose} disabled={busy} aria-label="Close">×</button>

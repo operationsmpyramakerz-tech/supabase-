@@ -150,3 +150,19 @@ test("the full-width profile edit button keeps its icon compact independently of
   assert.match(css, /\.team-directory-profile-actions > button > svg \{[^}]*width: 17px; height: 17px; flex: 0 0 17px;/);
   assert.match(css, /\.team-directory-profile-body \{[^}]*overflow-y: auto;/);
 });
+
+test("only the internal Add modal uses the registration layout while keeping its original action and permissions", () => {
+  const client = source("components/events/EventTeamDialogs.jsx");
+  const add = client.slice(client.indexOf("function AddMemberForm"), client.indexOf("export function EventTeamMemberDialog"));
+  assert.match(client, /if \(!editing\) return \(\s*<Modal label="Add team member" onClose=\{close\} registrationStyle/);
+  assert.match(client, /label="Edit team member"\s+onClose=\{close\}/);
+  for (const group of ["Personal details", "Experience", "Identity verification", "Payment details", "Member settings"]) {
+    assert.ok(add.includes(`title="${group}"`));
+  }
+  assert.match(add, /<header className="et-hero">/);
+  assert.doesNotMatch(add, /password|event-team-public-switch|paymentMethod|Sign up|Sign in/);
+  assert.match(add, /disabled=\{!canUploadPhoto \|\| busy\}/);
+  assert.match(client, /action: editing \? "update-member" : "create-member"/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-public\.css[^"]+"[^\n]+event-team-add-v1\.css/);
+  assert.match(source("public/css/event-team-add-v1.css"), /100dvh[^;]+;[\s\S]*?overflow: auto;[\s\S]*?overscroll-behavior: contain/);
+});

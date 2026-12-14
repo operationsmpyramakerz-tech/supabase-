@@ -1,0 +1,63 @@
+/* Use the public registration theme without applying its standalone page scroller. */
+.event-team-modal-overlay.event-team-add-overlay {
+  --et-add-top: max(12px, env(safe-area-inset-top, 0px));
+  --et-add-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  padding: var(--et-add-top) 12px var(--et-add-bottom);
+}
+@media (max-width: 768px) {
+  .event-team-add-overlay.ops-small-window-dock-clearance {
+    --et-add-bottom: calc(env(safe-area-inset-bottom, 0px) + 42px);
+  }
+}
+.events-modal.event-team-add-modal {
+  --et-orange: #f87916;
+  --et-accent: #9e3f06;
+  --et-text: #171717;
+  --et-muted: #565656;
+  --et-border: #d3d3d3;
+  --et-inset: 18px;
+  box-sizing: border-box;
+  width: min(100%, 510px);
+  max-height: min(900px, calc(100dvh - var(--et-add-top) - var(--et-add-bottom)));
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #e2e2e2;
+  border-radius: 23px;
+  background: #fff;
+  color: var(--et-text);
+}
+.event-team-add-modal *, .event-team-add-modal *::before, .event-team-add-modal *::after { box-sizing: border-box; }
+.event-team-add-modal :where(button, input, textarea, a):focus-visible { outline: 2px solid #a7430a; outline-offset: 2px; }
+.event-team-add-modal :where(button, input, textarea) { font-family: inherit; }
+.event-team-add-modal .event-team-add-form { padding-top: 0; }
+.event-team-add-modal .et-hero {
+  margin-inline: -9px;
+  padding-inline-end: calc(var(--et-inset) + 39px);
+}
+.event-team-add-modal .et-hero h1 { color: #fff; }
+.event-team-add-close {
+  position: absolute; inset-block-start: 10px; inset-inline-end: 10px;
+  display: grid; place-items: center; width: 38px; height: 38px; padding: 0;
+  border: 1px solid #ffffff44; border-radius: 12px; background: #ffffff12; color: #fff; cursor: pointer;
+}
+.event-team-add-modal .event-team-add-close svg { width: 18px; height: 18px; }
+.event-team-add-modal .event-team-add-close:focus-visible { outline-color: #ffba81; }
+.event-team-add-modal .event-team-public-field > span { text-transform: none; letter-spacing: normal; }
+.event-team-add-id-preview {
+  display: flex; align-items: center; gap: 8px; margin-block-start: 8px;
+  color: var(--et-accent); font-size: .76rem; font-weight: 750;
+}
+.event-team-add-id-preview img { flex: none; width: 56px; height: 36px; object-fit: cover; border-radius: 7px; }
+.event-team-add-hint { margin: 0; color: var(--et-muted); font-size: .75rem; }
+.event-team-add-status {
+  display: flex; gap: 8px; align-items: center; min-height: 38px;
+  color: #222; font-size: .76rem; font-weight: 750;
+}
+.event-team-add-status input { width: 17px; height: 17px; accent-color: var(--et-orange); }
+.event-team-add-actions { display: grid; gap: 7px; margin-inline: 9px; }
+.event-team-add-actions > button { width: 100%; }
+.event-team-add-modal .et-portal-notice { margin: 0 9px; }
+@media (max-width: 375px) {
+  .events-modal.event-team-add-modal { --et-inset: 14px; }
+}
