@@ -94,3 +94,36 @@ test("handoff PDFs can show both authorized review and accounts approvals; procu
   assert.match(procurement.text, /Procurement\s+Warehouse/);
   assert.doesNotMatch(procurement.text, /Finance Signer|Review Signer/);
 });
+
+test("approval signatures and blank footer fields are independent in ordinary and maintenance PDFs", { skip: missingPdfText }, async (t) => {
+  const reports = [
+    [pipeDeliveryReceiptPDF, {
+      rows: [{ idCode: "A002", component: "Test Drill", qty: 3, unit: 10, total: 30 }],
+      signatureLabels: ["Operations", "Delivered to"], approvalCertificate: cert,
+      approvalCertificateLayout: "compact",
+    }, /Handover confirmation/, /Test Drill/],
+    [pipeMaintenanceReceiptPDF, {
+      approvalCertificate: { ...cert, actionKey: "orders.review.request_maintenance" },
+      componentLogs: [{ component: "Lab Printer", issueDescription: "Extruder stops", repairAction: "Check the feed", logLabel: "Log One" }],
+    }, /Technician Signature|Machine Owner Signature/, /Lab Printer/],
+  ];
+  for (const [renderer, options, footer, content] of reports) {
+    const cases = [];
+    for (const includeApprovalSignatures of [true, false]) {
+      for (const includeFooterSignatures of [true, false]) {
+        const result = await pdf(t, renderer, { ...options, includeApprovalSignatures, includeFooterSignatures });
+        assert.match(result.text, content);
+        assert.equal(/Review Signer/.test(result.text), includeApprovalSignatures);
+        assert.equal(footer.test(result.text), includeFooterSignatures);
+        cases.push(result);
+      }
+    }
+    if (hasPdfImages) {
+      assert.ok(cases[0].images > cases[2].images);
+      assert.ok(cases[1].images > cases[3].images);
+    }
+    const legacy = await pdf(t, renderer, { ...options, includeSignatures: false, includeFooterSignatures: true });
+    assert.match(legacy.text, footer);
+    assert.doesNotMatch(legacy.text, /Review Signer/);
+  }
+});

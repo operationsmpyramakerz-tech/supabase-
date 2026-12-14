@@ -156,8 +156,9 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
   const logoPath = path.join(process.cwd(), "public", "images", "logo.png");
   // The signature heading is 88pt above the bottom margin. Reserve it AND
   // a visible gap, not just the signature boxes.
-  const includeSignatures = params.includeSignatures !== false;
-  const SIGNATURE_FOOTER_H = includeSignatures ? 96 : 0;
+  const includeApprovalSignatures = typeof params.includeApprovalSignatures === "boolean" ? params.includeApprovalSignatures : params.includeSignatures !== false;
+  const includeFooterSignatures = typeof params.includeFooterSignatures === "boolean" ? params.includeFooterSignatures : params.includeSignatures !== false;
+  const SIGNATURE_FOOTER_H = includeFooterSignatures ? 96 : 0;
   let bodyStartY = 0;
 
   const metrics = () => {
@@ -954,7 +955,7 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
         const w = (contentW - gap) / 2;
         const reportLabel=params.reportApprovalPreview
           ? "REVIEW COPY — NOT ELECTRONICALLY APPROVED"
-          : params.reportApprovalCertificate ? "APPROVED TECHNICAL REPORT — SEE ELECTRONIC RECORD" : "";
+          : (includeApprovalSignatures && params.reportApprovalCertificate) ? "APPROVED TECHNICAL REPORT — SEE ELECTRONIC RECORD" : "";
         const footerLabel=reportLabel ? reportLabel+" · "+String(params.reportApprovalRevision||"").slice(0,12) : "Signatures";
         doc.fillColor(COLORS.text).font("Helvetica-Bold").fontSize(reportLabel?8.8:10).text(footerLabel, mL, y - 16, { width: contentW });
         drawFooterSignatureBox(mL, y, w, "Technician Signature");
@@ -974,7 +975,7 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
       drawMaintenanceCard(item, index);
     }
   });
-  const compactApproval = includeSignatures && !templateMode && params.approvalCertificate && params.approvalCertificateLayout === "compact";
+  const compactApproval = includeApprovalSignatures && !templateMode && params.approvalCertificate && params.approvalCertificateLayout === "compact";
   if (compactApproval) {
     const {layoutCompactOrderApprovalPdf,drawCompactOrderApprovalPdf} = require("./order-approval-compact-pdf.cjs");
     drawCompactOrderApprovalPdf(doc,layoutCompactOrderApprovalPdf(doc,params.approvalCertificate),{
@@ -982,9 +983,9 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
       newPage: startReportPage,
     });
   }
-  if (includeSignatures) drawSignatureFooters();
-  if (includeSignatures && !templateMode && params.approvalCertificate && !compactApproval) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, params.approvalCertificate);
-  if (includeSignatures && !templateMode && params.reportApprovalCertificate) require("./maintenance-report-approval-pdf.cjs").appendMaintenanceReportApprovalPdf(doc, params.reportApprovalCertificate);
+  if (includeFooterSignatures) drawSignatureFooters();
+  if (includeApprovalSignatures && !templateMode && params.approvalCertificate && !compactApproval) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, params.approvalCertificate);
+  if (includeApprovalSignatures && !templateMode && params.reportApprovalCertificate) require("./maintenance-report-approval-pdf.cjs").appendMaintenanceReportApprovalPdf(doc, params.reportApprovalCertificate);
 
   return await new Promise((resolve, reject) => {
     const done = () => resolve();

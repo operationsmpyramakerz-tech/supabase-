@@ -260,6 +260,8 @@ async function pipeDeliveryReceiptPDF(
     approvalCertificateLayout = "appendix",
     showFooterSignature = true,
     includeSignatures = true,
+    includeApprovalSignatures = includeSignatures !== false,
+    includeFooterSignatures = includeSignatures !== false,
     exportColumns = null,
     exportColumnDefs = null,
     landscape = false,
@@ -293,11 +295,11 @@ async function pipeDeliveryReceiptPDF(
   const explicitSignatureLabels = Array.isArray(signatureLabels)
     ? signatureLabels.map((label) => String(label || "").trim()).filter(Boolean)
     : null;
-  const INCLUDE_FOOTER_SIGNATURE = includeSignatures !== false && showFooterSignature !== false
+  const INCLUDE_FOOTER_SIGNATURE = includeFooterSignatures !== false && showFooterSignature !== false
     && (explicitSignatureLabels === null || explicitSignatureLabels.length > 0);
 
   const safeRows = Array.isArray(rows) ? rows : [];
-  const compactApproval = includeSignatures !== false && approvalCertificate && approvalCertificateLayout === "compact"
+  const compactApproval = includeApprovalSignatures !== false && approvalCertificate && approvalCertificateLayout === "compact"
     ? require("./order-approval-compact-pdf.cjs").layoutCompactOrderApprovalPdf(doc, approvalCertificate)
     : null;
 
@@ -1024,7 +1026,7 @@ async function pipeDeliveryReceiptPDF(
       bottomY: () => metrics().effectiveBottomY,
       newPage: () => { doc.addPage(); drawPageHeader({ compact: true }); drawFooterSignature(); },
     });
-  } else if (includeSignatures !== false && approvalCertificate) {
+  } else if (includeApprovalSignatures !== false && approvalCertificate) {
     require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, approvalCertificate);
   }
   doc.end();

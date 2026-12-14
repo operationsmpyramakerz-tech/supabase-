@@ -87,6 +87,8 @@ export async function POST(request) {
       instruction: body?.instruction,
       sortMode: body?.sortMode,
       includeSignatures: body?.includeSignatures !== false,
+      includeApprovalSignatures: body?.includeApprovalSignatures,
+      includeFooterSignatures: body?.includeFooterSignatures,
       signatureLabels: body?.signatureLabels,
       repeatedComponentMode: body?.repeatedComponentMode,
       combinedOrders: body?.combinedOrders,

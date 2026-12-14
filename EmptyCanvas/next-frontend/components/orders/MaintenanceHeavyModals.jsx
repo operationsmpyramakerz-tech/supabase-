@@ -336,7 +336,8 @@ export function MaintenanceDetailsModal({ group, busy, onClose, onLog, onSecondL
 export function MaintenanceDownloadModal({ state, options, busy, onClose, onDownload, onChecklistSaved, onChecklistUpdated, onChecklistDeleted, canReadChecklist = true, canManageChecklist = true }) {
   const group = state?.group || null;
   const template = Boolean(state?.template);
-  const [includeSignatures, setIncludeSignatures] = useState(true);
+  const [includeApprovalSignatures, setIncludeApprovalSignatures] = useState(true);
+  const [includeFooterSignatures, setIncludeFooterSignatures] = useState(true);
   const [columns, setColumns] = useState(MAINTENANCE_SPARE_EXPORT_COLUMNS.map(([key]) => key));
   const [selectedChecklist, setSelectedChecklist] = useState([]);
   const [newChecklist, setNewChecklist] = useState("");
@@ -345,7 +346,8 @@ export function MaintenanceDownloadModal({ state, options, busy, onClose, onDown
 
   useEffect(() => {
     if (!state) return;
-    setIncludeSignatures(true);
+    setIncludeApprovalSignatures(true);
+    setIncludeFooterSignatures(true);
     setColumns(MAINTENANCE_SPARE_EXPORT_COLUMNS.map(([key]) => key));
     const logged = template ? [] : normalizeMaintenanceChecklist((group?.items || []).flatMap((item) => item?.maintenanceChecklist || []));
     setSelectedChecklist(logged);
@@ -411,7 +413,8 @@ export function MaintenanceDownloadModal({ state, options, busy, onClose, onDown
     setError("");
     const ok = await onDownload(group, {
       template,
-      includeSignatures,
+      includeApprovalSignatures: !template && includeApprovalSignatures,
+      includeFooterSignatures,
       sparePartColumns: columns,
       checklist: canReadChecklist ? selectedChecklist : [],
     });
@@ -438,10 +441,16 @@ export function MaintenanceDownloadModal({ state, options, busy, onClose, onDown
 
       <div className="order-download-section order-download-signatures">
         <span className="order-download-section__label">Signatures</span>
-        <label className="order-download-column-option">
-          <input type="checkbox" checked={includeSignatures} onChange={(event) => setIncludeSignatures(event.target.checked)} disabled={busy} />
-          <span>Include signatures in PDF</span>
-        </label>
+        <div className="order-download-columns__grid">
+          {!template ? <label className="order-download-column-option">
+            <input type="checkbox" checked={includeApprovalSignatures} onChange={(event) => setIncludeApprovalSignatures(event.target.checked)} disabled={busy} />
+            <span>Approval signatures</span>
+          </label> : null}
+          <label className="order-download-column-option">
+            <input type="checkbox" checked={includeFooterSignatures} onChange={(event) => setIncludeFooterSignatures(event.target.checked)} disabled={busy} />
+            <span>Footer signature fields</span>
+          </label>
+        </div>
       </div>
 
       {canReadChecklist ? <div className="order-download-section next-maintenance-download-checklist">

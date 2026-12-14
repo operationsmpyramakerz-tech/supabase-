@@ -48,12 +48,14 @@ export async function POST(request, context) {
     if (body.instruction && !canDownloadSharedOrderInstructions(account)) return respond({ error: "Downloading order instructions is not permitted." }, 403);
     const snapshot = await loadAccountsOrderSnapshot(actor, body.orderNumber);
     // Preserve the existing export-only path. Saved ink requires details access too.
-    const approvalCertificate = body.kind === "pdf" && body.includeSignatures === true &&
+    const includeApprovalSignatures = typeof body.includeApprovalSignatures === "boolean" ? body.includeApprovalSignatures : body.includeSignatures === true;
+    const approvalCertificate = body.kind === "pdf" && includeApprovalSignatures &&
       featureAllowed(account, "orders.accounts.view_details")
       ? await loadHandoffOrderApprovalCertificate({ scope: "accounts", orderNumber: String(snapshot.order.orderNumber) })
       : null;
     const result = await renderAccountsOrderExport({
-      includeSignatures: body.includeSignatures !== false, approvalCertificate,
+      includeSignatures: body.includeSignatures !== false, includeApprovalSignatures,
+      includeFooterSignatures: body.includeFooterSignatures, approvalCertificate,
       account, order: snapshot.order, kind: body.kind,
       columns: body.columns, sortMode: body.sortMode, signatureLabels: body.signatureLabels,
       instruction: body.instruction, showGrandTotal: body.showGrandTotal !== false,

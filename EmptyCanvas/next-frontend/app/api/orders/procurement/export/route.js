@@ -13,7 +13,7 @@ export async function POST(request) {
   try {
     const access = await procurementGate("export");
     const { account } = access;
-    const {kind,referralId,state,revision,columns,sortMode,includeSignatures}=await readReviewSignRequest(request) || {};
+    const {kind,referralId,state,revision,columns,sortMode,includeSignatures,includeFooterSignatures}=await readReviewSignRequest(request) || {};
     if (!["pdf","excel"].includes(kind) || !["not_started","purchased","delivered"].includes(state) ||
       !/^[1-9]\d{0,17}$/.test(String(referralId)) || !/^[a-f0-9]{32}$/.test(String(revision))) {
       return reply("Invalid export request.",400);
@@ -29,7 +29,8 @@ export async function POST(request) {
       order:{...order,type:"Request Products",created:order.sentAt,owner:order.requesterName,reason:label,
         items:sortProcurementItems(order.items,sortMode).map(item=>({...item,idCode:item.code}))},
       kind,columns:procurementExportColumns(columns),sortMode:"no-tag",
-      includeSignatures:includeSignatures === true, signatureLabels:["Procurement","Warehouse"],
+      includeApprovalSignatures:false,
+      includeFooterSignatures:typeof includeFooterSignatures === "boolean" ? includeFooterSignatures : includeSignatures === true, signatureLabels:["Procurement","Warehouse"],
       showGrandTotal:false,hideFinancialSummary:true,procurementTitle:`Procurement Order · ${label}`,
       publicOrigin:exportDocumentOrigin(request,process.env.ERP_PUBLIC_APP_ORIGIN),
     });
