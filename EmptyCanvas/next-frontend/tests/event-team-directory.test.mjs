@@ -98,7 +98,7 @@ test("the profile action has breathing room inside the sheet and the larger avat
   assert.match(css, /\.team-directory-profile-actions \{[^}]+flex: none; padding: 9px 15px 12px;/);
   assert.match(css, /\.team-profile-avatar \{[^}]+top: -38px;[^}]+width: 76px; height: 76px;/);
   assert.match(css, /\.team-directory-profile-head \{[^}]+padding: 50px 52px 15px;/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=8/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=9/);
 });
 
 test("the public account and staff records do not assign a permanent role", () => {
@@ -135,9 +135,11 @@ test("portrait requests are scoped to near-visible cards and the current profile
   assert.match(client, /referrerPolicy="no-referrer" onError=\{clearPhoto\}/);
 });
 
-test("registration button keeps copying the existing public URL", () => {
+test("the icon-only share button has an accessible label and copies the same public URL", () => {
   const client = source("components/events/EventTeamClient.jsx");
-  assert.match(client, /className="team-registration-button" onClick=\{copyPublicLink\}/);
+  assert.match(client, /className="team-registration-button" onClick=\{copyPublicLink\}\s+aria-label="Copy registration link"[^>]*>\s*<EventIcon name="share" \/>\s*<\/button>/);
+  const css = source("public/css/event-team-directory-v1.css");
+  assert.match(css, /\.team-registration-button \{[^}]*width: 48px; height: 44px;[^}]*border-radius: 999px;[^}]*background: var\(--team-surface\)/);
   assert.match(client, /window.location.origin.*\/next\/event-team\/join/);
   assert.match(client, /navigator\.clipboard\.writeText\(url\)/);
 });

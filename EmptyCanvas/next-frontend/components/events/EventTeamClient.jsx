@@ -234,9 +234,9 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
       <div className="team-directory-controls">
         <h2 className="team-directory-heading">Members <span>{members.length}</span></h2>
         <div className="team-directory-actions">
-          <button type="button" className="team-registration-button" onClick={copyPublicLink} title="Copy registration link">
-            <span className="team-registration-icon"><EventIcon name="link" /></span>
-            Registration link
+          <button type="button" className="team-registration-button" onClick={copyPublicLink}
+            aria-label="Copy registration link" title="Copy registration link">
+            <EventIcon name="share" />
           </button>
           {canCreateMember ? <EventsAddDock onCreate={openAdd} singleActionLabel="Add member" /> : null}
         </div>

@@ -22,18 +22,15 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
 }
 .team-directory-actions { display: flex; align-items: center; }
 .event-team-shell .team-directory-actions > .team-registration-button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 42px; max-width: 100%; padding: 5px 11px 5px 7px; box-sizing: border-box;
-  border: 1px solid #222630; border-radius: 13px; background: #181b23; color: #fff;
-  box-shadow: 0 3px 0 #14182124; font: inherit; font-size: .74rem; font-weight: 750; cursor: pointer;
+  display: inline-grid; place-items: center; flex: none;
+  width: 48px; height: 44px; padding: 0; box-sizing: border-box;
+  border: 1px solid var(--team-line); border-radius: 999px;
+  background: var(--team-surface); color: var(--team-ink); cursor: pointer;
 }
-.event-team-shell .team-directory-actions > .team-registration-button:hover { background: #292e39; }
-.event-team-shell .team-directory-actions > .team-registration-button:active { box-shadow: none; }
-.team-registration-icon {
-  display: grid; place-items: center; flex: none; width: 26px; height: 26px;
-  border-radius: 8px; background: #3c2b25; color: #ff9a50;
+.event-team-shell .team-directory-actions > .team-registration-button:is(:hover, :active) {
+  background: var(--team-soft);
 }
-.team-registration-icon svg { width: 17px; height: 17px; }
+.team-registration-button svg { display: block; width: 21px; height: 21px; }
 .team-directory-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .event-team-shell .team-directory-card {
   position: relative; display: grid; justify-items: center; align-content: start; gap: 10px;
