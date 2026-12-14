@@ -10,13 +10,13 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
 .team-directory-controls { display: grid; gap: 0; margin-bottom: 14px; min-width: 0; }
 .team-directory-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .event-team-shell .team-directory-actions > button,
-.event-team-shell .team-directory-profile-head > button {
+.event-team-shell .team-directory-profile-head > button:not(.team-profile-avatar) {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   min-height: 42px; padding: 0 12px; border: 1px solid var(--team-line); border-radius: 12px;
   background: var(--team-surface); color: var(--team-ink); font: inherit;
   font-size: .81rem; font-weight: 750; cursor: pointer;
 }
-.team-directory-actions svg, .team-directory-profile-head button svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.team-directory-actions svg, .team-directory-profile-head button:not(.team-profile-avatar) svg { width: 17px; height: 17px; flex: 0 0 auto; }
 .event-team-shell .team-directory-actions > .team-directory-primary { background: var(--team-action); color: var(--team-action-ink); border-color: var(--team-action); }
 .team-directory-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; }
 .event-team-shell .team-directory-card {
@@ -40,7 +40,7 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
 .team-directory-empty { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 138px; grid-column: 1/-1; border: 1px dashed var(--team-line); border-radius: 16px; background: var(--team-surface); color: var(--team-ink); text-align: center; }
 .team-directory-empty svg { width: 23px; height: 23px; color: var(--team-muted); }
 .team-directory-empty span { color: var(--team-muted); font-size: .8rem; }
-.event-team-shell :is(.team-directory-card,.team-directory-actions > button,.team-directory-profile-head > button,.team-profile-menu summary):focus-visible {
+.event-team-shell :is(.team-directory-card,.team-directory-actions > button,.team-directory-profile-head > button:not(.team-profile-avatar),.team-profile-menu summary):focus-visible {
   outline: 2px solid #d06a23; outline-offset: 2px;
 }
 @media (min-width: 740px) {
@@ -53,14 +53,21 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   .team-directory-end > svg { display: none; }
 }
 
-/* An outer transparent zone lets the photo overlap the white sheet without
-   escaping the native dialog's focus or backdrop handling. */
+/* The native dialog is the painted bottom sheet again. A transparent dialog
+   lets the dark backdrop show through below the sheet on edge-to-edge Chrome.
+   Keep the static gesture clearance on the opaque frame, not on the footer;
+   only its bottom offset follows Android's dynamic navigation inset.
+   These top-layer dialogs cover the dock, so they must override the shared
+   ops-small-window-dock-clearance rule's extra 42px below tall overlays. */
 .event-team-shell dialog.team-directory-profile {
+  --team-gesture-inset: env(safe-area-inset-bottom, 0px);
+  --team-gesture-max: env(safe-area-max-inset-bottom, var(--team-gesture-inset));
   position: fixed; inset: auto 0 0 !important; margin: 0 auto !important;
+  bottom: calc(var(--team-gesture-inset) - var(--team-gesture-max)) !important;
   width: min(100%, 540px); max-width: 100%;
-  max-height: min(calc(100dvh - 8px), 820px); padding: 34px 0 0;
-  box-sizing: border-box; overflow: hidden; border: 0; background: transparent;
-  color: var(--team-ink);
+  max-height: min(calc(100dvh - 40px), 820px); padding: 0 0 var(--team-gesture-max) !important;
+  box-sizing: border-box; overflow: visible; border: 0; border-radius: 26px 26px 0 0;
+  background: var(--team-surface); color: var(--team-ink); box-shadow: 0 -8px 24px #10182824;
 }
 .event-team-shell dialog.team-directory-profile[open] {
   display: flex; flex-direction: column;
@@ -69,7 +76,6 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
 .team-directory-profile::backdrop { background: #141c2a76; backdrop-filter: blur(2px); }
 .team-profile-sheet {
   position: relative; display: flex; flex-direction: column; min-height: 0;
-  background: var(--team-surface); border-radius: 26px 26px 0 0; box-shadow: 0 -8px 24px #10182824;
 }
 .team-directory-profile-head {
   position: relative; display: block; flex: 0 0 auto; text-align: center; padding: 42px 52px 15px;
@@ -88,13 +94,13 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
 .team-profile-avatar.is-inactive { box-shadow: 0 0 0 2px #c82f36, 0 7px 15px #161d2b30; }
 .team-profile-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .team-profile-avatar svg { width: 26px; height: 26px; }
-.event-team-shell .team-directory-profile-head > button,
+.event-team-shell .team-directory-profile-head > button:not(.team-profile-avatar),
 .team-profile-menu > summary {
   display: grid; place-items: center; width: 42px; height: 42px;
   padding: 0; border: 0; border-radius: 12px; background: transparent;
   color: var(--team-ink); cursor: pointer;
 }
-.event-team-shell .team-directory-profile-head > button { position: absolute; top: 6px; right: 8px; }
+.event-team-shell .team-directory-profile-head > button:not(.team-profile-avatar) { position: absolute; top: 6px; right: 8px; }
 .team-profile-menu { position: absolute; top: 6px; left: 8px; z-index: 2; }
 .team-profile-menu summary { list-style: none; }
 .team-profile-menu summary::-webkit-details-marker { display: none; }
@@ -106,7 +112,7 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   box-shadow: 0 8px 24px #10182829; font: inherit; font-size: .84rem; font-weight: 750; cursor: pointer;
 }
 html:is([data-theme="dark"], .ops-theme-dark) .team-profile-menu > button { color: #ffa3a9; }
-.team-profile-menu svg, .team-directory-profile-head > button svg { width: 18px; height: 18px; }
+.team-profile-menu svg, .team-directory-profile-head > button:not(.team-profile-avatar) svg { width: 18px; height: 18px; }
 .team-directory-profile-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 15px 14px; }
 .team-profile-section { border: 1px solid var(--team-line); border-radius: 15px; }
 .team-profile-section + .team-profile-section { margin-top: 11px; }
@@ -142,15 +148,15 @@ button.team-profile-avatar:focus-visible, .team-profile-view-id:focus-visible {
 }
 .team-profile-view-id svg { width: 15px; height: 15px; flex: none; }
 .team-directory-profile-actions {
-  flex: none; padding: 9px 15px env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--team-line);
+  flex: none; padding: 9px 15px 0; border-top: 1px solid var(--team-line);
 }
 .event-team-shell .team-directory-profile-actions > button { width: 100%; min-height: 44px; border-radius: 13px; }
-.team-directory-profile-body:last-child { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+.team-directory-profile-body:last-child { padding-bottom: 8px; }
 
 .event-team-shell dialog.team-profile-photo-viewer {
   position: fixed; inset: 0 !important; margin: 0 !important;
   width: 100%; height: 100dvh; max-width: none; max-height: none;
-  padding: calc(58px + env(safe-area-inset-top, 0px)) 14px max(12px, env(safe-area-inset-bottom, 0px));
+  padding: calc(58px + env(safe-area-inset-top, 0px)) 14px max(12px, env(safe-area-inset-bottom, 0px)) !important;
   box-sizing: border-box; overflow: hidden; border: none; border-radius: 0;
   background: #111827; color: #fff;
 }
@@ -165,6 +171,10 @@ button.team-profile-avatar:focus-visible, .team-profile-view-id:focus-visible {
 }
 .team-profile-photo-close svg { width: 21px; height: 21px; }
 html:has(.team-directory-profile[open]) { overflow: hidden; }
+body:has(dialog.team-directory-profile[open]) .ops-mobile-dock-quick-open {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 @keyframes team-profile-slide-up {
   from { transform: translateY(100%); }
   to { transform: none; }
