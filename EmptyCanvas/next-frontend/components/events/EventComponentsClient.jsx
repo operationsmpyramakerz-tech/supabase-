@@ -387,6 +387,8 @@ export default function EventComponentsClient({ account, initialComponents, init
   const [categories, setCategories] = useState(normalizeCategories(initialCategories));
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const categoryTabsRef = useRef(null);
+  const lastCategory = useRef(category);
   const [status, setStatus] = useState("all");
   const [statusFilterOpen, setStatusFilterOpen] = useState(false);
   const statusFilterRef = useRef(null);
@@ -440,6 +442,19 @@ export default function EventComponentsClient({ account, initialComponents, init
     };
   }, []);
 
+  useLayoutEffect(() => {
+    const previous = lastCategory.current;
+    lastCategory.current = category;
+    if (previous === category || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const tab = categoryTabsRef.current?.querySelector('[aria-selected="true"]');
+    const direction = FILTER_CATEGORIES.findIndex((tab) => tab.key === category) > FILTER_CATEGORIES.findIndex((tab) => tab.key === previous) ? 1 : -1;
+    const animation = tab?.animate?.([
+      { opacity: .62, transform: `translateX(${direction * -12}px) scale(.96)` },
+      { opacity: 1, transform: "translateX(0) scale(1)" },
+    ], { duration: 230, easing: "cubic-bezier(.22,1,.36,1)" });
+    return () => animation?.cancel();
+  }, [category]);
+
   const accessLevel = useMemo(() => pageAccessLevel(account), [account]);
   const canEdit = ["edit", "admin"].includes(accessLevel);
   const canDelete = accessLevel === "admin" && featureAllowed(account, "events.components.delete");
@@ -455,6 +470,15 @@ export default function EventComponentsClient({ account, initialComponents, init
     requestAnimationFrame(() => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); });
   };
 
+  const componentAddOptions = useMemo(() => [
+    ...categories.map(({ code, label }) => ({
+      key: code,
+      label,
+      icon: FILTER_CATEGORIES.find((item) => item.key === code)?.icon || "box",
+    })),
+    ...(!categories.some(({ code }) => code === "other") ? [{ key: "other", label: "Other", icon: "more-horizontal" }] : []),
+    { key: "__new__", label: "New category", icon: "plus-circle" },
+  ], [categories]);
   const categoryMap = useMemo(() => new Map(categories.map((item) => [item.code, item.label])), [categories]);
 
   const filtered = useMemo(() => {
@@ -513,24 +537,24 @@ export default function EventComponentsClient({ account, initialComponents, init
     };
   }
 
-  function openAuthorizedForm(intent, component = null, tokenValue = "") {
-    setForm(component ? componentToForm(component) : { ...EMPTY_FORM });
+  function openAuthorizedForm(intent, component = null, tokenValue = "", createCategory = "project") {
+    setForm(component ? componentToForm(component) : { ...EMPTY_FORM, category: createCategory });
     setAuthorizationToken(text(tokenValue));
     setFormMode(intent);
     setFormError("");
   }
 
-  function requestForm(intent, component = null) {
+  function requestForm(intent, component = null, createCategory = "project") {
     void import("./EventComponentsDialogs");
     if (!canEdit || (intent === "create" ? !canCreate : !canUpdate)) {
       setToast({ type: "info", title: "View-only access", message: "Your Event Components permission does not allow catalogue changes." });
       return;
     }
     if (accessLevel === "admin") {
-      openAuthorizedForm(intent, component, "");
+      openAuthorizedForm(intent, component, "", createCategory);
       return;
     }
-    setAuthorization({ intent, component });
+    setAuthorization({ intent, component, createCategory });
     setAdminPassword("");
     setAuthError("");
   }
@@ -605,7 +629,7 @@ export default function EventComponentsClient({ account, initialComponents, init
       if (typeof next.desiredActive === "boolean") {
         await saveComponentStatus(next.component, next.desiredActive, verified.authorizationToken);
       } else {
-        openAuthorizedForm(next.intent, next.component, verified?.authorizationToken || "");
+        openAuthorizedForm(next.intent, next.component, verified?.authorizationToken || "", next.createCategory);
       }
     } catch (error) {
       setAuthError(error?.message || "Invalid Admin password.");
@@ -752,8 +776,10 @@ export default function EventComponentsClient({ account, initialComponents, init
         categoryCustom: newCategory ? customCategory : "",
         defaultQuantity: Math.max(0, number(form.defaultQuantity)),
         ownershipType: form.ownershipType === "external_rental" ? "external_rental" : "company_owned",
-        operatingCost: Math.max(0, number(form.operatingCost)),
-        rentalCost: form.ownershipType === "external_rental" ? Math.max(0, number(form.rentalCost)) : 0,
+        ...(formMode === "edit" ? {
+          operatingCost: Math.max(0, number(form.operatingCost)),
+          rentalCost: form.ownershipType === "external_rental" ? Math.max(0, number(form.rentalCost)) : 0,
+        } : {}),
         existingPhotoUrls: Array.isArray(form.existingPhotoUrls) ? form.existingPhotoUrls : [],
         existingAttachments: (Array.isArray(form.existingAttachments) ? form.existingAttachments : []).map(normalizeAttachment).filter(Boolean),
         linkUrl: link,
@@ -819,10 +845,10 @@ export default function EventComponentsClient({ account, initialComponents, init
     <section className="events-shell">
       <Toast toast={toast} onClose={() => setToast(null)} />
 
-      {canCreate ? <EventsAddDock singleActionLabel="Add event component" onCreate={() => requestForm("create")} /> : null}
+      {canCreate ? <EventsAddDock componentOptions={componentAddOptions} onCreate={(key) => requestForm("create", null, key)} /> : null}
       <section className="events-panel events-components-workspace">
         <div className="events-orders-toolbar events-component-filters-toolbar" aria-label="Event component filters">
-          <div className="event-component-category-tabs">
+          <div className="event-component-category-tabs" ref={categoryTabsRef}>
             <ConnectedOrderStatusTabs tabs={FILTER_CATEGORIES} active={category} onChange={setCategory}
               label="Event component categories" panelId={categoryPanelId} />
           </div>

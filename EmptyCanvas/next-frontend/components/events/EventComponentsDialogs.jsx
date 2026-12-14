@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useId, useEffect, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
 import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
 
@@ -118,7 +118,9 @@ function ModernDropdown({ value, options = [], onChange, disabled = false, ariaL
 }
 
 export function ComponentFormModal({ mode, form, categories, busy, error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
+  const titleId = useId();
   if (!mode) return null;
+  const creating = mode === "create";
   const external = form.ownershipType === "external_rental";
   const unitCost = Math.max(0, number(form.operatingCost)) + (external ? Math.max(0, number(form.rentalCost)) : 0);
   const isNewCategory = form.category === "__new__";
@@ -129,28 +131,30 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
 
   return (
     <div className="events-modal-overlay next-modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <form className="events-modal events-modal--form next-modal next-event-component-form" onSubmit={onSubmit}>
+      <form className={`events-modal events-modal--form next-modal next-event-component-form${creating ? " is-create" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit}>
         <header className="events-modal__header next-events-modal-head next-event-component-form-head">
           <div className="next-event-component-form-title">
             <span className="next-event-component-form-icon"><EventIcon name="box" /></span>
-            <h2>{mode === "create" ? "Add Event Component" : "Edit Event Component"}</h2>
+            <h2 id={titleId}>{creating ? "Add Event Component" : "Edit Event Component"}</h2>
           </div>
           <button type="button" className="events-modal__close next-modal-close" onClick={onClose} disabled={busy} aria-label="Close">×</button>
         </header>
 
         <div className="next-event-component-form-grid">
+          <div className={creating ? "component-add-section" : "component-form-group-transparent"}>
+          {creating ? <h3 className="component-add-section__title"><EventIcon name="box" />Component details</h3> : null}
           <label className="next-field wide">
             <span>Component name *</span>
             <input value={form.name} maxLength={180} onChange={(event) => onChange("name", event.target.value)} placeholder="Example: 3m × 1m branded backdrop" required autoFocus />
           </label>
 
-          <div className="events-field next-field">
+          <div className={creating ? "events-field next-field wide" : "events-field next-field"}>
             <span>Category *</span>
             <ModernDropdown
               value={form.category}
               onChange={(value) => onChange("category", value)}
               ariaLabel="Event component category"
-              options={[...categories.map((item) => ({ value: item.code, label: item.label })), { value: "__new__", label: "+ Add a new category", special: true }]}
+              options={[...categories.map((item) => ({ value: item.code, label: item.label })), ...(!categories.some(({ code }) => code === "other") ? [{ value: "other", label: "Other" }] : []), { value: "__new__", label: "+ Add a new category", special: true }]}
             />
           </div>
 
@@ -179,6 +183,7 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
             />
           </div>
 
+          {!creating ? <>
           <label className="events-field next-field">
             <span>Operating cost (EGP)</span>
             <input type="number" min="0" step="0.01" value={form.operatingCost} onChange={(event) => onChange("operatingCost", event.target.value)} />
@@ -196,7 +201,11 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
             <strong>{money(unitCost)}</strong>
             <span>{external ? `${money(form.rentalCost)} rental + ${money(form.operatingCost)} operating` : `${money(form.operatingCost)} operating`}</span>
           </div>
+          </> : null}
+          </div>
 
+          <div className={creating ? "component-add-section" : "component-form-group-transparent"}>
+          {creating ? <h3 className="component-add-section__title"><EventIcon name="file-text" />Description & reference</h3> : null}
           <label className="next-field wide">
             <span>Supplier or reference link</span>
             <input type="url" value={form.linkUrl} maxLength={1000} onChange={(event) => onChange("linkUrl", event.target.value)} placeholder="https://..." />
@@ -207,6 +216,9 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
             <textarea rows="4" maxLength={2000} value={form.description} onChange={(event) => onChange("description", event.target.value)} placeholder="Brief description or preparation notes" />
           </label>
 
+          </div>
+          <div className={creating ? "component-add-section" : "component-form-group-transparent"}>
+          {creating ? <h3 className="component-add-section__title"><EventIcon name="paperclip" />Attachments & availability</h3> : null}
           <div className="next-event-component-photo-field next-event-component-photo-field--modern wide">
             <div className="next-event-component-photo-heading">
               <span>Photos & files</span>
@@ -251,9 +263,10 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
             <input type="checkbox" checked={!!form.isActive} onChange={(event) => onChange("isActive", event.target.checked)} />
             <span>Available for new event requests</span>
           </label>
+          </div>
         </div>
 
-        {error ? <div className="events-form-error next-events-form-error">{error}</div> : null}
+        {error ? <div className="events-form-error next-events-form-error" role="alert">{error}</div> : null}
 
         <footer className="events-modal__actions next-events-modal-actions">
           <span />
