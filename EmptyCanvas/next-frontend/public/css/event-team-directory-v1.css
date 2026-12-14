@@ -78,15 +78,15 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   position: relative; display: flex; flex-direction: column; min-height: 0;
 }
 .team-directory-profile-head {
-  position: relative; display: block; flex: 0 0 auto; text-align: center; padding: 42px 52px 15px;
+  position: relative; display: block; flex: 0 0 auto; text-align: center; padding: 50px 52px 15px;
 }
 .team-directory-profile-head h2 {
   margin: 0; color: var(--team-ink); font-size: 1.22rem; line-height: 1.22; font-weight: 800;
   letter-spacing: -.025em; overflow-wrap: anywhere;
 }
 .team-profile-avatar {
-  position: absolute; top: -31px; left: 50%; transform: translateX(-50%);
-  display: grid; place-items: center; width: 62px; height: 62px; box-sizing: border-box;
+  position: absolute; top: -38px; left: 50%; transform: translateX(-50%);
+  display: grid; place-items: center; width: 76px; height: 76px; box-sizing: border-box;
   border: 3px solid var(--team-surface); border-radius: 50%; overflow: hidden;
   background: var(--team-soft); color: var(--team-ink); font-size: 1.15rem; font-weight: 800;
   box-shadow: 0 0 0 2px #16864f, 0 7px 15px #161d2b30;
@@ -148,7 +148,8 @@ button.team-profile-avatar:focus-visible, .team-profile-view-id:focus-visible {
 }
 .team-profile-view-id svg { width: 15px; height: 15px; flex: none; }
 .team-directory-profile-actions {
-  flex: none; padding: 9px 15px 0; border-top: 1px solid var(--team-line);
+  /* Keep the action visibly above the bottom edge without lifting the sheet. */
+  flex: none; padding: 9px 15px 12px; border-top: 1px solid var(--team-line);
 }
 .event-team-shell .team-directory-profile-actions > button { width: 100%; min-height: 44px; border-radius: 13px; }
 .team-directory-profile-body:last-child { padding-bottom: 8px; }

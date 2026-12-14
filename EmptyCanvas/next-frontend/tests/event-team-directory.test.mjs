@@ -80,7 +80,6 @@ test("authorized identity details are expanded and photos open inside a separate
   assert.match(client, /viewerPhoto && selected\?\.id === viewerPhoto.memberId && \(!viewerPhoto.isIdentity \|\| canUpdateMember\)/);
   assert.match(client, /function TeamPhotoViewer[\s\S]*?element.showModal\(\)[\s\S]*?referrerPolicy="no-referrer"/);
   assert.doesNotMatch(client, /team-directory-private/);
-  assert.match(css, /padding: 9px 15px 0/);
   assert.doesNotMatch(css, /bottom: 12px !important/);
 });
 
@@ -90,4 +89,12 @@ test("the native sheet owns the opaque bottom edge and gives Android gestures on
   assert.match(css, /bottom: calc\(var\(--team-gesture-inset\) - var\(--team-gesture-max\)\) !important/);
   assert.match(css, /dialog\.team-directory-profile \{[^}]+padding: 0 0 var\(--team-gesture-max\) !important[^}]+background: var\(--team-surface\)/);
   assert.match(css, /team-directory-profile-head > button:not\(\.team-profile-avatar\)/);
+});
+
+test("the profile action has breathing room inside the sheet and the larger avatar clears the title", () => {
+  const css = source("public/css/event-team-directory-v1.css");
+  assert.match(css, /\.team-directory-profile-actions \{[^}]+flex: none; padding: 9px 15px 12px;/);
+  assert.match(css, /\.team-profile-avatar \{[^}]+top: -38px;[^}]+width: 76px; height: 76px;/);
+  assert.match(css, /\.team-directory-profile-head \{[^}]+padding: 50px 52px 15px;/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=6/);
 });
