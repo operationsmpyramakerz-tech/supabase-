@@ -27,7 +27,7 @@ test("role tabs, quick profile, and registration coexist with no legacy table", 
   assert.match(client, /<ConnectedOrderStatusTabs/);
   assert.match(client, /Registration link/);
   assert.match(client, /role="tabpanel"/);
-  assert.match(client, /canUpdateMember && selected.nationalId/);
+  assert.match(client, /canUpdateMember \? <section[^>]+aria-label="Identity details"/);
   assert.doesNotMatch(client, /<table/);
 });
 
@@ -65,8 +65,21 @@ test("photos are loaded per selected member behind the directory gate, without e
 test("profile shows payment separately only to existing authorized editors", () => {
   const client = source("components/events/EventTeamClient.jsx");
   assert.match(client, /canUpdateMember \? <section[^>]+aria-label="Payment details"[\s\S]*?selected.instapay[\s\S]*?selected.wallet/);
-  assert.match(client, /canUpdateMember && selected.nationalId[\s\S]*?Identity details/);
+  assert.match(client, /canUpdateMember \? <section[^>]+aria-label="Identity details"[\s\S]*?selected.nationalId/);
   assert.match(client, /label="Experience"[^>]*>\{selected.station\}/);
   assert.match(client, /<MemberProfileAvatar member=\{selected\}/);
   assert.match(client, /canDeleteMember \? <details className="team-profile-menu"/);
+});
+
+test("authorized identity details are expanded and photos open inside a separate modal", () => {
+  const client = source("components/events/EventTeamClient.jsx");
+  const css = source("public/css/event-team-directory-v1.css");
+  assert.match(client, /const idPhotoUrl = canUpdateMember &&/);
+  assert.match(client, /label="ID photo" empty="No photo uploaded"/);
+  assert.match(client, /aria-label="View ID photo"/);
+  assert.match(client, /viewerPhoto && selected\?\.id === viewerPhoto.memberId && \(!viewerPhoto.isIdentity \|\| canUpdateMember\)/);
+  assert.match(client, /function TeamPhotoViewer[\s\S]*?element.showModal\(\)[\s\S]*?referrerPolicy="no-referrer"/);
+  assert.doesNotMatch(client, /team-directory-private/);
+  assert.match(css, /padding: 9px 15px env\(safe-area-inset-bottom, 0px\)/);
+  assert.doesNotMatch(css, /bottom: 12px !important/);
 });

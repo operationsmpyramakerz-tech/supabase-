@@ -47,7 +47,7 @@ function WalletIcon() {
   </svg>;
 }
 
-function MemberProfileAvatar({ member }) {
+function MemberProfileAvatar({ member, onViewPhoto }) {
   const [photoUrl, setPhotoUrl] = useState("");
   const initials = text(member.name).split(/\s+/).filter(Boolean).slice(0, 2)
     .map(word => Array.from(word)[0]).join("").toUpperCase();
@@ -68,12 +68,37 @@ function MemberProfileAvatar({ member }) {
     return () => request.abort();
   }, [member.id]);
 
+  const className = `team-profile-avatar${inactive ? " is-inactive" : ""}`;
+  const status = inactive ? "inactive member" : "active member";
+  if (photoUrl) return (
+    <button type="button" className={className} aria-label={`Enlarge profile photo, ${status}`}
+      onClick={() => onViewPhoto(photoUrl)}>
+      <img src={photoUrl} alt="" referrerPolicy="no-referrer" onError={() => setPhotoUrl("")} />
+    </button>
+  );
   return (
-    <div className={`team-profile-avatar${inactive ? " is-inactive" : ""}`} role="img"
-      aria-label={inactive ? "Profile photo, inactive member" : "Profile photo, active member"}>
-      {photoUrl ? <img src={photoUrl} alt="" referrerPolicy="no-referrer" onError={() => setPhotoUrl("")} />
-        : initials || <EventIcon name="user" />}
+    <div className={className} role="img" aria-label={`Profile photo, ${status}`}>
+      {initials || <EventIcon name="user" />}
     </div>
+  );
+}
+
+function TeamPhotoViewer({ photo, onClose }) {
+  const dialog = useRef(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element.open) element.showModal();
+  }, []);
+
+  return (
+    <dialog ref={dialog} className="team-profile-photo-viewer" aria-label={photo.label} onClose={onClose}
+      onClick={event => { if (event.target === event.currentTarget) dialog.current.close(); }}>
+      <button type="button" className="team-profile-photo-close" aria-label="Close photo"
+        onClick={() => dialog.current.close()} autoFocus><EventIcon name="x" /></button>
+      {failed ? <p role="status">Photo unavailable.</p>
+        : <img src={photo.url} alt={photo.label} referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
+    </dialog>
   );
 }
 
@@ -99,11 +124,13 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
   const [toast, setToast] = useState(bootstrapError ? { type: "error", title: "Event Team", message: bootstrapError } : null);
   const profile = useRef(null);
   const [profileId, setProfileId] = useState(null);
+  const [viewerPhoto, setViewerPhoto] = useState(null);
   const selected = members.find(member => member.id === profileId);
   const canEdit = canMutateTeam === true;
   const canCreateMember = canEdit && featureAllowed(account, "events.team.member_create");
   const canUpdateMember = canEdit && featureAllowed(account, "events.team.member_edit");
   const canDeleteMember = canEdit && featureAllowed(account, "events.team.member_delete");
+  const idPhotoUrl = canUpdateMember && /^https?:\/\//i.test(text(selected?.idPhotoUrl)) ? text(selected.idPhotoUrl) : "";
 
   useEffect(() => {
     if (profileId && profile.current && !profile.current.open) profile.current.showModal();
@@ -235,12 +262,13 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
         </div> : null}
       </section>
 
-      <dialog className="team-directory-profile" ref={profile} onClose={() => setProfileId(null)} aria-labelledby="team-directory-profile-name"
+      <dialog className="team-directory-profile" ref={profile} onClose={() => { setViewerPhoto(null); setProfileId(null); }} aria-labelledby="team-directory-profile-name"
         onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
 
         {selected ? <div className="team-profile-sheet" key={selected.id}>
           <div className="team-directory-profile-head">
-            <MemberProfileAvatar member={selected} />
+            <MemberProfileAvatar member={selected}
+              onViewPhoto={url => setViewerPhoto({ url, label: "Profile photo", memberId: selected.id })} />
             {canDeleteMember ? <details className="team-profile-menu">
               <summary aria-label="More member actions"><EventIcon name="more-horizontal" /></summary>
               <button type="button" onClick={() => { profile.current.close(); deleteMember(selected); }}>
@@ -273,14 +301,18 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
                 <ProfileField label="Mobile wallet">{selected.wallet}</ProfileField>
               </dl>
             </section> : null}
-            {canUpdateMember && selected.nationalId ? <details className="team-directory-private">
-              <summary>
-                <span className="team-profile-field-icon"><EventIcon name="lock" /></span>
-                Identity details
-                <EventIcon name="chevron-down" className="team-profile-chevron" />
-              </summary>
-              <dl><ProfileField label="ID number">{selected.nationalId}</ProfileField></dl>
-            </details> : null}
+            {canUpdateMember ? <section className="team-profile-section team-profile-identity" aria-label="Identity details">
+              <h3><span className="team-profile-field-icon"><EventIcon name="lock" /></span>Identity details</h3>
+              <dl>
+                <ProfileField label="ID number">{selected.nationalId}</ProfileField>
+                <ProfileField label="ID photo" empty="No photo uploaded">{idPhotoUrl ? (
+                  <button type="button" className="team-profile-view-id" aria-label="View ID photo"
+                    onClick={() => setViewerPhoto({ url: idPhotoUrl, label: "ID photo", memberId: selected.id, isIdentity: true })}>
+                    <EventIcon name="image" /> View photo
+                  </button>
+                ) : null}</ProfileField>
+              </dl>
+            </section> : null}
           </div>
           {canUpdateMember ? <div className="team-directory-actions team-directory-profile-actions">
             <button type="button" className="team-directory-primary" onClick={() => { profile.current.close(); openMemberEdit(selected); }}>
@@ -289,6 +321,9 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
           </div> : null}
         </div> : null}
       </dialog>
+
+      {viewerPhoto && selected?.id === viewerPhoto.memberId && (!viewerPhoto.isIdentity || canUpdateMember)
+        ? <TeamPhotoViewer photo={viewerPhoto} onClose={() => setViewerPhoto(null)} /> : null}
 
       {memberDialog ? (
         <EventTeamMemberDialog
