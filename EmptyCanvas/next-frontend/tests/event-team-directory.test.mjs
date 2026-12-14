@@ -98,7 +98,7 @@ test("the profile action has breathing room inside the sheet and the larger avat
   assert.match(css, /\.team-directory-profile-actions \{[^}]+flex: none; padding: 9px 15px 12px;/);
   assert.match(css, /\.team-profile-avatar \{[^}]+top: -38px;[^}]+width: 76px; height: 76px;/);
   assert.match(css, /\.team-directory-profile-head \{[^}]+padding: 50px 52px 15px;/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=9/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=10/);
 });
 
 test("the public account and staff records do not assign a permanent role", () => {
@@ -142,4 +142,11 @@ test("the icon-only share button has an accessible label and copies the same pub
   assert.match(css, /\.team-registration-button \{[^}]*width: 48px; height: 44px;[^}]*border-radius: 999px;[^}]*background: var\(--team-surface\)/);
   assert.match(client, /window.location.origin.*\/next\/event-team\/join/);
   assert.match(client, /navigator\.clipboard\.writeText\(url\)/);
+});
+
+test("the full-width profile edit button keeps its icon compact independently of the registration action", () => {
+  const css = source("public/css/event-team-directory-v1.css");
+  assert.match(css, /\.team-directory-profile-actions > button \{[^}]*display: flex;[^}]*width: 100%; min-height: 44px;/);
+  assert.match(css, /\.team-directory-profile-actions > button > svg \{[^}]*width: 17px; height: 17px; flex: 0 0 17px;/);
+  assert.match(css, /\.team-directory-profile-body \{[^}]*overflow-y: auto;/);
 });

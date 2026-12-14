@@ -174,7 +174,16 @@ button.team-profile-avatar:focus-visible, .team-profile-view-id:focus-visible {
   /* Keep the action visibly above the bottom edge without lifting the sheet. */
   flex: none; padding: 9px 15px 12px; border-top: 1px solid var(--team-line);
 }
-.event-team-shell .team-directory-profile-actions > button { width: 100%; min-height: 44px; border-radius: 13px; }
+.event-team-shell .team-directory-profile-actions > button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 44px; padding: 8px 12px; box-sizing: border-box;
+  border: 1px solid var(--team-action); border-radius: 13px;
+  background: var(--team-action); color: var(--team-action-ink);
+  font: inherit; font-size: .84rem; font-weight: 750; line-height: 1.25; cursor: pointer;
+}
+.event-team-shell .team-directory-profile-actions > button > svg {
+  display: block; width: 17px; height: 17px; flex: 0 0 17px;
+}
 .team-directory-profile-body:last-child { padding-bottom: 8px; }
 
 .event-team-shell dialog.team-profile-photo-viewer {
