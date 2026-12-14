@@ -30,8 +30,8 @@ body:has(> .event-team-add-overlay) .ops-mobile-dock-quick-open {
   color: var(--et-text);
 }
 .event-team-add-modal *, .event-team-add-modal *::before, .event-team-add-modal *::after { box-sizing: border-box; }
-.event-team-add-modal :where(button, input, textarea, a):focus-visible { outline: 2px solid #a7430a; outline-offset: 2px; }
-.event-team-add-modal :where(button, input, textarea) { font-family: inherit; }
+.event-team-add-modal :where(button, input, select, textarea, a):focus-visible { outline: 2px solid #a7430a; outline-offset: 2px; }
+.event-team-add-modal :where(button, input, select, textarea) { font-family: inherit; }
 .event-team-add-modal .event-team-add-form {
   padding-top: 0;
   padding-bottom: calc(19px + env(safe-area-inset-bottom, 0px));

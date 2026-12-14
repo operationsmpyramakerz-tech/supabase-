@@ -95,7 +95,12 @@ export async function POST(request) {
 
   try {
     if (action === "create-member") {
-      const member = await createEventTeamMember(body?.payload || body, gate.account || {});
+      const profilePhotoDataUrl = (body?.payload || body)?.profilePhotoDataUrl;
+      if (profilePhotoDataUrl != null && profilePhotoDataUrl !== "") {
+        const photoGate = featureGate(gate, "events.team.photo_upload");
+        if (!photoGate.ok) return json({ ok: false, error: photoGate.error }, { status: photoGate.status || 403 });
+      }
+      const member = await createEventTeamMember(body?.payload || body, gate.account || {}, null, { profilePhotoDataUrl });
       return json({ ok: true, member: teamMemberDirectoryView(member, featureGate(gate, "events.team.member_edit").ok), source: "supabase-next" }, { status: 201 });
     }
     if (action === "update-member") {

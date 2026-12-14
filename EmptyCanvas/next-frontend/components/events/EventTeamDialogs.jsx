@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
+import { PhotoPicker } from "./EventTeamPhotoPicker";
+import { GOVERNORATES, PHOTO_MIMES } from "../../lib/event-team-form-fields.mjs";
 import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
 
 const EMPTY_MEMBER = Object.freeze({
@@ -96,7 +98,7 @@ function AddField({ label, wide, children }) {
   return <label className={`event-team-public-field${wide ? " event-team-public-field--wide" : ""}`}><span>{label}</span>{children}</label>;
 }
 
-function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUploadPhoto, idInputRef, uploadIdPhoto }) {
+function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUploadPhoto, idInputRef, uploadIdPhoto, profilePhoto }) {
   const bind = key => ({ value: values[key], onChange: event => onChange(key, event.target.value) });
   return (
     <form className="et-register-form event-team-add-form" onSubmit={onSubmit} aria-busy={busy}>
@@ -109,12 +111,18 @@ function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUp
         </button>
       </header>
 
+      {canUploadPhoto ? <PhotoPicker kind="profile" inputRef={profilePhoto.inputRef} value={profilePhoto.dataUrl}
+        uploading={profilePhoto.preparing ? "profile" : ""} busy={busy} error={profilePhoto.error}
+        onChange={profilePhoto.prepare} onRemove={profilePhoto.remove} /> : null}
+
       <AddGroup title="Personal details" icon="user">
         <div className="et-grid">
           <AddField label="Full name *" wide><input required {...bind("name")} placeholder="Enter your full name" autoComplete="name" /></AddField>
           <AddField label="Email" wide><input type="email" {...bind("email")} placeholder="name@example.com" autoComplete="email" /></AddField>
           <AddField label="Mobile number"><input type="tel" {...bind("phone")} placeholder="01XXXXXXXXX" autoComplete="tel" /></AddField>
-          <AddField label="Governorate"><input {...bind("governorate")} placeholder="Cairo" autoComplete="address-level1" /></AddField>
+          <AddField label="Governorate"><select {...bind("governorate")} autoComplete="address-level1">
+            <option value="">Select</option>{GOVERNORATES.map(value => <option key={value}>{value}</option>)}
+          </select></AddField>
         </div>
       </AddGroup>
 
@@ -170,6 +178,32 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const idInputRef = useRef(null);
+  const profileInputRef = useRef(null);
+  const profileJob = useRef(false);
+  const [profileDataUrl, setProfileDataUrl] = useState("");
+  const [profilePreparing, setProfilePreparing] = useState(false);
+  const [profileError, setProfileError] = useState("");
+
+  async function prepareProfilePhoto(file) {
+    if (!file || !canUploadPhoto || busy || profileJob.current) return;
+    if (!PHOTO_MIMES.includes(file.type)) {
+      setProfileError("Choose a PNG, JPG, or WebP image.");
+      return;
+    }
+    profileJob.current = true;
+    setProfilePreparing(true);
+    setProfileError("");
+    try {
+      const { compressImage } = await import("./EventComponentAssetProcessing");
+      const prepared = await compressImage(file, { maxSide: 480, targetBytes: 380 * 1024, maxBytes: 512 * 1024 });
+      setProfileDataUrl(prepared.dataUrl);
+    } catch (error) {
+      setProfileError(error?.message || "Could not prepare the selected photo.");
+    } finally {
+      profileJob.current = false;
+      setProfilePreparing(false);
+    }
+  }
 
   async function uploadIdPhoto(file) {
     if (!file || !canUploadPhoto) return;
@@ -197,7 +231,7 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
 
   async function saveMember(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || profileJob.current) return;
     if (!text(memberForm.name)) {
       setFormError("Name is required.");
       return;
@@ -213,6 +247,7 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
           id: memberForm.id,
           payload: {
             ...memberForm,
+            ...(!editing && canUploadPhoto && profileDataUrl ? { profilePhotoDataUrl: profileDataUrl } : {}),
             phone: normalizePhone(memberForm.phone),
             instapay: normalizePhone(memberForm.instapay),
             wallet: normalizePhone(memberForm.wallet),
@@ -230,13 +265,16 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
   }
 
   const editing = !!text(memberForm.id);
-  const close = () => { if (!busy) onClose?.(); };
+  const close = () => { if (!busy && !profileJob.current) onClose?.(); };
 
   if (!editing) return (
     <Modal label="Add team member" onClose={close} registrationStyle>
       <AddMemberForm values={memberForm} onChange={(key, value) => setMemberForm(current => ({ ...current, [key]: value }))}
-        onClose={close} onSubmit={saveMember} busy={busy} error={formError}
-        canUploadPhoto={canUploadPhoto} idInputRef={idInputRef} uploadIdPhoto={uploadIdPhoto} />
+        onClose={close} onSubmit={saveMember} busy={busy || profilePreparing} error={formError}
+        canUploadPhoto={canUploadPhoto} idInputRef={idInputRef} uploadIdPhoto={uploadIdPhoto}
+        profilePhoto={{ inputRef: profileInputRef, dataUrl: profileDataUrl, preparing: profilePreparing,
+          error: profileError, prepare: prepareProfilePhoto,
+          remove: () => { setProfileDataUrl(""); setProfileError(""); } }} />
     </Modal>
   );
 

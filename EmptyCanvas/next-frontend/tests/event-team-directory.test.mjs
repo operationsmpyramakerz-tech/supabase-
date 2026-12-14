@@ -175,5 +175,29 @@ test("Add Member is flush to the bottom and spans the mobile viewport independen
   assert.match(css, /padding-bottom: calc\(19px \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(css, /max-width: 768px[^}]*\.events-modal\.event-team-add-modal \{ width: 100%; max-width: none;/);
   assert.match(css, /prefers-reduced-motion: reduce[^}]*animation: none;/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=2/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=3/);
+});
+
+test("Add and public signup share the profile picker and the same native governorate list", async () => {
+  const client = source("components/events/EventTeamDialogs.jsx");
+  const portal = source("components/events/EventTeamPublicPortal.jsx");
+  const { GOVERNORATES } = await import("../lib/event-team-form-fields.mjs");
+  assert.equal(new Set(GOVERNORATES).size, 27);
+  for (const view of [client, portal]) {
+    assert.match(view, /import \{[^}]*PhotoPicker[^}]*\} from "\.\/EventTeamPhotoPicker"/);
+    assert.match(view, /GOVERNORATES\.map\(value => <option key=\{value\}>\{value\}<\/option>\)/);
+  }
+  assert.match(client, /canUploadPhoto \? <PhotoPicker kind="profile"/);
+  assert.match(client, /!editing && canUploadPhoto && profileDataUrl \? \{ profilePhotoDataUrl: profileDataUrl \}/);
+  assert.match(client, /<select \{\.\.\.bind\("governorate"\)\}/);
+});
+
+test("creating a member with a photo checks upload access and stores only a private server-generated path", () => {
+  const api = source("app/api/events/team/route.js");
+  const data = source("lib/event-team-data.js");
+  assert.match(api, /if \(action === "create-member"\)[\s\S]*?const photoGate = featureGate\(gate, "events.team.photo_upload"\);\s*if \(!photoGate.ok\) return[\s\S]*?createEventTeamMember\([^\n]*profilePhotoDataUrl/);
+  assert.match(data, /newProfilePhotoPath = await storeEventTeamProfilePhoto\(profilePhotoDataUrl\);\s*payload.profile_photo_path = newProfilePhotoPath;/);
+  assert.match(data, /await insert\(teamTable\(\), payload\);[\s\S]*?if \(newProfilePhotoPath\) await removeEventTeamProfilePhoto\(newProfilePhotoPath\)/);
+  const directory = source("lib/event-team-directory.mjs");
+  assert.doesNotMatch(directory, /profilePhotoDataUrl|profile_photo_path/);
 });

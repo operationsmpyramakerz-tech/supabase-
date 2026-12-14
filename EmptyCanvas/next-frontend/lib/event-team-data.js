@@ -2,7 +2,7 @@ import { TEAM_MEMBER_DIRECTORY_COLUMNS, teamMemberDirectoryView } from "./event-
 import "server-only";
 
 import { deleteById, insert, select, selectById, updateById, uploadStorageObject } from "./supabase-rest";
-import { eventTeamProfilePhotoUrl, removeEventTeamProfilePhoto } from "./event-team-profile-photo";
+import { eventTeamProfilePhotoUrl, removeEventTeamProfilePhoto, storeEventTeamProfilePhoto } from "./event-team-profile-photo";
 import { parseEventTeamIdImage } from "./event-team-public-image-policy.mjs";
 
 const ATTENDANCE_STATUSES = new Set(["planned", "present", "late", "absent", "excused"]);
@@ -211,14 +211,25 @@ export async function loadEventTeamPageData(account = null, { canManagePrivate =
   return { members, account };
 }
 
-export async function createEventTeamMember(body = {}, account = {}, publicRegistration = null) {
+export async function createEventTeamMember(body = {}, account = {}, publicRegistration = null, { profilePhotoDataUrl } = {}) {
   const payload = memberWriteRow(body, account);
   payload.created_by_user_id = memberIdFromAccount(account);
+  let newProfilePhotoPath = "";
   if (publicRegistration) {
     payload.profile_photo_path = publicRegistration.profilePhotoPath || null;
     payload.registration_payment_method = publicRegistration.paymentMethod;
+  } else if (profilePhotoDataUrl != null && profilePhotoDataUrl !== "") {
+    newProfilePhotoPath = await storeEventTeamProfilePhoto(profilePhotoDataUrl);
+    payload.profile_photo_path = newProfilePhotoPath;
   }
-  const row = await insert(teamTable(), payload);
+
+  let row;
+  try {
+    row = await insert(teamTable(), payload);
+  } catch (error) {
+    if (newProfilePhotoPath) await removeEventTeamProfilePhoto(newProfilePhotoPath).catch(() => null);
+    throw error;
+  }
   return serializeMember(row || payload);
 }
 
