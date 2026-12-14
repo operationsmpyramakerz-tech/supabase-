@@ -159,13 +159,15 @@ test("only the internal Add modal uses the registration layout while leaving Edi
   for (const group of ["Personal details", "Experience", "Identity verification", "Account security", "Member settings"]) {
     assert.ok(add.includes(`title="${group}"`));
   }
-  assert.match(add, /<header className="et-hero">/);
+  assert.match(add, /<header className=\{\x60event-team-add-header/);
+  assert.match(add, /<PhotoPicker kind="profile" placement="header"/);
+  assert.match(add, /<button type="submit" className="event-team-public-primary" disabled=\{busy\}>\s*\{busy \? "Saving\.\.\." : "Add member"\}\s*<\/button>/);
   assert.doesNotMatch(add, /event-team-public-switch|Sign up|Sign in|Active team member/);
   assert.match(add, /canUploadPhoto \? <PhotoPicker kind="id"/);
   assert.match(add, /EVENT_TEAM_PAYMENT_METHODS\.map/);
   assert.match(client, /action: editing \? "update-member" : "create-member-account"/);
   assert.match(source("app/event-team/page.jsx"), /event-team-public\.css[^"]+"[^\n]+event-team-add-v1\.css/);
-  assert.match(source("public/css/event-team-add-v1.css"), /100dvh[^;]+;[\s\S]*?overflow: auto;[\s\S]*?overscroll-behavior: contain/);
+  assert.match(source("public/css/event-team-add-v1.css"), /100dvh[^;]+;[\s\S]*?overflow: visible;[\s\S]*?\.event-team-add-body \{[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain/);
 });
 
 test("Add Member is flush to the bottom and spans the mobile viewport independently of the dock", () => {
@@ -177,7 +179,8 @@ test("Add Member is flush to the bottom and spans the mobile viewport independen
   assert.match(css, /max-width: 768px[^}]*\.events-modal\.event-team-add-modal \{ width: 100%; max-width: none;/);
   assert.match(css, /prefers-reduced-motion: reduce[^}]*animation: none;/);
   assert.match(css, /\.event-team-add-actions\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=5/);
+  assert.match(css, /\.event-team-add-avatar \{[^}]*top: 0; left: 50%; transform: translate\(-50%, -50%\)/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=6/);
 });
 
 test("Add and public signup share the profile picker and the same native governorate list", async () => {

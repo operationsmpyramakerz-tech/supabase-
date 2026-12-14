@@ -104,84 +104,83 @@ function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUp
   const bind = key => ({ value: values[key], onChange: event => onChange(key, event.target.value) });
   return (
     <form className="et-register-form event-team-add-form" onSubmit={onSubmit} aria-busy={busy}>
-      <header className="et-hero">
-        <span><EventIcon name="user" />Event Team</span>
-        <h1>Add team member</h1>
-        <p>Add a member to the Event Team directory.</p>
+      <header className={`event-team-add-header${canUploadPhoto ? " has-profile-picker" : ""}`}>
         <button type="button" className="event-team-add-close" aria-label="Close" onClick={onClose} disabled={busy} autoFocus>
           <EventIcon name="x" />
         </button>
+        <h1>Add team member</h1>
+        {canUploadPhoto ? <PhotoPicker kind="profile" placement="header" inputRef={profilePhoto.inputRef} value={profilePhoto.dataUrl}
+          uploading={profilePhoto.preparing ? "profile" : ""} busy={busy} error={profilePhoto.error}
+          onChange={profilePhoto.prepare} onRemove={profilePhoto.remove} /> : null}
       </header>
 
-      {canUploadPhoto ? <PhotoPicker kind="profile" inputRef={profilePhoto.inputRef} value={profilePhoto.dataUrl}
-        uploading={profilePhoto.preparing ? "profile" : ""} busy={busy} error={profilePhoto.error}
-        onChange={profilePhoto.prepare} onRemove={profilePhoto.remove} /> : null}
+      <div className="event-team-add-body">
+        <AddGroup title="Personal details" icon="user">
+          <div className="et-grid">
+            <AddField label="Full name *" wide><input required {...bind("name")} placeholder="Enter your full name" autoComplete="name" /></AddField>
+            <AddField label="Email" wide><input type="email" {...bind("email")} placeholder="name@example.com" autoComplete="email" /></AddField>
+            <AddField label="Mobile number"><input type="tel" {...bind("phone")} placeholder="01XXXXXXXXX" autoComplete="tel" /></AddField>
+            <AddField label="Governorate"><select {...bind("governorate")} autoComplete="address-level1">
+              <option value="">Select</option>{GOVERNORATES.map(value => <option key={value}>{value}</option>)}
+            </select></AddField>
+          </div>
+        </AddGroup>
 
-      <AddGroup title="Personal details" icon="user">
-        <div className="et-grid">
-          <AddField label="Full name *" wide><input required {...bind("name")} placeholder="Enter your full name" autoComplete="name" /></AddField>
-          <AddField label="Email" wide><input type="email" {...bind("email")} placeholder="name@example.com" autoComplete="email" /></AddField>
-          <AddField label="Mobile number"><input type="tel" {...bind("phone")} placeholder="01XXXXXXXXX" autoComplete="tel" /></AddField>
-          <AddField label="Governorate"><select {...bind("governorate")} autoComplete="address-level1">
-            <option value="">Select</option>{GOVERNORATES.map(value => <option key={value}>{value}</option>)}
-          </select></AddField>
+        <AddGroup title="Experience" icon="star">
+          <AddField label="Relevant experience"><textarea rows={2} {...bind("station")} placeholder="e.g. Robotics, event setup, guest registration" /></AddField>
+        </AddGroup>
+
+        <AddGroup title="Identity verification" icon="id">
+          <div className="et-id-field">
+            <AddField label="National ID number *">
+              <input required inputMode="numeric" autoComplete="off" pattern="[0-9]{14}" aria-describedby="et-add-id-guide"
+                value={registration.nationalId} onChange={event => onRegistration({ nationalId: normalizeRegistrationId(event.target.value).slice(0, 14) })} placeholder="Enter 14 digits" />
+              <small id="et-add-id-guide">Use the number on the national ID card.</small>
+            </AddField>
+            <img className="et-id-example" src="/next/images/event-team-id-example.svg?v=1" width="123" height="59" alt="Sample national ID card with the number highlighted" />
+          </div>
+          {canUploadPhoto ? <PhotoPicker kind="id" inputRef={idPhoto.inputRef} value={idPhoto.dataUrl}
+            uploading={idPhoto.preparing ? "id" : ""} busy={busy} error={idPhoto.error}
+            onChange={idPhoto.prepare} onRemove={idPhoto.remove} /> : <p className="event-team-add-hint">ID photo upload isn’t available with your access.</p>}
+        </AddGroup>
+
+        <AddGroup title="Account security" icon="lock">
+          <div className="et-grid et-password-grid">
+            <PasswordField id="et-add-password" label="Password" value={registration.password}
+              onChange={event => onRegistration({ password: event.target.value })} placeholder="At least 6 characters" />
+            <PasswordField id="et-add-password-repeat" label="Confirm password" value={registration.confirmPassword}
+              onChange={event => onRegistration({ confirmPassword: event.target.value })} placeholder="Repeat password"
+              error={registration.confirmPassword && registration.password !== registration.confirmPassword} />
+          </div>
+        </AddGroup>
+
+        <fieldset className="et-group et-payment">
+          <legend className="et-sr">Payment details (required)</legend>
+          <div className="et-payment-heading"><span><FormIcon name="wallet" /></span><div><h2>Payment details <b>Required</b></h2><p>Choose one payment method.</p></div></div>
+          <div className="et-payment-choices">
+            {EVENT_TEAM_PAYMENT_METHODS.map(method => <label key={method.key} className={`et-payment-choice${method.key === "none" ? " et-payment-choice--wide" : ""}`}>
+              <input type="radio" name="addMemberPaymentMethod" value={method.key} checked={registration.paymentMethod === method.key} required
+                onChange={() => onRegistration({ paymentMethod: method.key, instapay: "", wallet: "" })} />
+              <span className="et-payment-marker"><EventIcon name="check" /></span><span>{method.label}</span>
+            </label>)}
+          </div>
+          {registration.paymentMethod === "none" ? <p className="et-payment-note">You can still add this member.</p> : EVENT_TEAM_PAYMENT_METHODS.filter(method => method.field && method.key === registration.paymentMethod).map(method =>
+            <AddField key={method.key} label={`${method.field} *`}><input required maxLength={120} inputMode={method.key === "wallet" ? "tel" : "text"} autoComplete="off" value={registration[method.key]}
+              onChange={event => onRegistration({ [method.key]: event.target.value })} placeholder={`Enter the ${method.field}`} /></AddField>
+          )}
+        </fieldset>
+
+        <AddGroup title="Member settings" icon="clipboard">
+          <AddField label="Notes"><textarea rows={2} {...bind("notes")} placeholder="Optional notes" /></AddField>
+        </AddGroup>
+
+        {error ? <p role="alert" className="et-portal-notice is-error">{error}</p> : null}
+        <div className="event-team-add-actions">
+          <button type="submit" className="event-team-public-primary" disabled={busy}>
+            {busy ? "Saving..." : "Add member"}
+          </button>
+          <button type="button" className="event-team-public-secondary" onClick={onClose} disabled={busy}>Cancel</button>
         </div>
-      </AddGroup>
-
-      <AddGroup title="Experience" icon="star">
-        <AddField label="Relevant experience"><textarea rows={2} {...bind("station")} placeholder="e.g. Robotics, event setup, guest registration" /></AddField>
-      </AddGroup>
-
-      <AddGroup title="Identity verification" icon="id">
-        <div className="et-id-field">
-          <AddField label="National ID number *">
-            <input required inputMode="numeric" autoComplete="off" pattern="[0-9]{14}" aria-describedby="et-add-id-guide"
-              value={registration.nationalId} onChange={event => onRegistration({ nationalId: normalizeRegistrationId(event.target.value).slice(0, 14) })} placeholder="Enter 14 digits" />
-            <small id="et-add-id-guide">Use the number on the national ID card.</small>
-          </AddField>
-          <img className="et-id-example" src="/next/images/event-team-id-example.svg?v=1" width="123" height="59" alt="Sample national ID card with the number highlighted" />
-        </div>
-        {canUploadPhoto ? <PhotoPicker kind="id" inputRef={idPhoto.inputRef} value={idPhoto.dataUrl}
-          uploading={idPhoto.preparing ? "id" : ""} busy={busy} error={idPhoto.error}
-          onChange={idPhoto.prepare} onRemove={idPhoto.remove} /> : <p className="event-team-add-hint">ID photo upload isn’t available with your access.</p>}
-      </AddGroup>
-
-      <AddGroup title="Account security" icon="lock">
-        <div className="et-grid et-password-grid">
-          <PasswordField id="et-add-password" label="Password" value={registration.password}
-            onChange={event => onRegistration({ password: event.target.value })} placeholder="At least 6 characters" />
-          <PasswordField id="et-add-password-repeat" label="Confirm password" value={registration.confirmPassword}
-            onChange={event => onRegistration({ confirmPassword: event.target.value })} placeholder="Repeat password"
-            error={registration.confirmPassword && registration.password !== registration.confirmPassword} />
-        </div>
-      </AddGroup>
-
-      <fieldset className="et-group et-payment">
-        <legend className="et-sr">Payment details (required)</legend>
-        <div className="et-payment-heading"><span><FormIcon name="wallet" /></span><div><h2>Payment details <b>Required</b></h2><p>Choose one payment method.</p></div></div>
-        <div className="et-payment-choices">
-          {EVENT_TEAM_PAYMENT_METHODS.map(method => <label key={method.key} className={`et-payment-choice${method.key === "none" ? " et-payment-choice--wide" : ""}`}>
-            <input type="radio" name="addMemberPaymentMethod" value={method.key} checked={registration.paymentMethod === method.key} required
-              onChange={() => onRegistration({ paymentMethod: method.key, instapay: "", wallet: "" })} />
-            <span className="et-payment-marker"><EventIcon name="check" /></span><span>{method.label}</span>
-          </label>)}
-        </div>
-        {registration.paymentMethod === "none" ? <p className="et-payment-note">You can still add this member.</p> : EVENT_TEAM_PAYMENT_METHODS.filter(method => method.field && method.key === registration.paymentMethod).map(method =>
-          <AddField key={method.key} label={`${method.field} *`}><input required maxLength={120} inputMode={method.key === "wallet" ? "tel" : "text"} autoComplete="off" value={registration[method.key]}
-            onChange={event => onRegistration({ [method.key]: event.target.value })} placeholder={`Enter the ${method.field}`} /></AddField>
-        )}
-      </fieldset>
-
-      <AddGroup title="Member settings" icon="clipboard">
-        <AddField label="Notes"><textarea rows={2} {...bind("notes")} placeholder="Optional notes" /></AddField>
-      </AddGroup>
-
-      {error ? <p role="alert" className="et-portal-notice is-error">{error}</p> : null}
-      <div className="event-team-add-actions">
-        <button type="submit" className="event-team-public-primary" disabled={busy}>
-          {busy ? "Saving..." : <>Add member <EventIcon name="check" /></>}
-        </button>
-        <button type="button" className="event-team-public-secondary" onClick={onClose} disabled={busy}>Cancel</button>
       </div>
     </form>
   );

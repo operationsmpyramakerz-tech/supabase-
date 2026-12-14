@@ -14,12 +14,28 @@ export function FormIcon({ name }) {
   return marks[name] ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{marks[name]}</svg> : <EventIcon name={name} />;
 }
 
-export function PhotoPicker({ kind, inputRef, value, uploading, busy, error, onChange, onRemove }) {
+export function PhotoPicker({ kind, placement, inputRef, value, uploading, busy, error, onChange, onRemove }) {
   const profile = kind === "profile";
   const title = uploading === kind ? "Preparing..." : value ? (profile ? "Replace photo" : "Replace ID photo") : (profile ? "Add a photo" : "Add ID photo");
+  const fileInput = <input ref={inputRef} type="file" hidden accept={PHOTO_MIMES.join(",")} aria-label={profile ? "Choose profile photo" : "Choose ID photo"}
+    onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onChange(file); }} />;
+  if (profile && placement === "header") {
+    const disabled = Boolean(uploading) || busy;
+    return <>
+      {fileInput}
+      <button type="button" className="event-team-add-avatar" disabled={disabled}
+        aria-label={value ? "Replace profile image" : "Upload profile image"} onClick={() => inputRef.current?.click()}>
+        {value ? <><img src={value} alt="" /><span><FormIcon name="camera" /></span></> : <FormIcon name="camera" />}
+      </button>
+      <p className="event-team-add-photo-caption" aria-live="polite">
+        {uploading ? "Preparing photo…" : value ? "Profile image selected" : "Upload profile image · Optional"}
+      </p>
+      {value ? <button type="button" className="event-team-add-photo-remove" disabled={disabled} onClick={onRemove}>Remove photo</button> : null}
+      {error ? <p role="alert" className="et-photo-error">{error}</p> : null}
+    </>;
+  }
   return <div className={profile ? "et-photo-picker et-group et-profile-photo" : "et-photo-picker"}>
-    <input ref={inputRef} type="file" hidden accept={PHOTO_MIMES.join(",")} aria-label={profile ? "Choose profile photo" : "Choose ID photo"}
-      onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onChange(file); }} />
+    {fileInput}
     <button type="button" className={profile ? "et-photo-action et-photo-action--profile" : "et-photo-action et-photo-action--id"}
       disabled={Boolean(uploading) || busy} onClick={() => inputRef.current?.click()}>
       <span className="et-photo-symbol">{profile ? <>
