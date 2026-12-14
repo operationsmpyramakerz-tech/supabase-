@@ -176,7 +176,8 @@ test("Add Member is flush to the bottom and spans the mobile viewport independen
   assert.match(css, /padding-bottom: calc\(19px \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(css, /max-width: 768px[^}]*\.events-modal\.event-team-add-modal \{ width: 100%; max-width: none;/);
   assert.match(css, /prefers-reduced-motion: reduce[^}]*animation: none;/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=4/);
+  assert.match(css, /\.event-team-add-actions\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=5/);
 });
 
 test("Add and public signup share the profile picker and the same native governorate list", async () => {

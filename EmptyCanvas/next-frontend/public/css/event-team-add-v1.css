@@ -51,8 +51,8 @@ body:has(> .event-team-add-overlay) .ops-mobile-dock-quick-open {
 .event-team-add-modal .event-team-public-field > span { text-transform: none; letter-spacing: normal; }
 .event-team-add-hint { margin: 0; color: var(--et-muted); font-size: .75rem; }
 .event-team-add-modal .et-payment { min-inline-size: 0; }
-.event-team-add-actions { display: grid; gap: 7px; margin-inline: 9px; }
-.event-team-add-actions > button { width: 100%; }
+.event-team-add-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-inline: 9px; }
+.event-team-add-actions > button { width: 100%; min-width: 0; }
 .event-team-add-modal .et-portal-notice { margin: 0 9px; }
 @media (max-width: 768px) {
   .events-modal.event-team-add-modal { width: 100%; max-width: none; }
