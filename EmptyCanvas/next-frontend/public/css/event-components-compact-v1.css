@@ -259,7 +259,13 @@ html[data-theme="dark"] .event-component-tile__status.is-inactive { color: #ffbf
 .event-component-sheet__expand svg { width: 15px; height: 15px; }
 .event-component-sheet__sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .event-component-sheet__description { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; color: var(--component-text); font-size: .9rem; }
-.event-component-sheet__section-title { margin: 16px 0 6px; color: var(--component-text); font-size: 1rem; }
+.event-component-sheet__description-card {
+  padding: 11px 12px 12px;
+  border: 1px solid var(--component-line);
+  border-radius: 14px;
+  background: var(--component-bg);
+}
+.event-component-sheet__section-title { margin: 0 0 6px; color: var(--component-text); font-size: 1rem; }
 .event-component-sheet__meta { margin: 12px 0; padding: 0 12px; border: 1px solid var(--component-line); border-radius: 14px; background: var(--component-soft); }
 .event-component-sheet__meta > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); align-items: baseline; gap: 10px; padding: 9px 0; overflow-wrap: anywhere; }
 .event-component-sheet__meta > div + div { border-top: 1px solid var(--component-line); }
@@ -296,3 +302,53 @@ html[data-theme="dark"] .event-component-sheet__more-panel button { color: #ff96
 
 /* Existing Create/Edit, authorization and gallery must sit over the dock. */
 .event-component-dialog-layer { position: fixed; inset: 0; z-index: 2147483100; }
+
+.event-component-sheet__file {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  margin: 8px 8px 0 0;
+  padding: 0 10px;
+  border: 1px solid var(--component-line);
+  border-radius: 10px;
+  background: var(--component-soft);
+  color: var(--component-text);
+}
+
+.event-component-photo-viewer {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: #111;
+  color: #fff;
+}
+.event-component-photo-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; }
+.event-component-photo-viewer::backdrop { background: #111; }
+.event-component-photo-viewer > header, .event-component-photo-viewer > footer { display: flex; align-items: center; gap: 12px; }
+.event-component-photo-viewer > header { justify-content: space-between; padding-inline-start: 8px; }
+.event-component-photo-viewer > header span { overflow-wrap: anywhere; min-width: 0; }
+.event-component-photo-viewer > footer { justify-content: center; }
+.event-component-photo-viewer > img { width: 100%; height: 100%; object-fit: contain; }
+.event-component-photo-viewer button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff20;
+  color: #fff;
+  cursor: pointer;
+}
+.event-component-photo-viewer button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.event-component-photo-viewer button svg { width: 20px; height: 20px; }

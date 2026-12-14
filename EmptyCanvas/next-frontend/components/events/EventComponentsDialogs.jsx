@@ -318,7 +318,7 @@ export function PhotoGalleryModal({ component, onClose }) {
   if (!photos.length && !attachments.length) return null;
   return (
     <div className="events-modal-overlay next-modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="events-modal next-modal next-event-component-gallery" role="dialog" aria-modal="true" aria-label={`${component?.name || "Event component"} photos`}>
+      <section className="events-modal next-modal next-event-component-gallery" role="dialog" aria-modal="true" aria-label={`${component?.name || "Event component"} ${photos.length ? "photos" : "files"}`}>
         <header className="events-modal__header next-events-modal-head next-event-component-gallery__head">
           <div>
             <h2>{component?.name || "Event Component"}</h2>

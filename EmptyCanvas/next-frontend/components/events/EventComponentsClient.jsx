@@ -237,16 +237,54 @@ function ComponentCard({ component, categoryLabel, onOpen }) {
   );
 }
 
-function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClose, onEdit, onDelete, onOpenPhotos, onToggleStatus, statusBusy, statusError }) {
+function ComponentPhotoViewer({ photos, name, onClose }) {
+  const viewer = useRef(null);
+  const [index, setIndex] = useState(0);
+  const current = index % photos.length;
+  const changePhoto = (step) => setIndex((previous) => (previous + step + photos.length) % photos.length);
+
+  useLayoutEffect(() => {
+    const node = viewer.current;
+    node.showModal();
+    return () => { if (node.open) node.close(); };
+  }, []);
+
+  return (
+    <dialog ref={viewer} className="event-component-photo-viewer" aria-label={`${name} photos`}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onKeyDown={(event) => {
+        if (photos.length <= 1) return;
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          changePhoto(event.key === "ArrowLeft" ? -1 : 1);
+        }
+      }}>
+      <header>
+        <span aria-live="polite">{photos.length > 1 ? `${current + 1} / ${photos.length}` : name}</span>
+        <button type="button" aria-label="Close photo" onClick={onClose} autoFocus><EventIcon name="x" /></button>
+      </header>
+      <img src={photos[current]} alt={`${name} photo ${current + 1}`} />
+      {photos.length > 1 ? (
+        <footer>
+          <button type="button" aria-label="Previous photo" onClick={() => changePhoto(-1)}><EventIcon name="chevron-left" /></button>
+          <button type="button" aria-label="Next photo" onClick={() => changePhoto(1)}><EventIcon name="chevron-right" /></button>
+        </footer>
+      ) : null}
+    </dialog>
+  );
+}
+
+function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClose, onEdit, onDelete, onOpenFiles, onToggleStatus, statusBusy, statusError }) {
   const dialog = useRef(null);
   const titleId = useId();
   const actionsId = useId();
   const statusId = useId();
   const moreRef = useRef(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const photoTrigger = useRef(null);
   const photos = componentPhotos(component);
   const attachments = (Array.isArray(component?.attachments) ? component.attachments : []).map(normalizeAttachment).filter(Boolean);
-  const fileCount = photos.length + attachments.length;
   const link = safeUrl(component?.linkUrl);
   const { external, operating, rental, unit } = componentCosts(component);
   const active = component?.isActive !== false;
@@ -258,78 +296,89 @@ function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClos
     return () => { if (node.open) node.close(); };
   }, []);
 
-  const gallery = fileCount > 0;
+  const closePhoto = () => {
+    setPhotoOpen(false);
+    requestAnimationFrame(() => photoTrigger.current?.focus({ preventScroll: true }));
+  };
 
   return (
-    <dialog ref={dialog} className="event-component-sheet" aria-labelledby={titleId} aria-describedby={statusId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (actionsOpen) {
-          setActionsOpen(false);
-          moreRef.current?.focus();
-        } else onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-        else if (actionsOpen && !event.target.closest(".event-component-sheet__more")) setActionsOpen(false);
-      }}>
-      <section className="event-component-sheet__surface">
-        <header className="event-component-sheet__head">
-          {canDelete ? (
-            <div className="event-component-sheet__more">
-              <button ref={moreRef} className="event-component-sheet__button" type="button" aria-label="More component actions"
-                aria-expanded={actionsOpen} aria-controls={actionsId} onClick={() => setActionsOpen((open) => !open)}><EventIcon name="more-horizontal" /></button>
-              <div id={actionsId} hidden={!actionsOpen} className="event-component-sheet__more-panel">
-                <button type="button" onClick={onDelete} disabled={statusBusy}><EventIcon name="trash-2" />Delete</button>
+    <>
+      <dialog ref={dialog} className="event-component-sheet" aria-labelledby={titleId} aria-describedby={statusId}
+        onCancel={(event) => {
+          event.preventDefault();
+          if (actionsOpen) {
+            setActionsOpen(false);
+            moreRef.current?.focus();
+          } else onClose();
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+          else if (actionsOpen && !event.target.closest(".event-component-sheet__more")) setActionsOpen(false);
+        }}>
+        <section className="event-component-sheet__surface">
+          <header className="event-component-sheet__head">
+            {canDelete ? (
+              <div className="event-component-sheet__more">
+                <button ref={moreRef} className="event-component-sheet__button" type="button" aria-label="More component actions"
+                  aria-expanded={actionsOpen} aria-controls={actionsId} onClick={() => setActionsOpen((open) => !open)}><EventIcon name="more-horizontal" /></button>
+                <div id={actionsId} hidden={!actionsOpen} className="event-component-sheet__more-panel">
+                  <button type="button" onClick={onDelete} disabled={statusBusy}><EventIcon name="trash-2" />Delete</button>
+                </div>
+              </div>
+            ) : <span />}
+            <h2 id={titleId}>Component Details</h2>
+            <button className="event-component-sheet__button" type="button" aria-label="Close component details" onClick={onClose} autoFocus><EventIcon name="x" /></button>
+          </header>
+
+          <div className="event-component-sheet__body">
+            <div className={`event-component-sheet__identity ${active ? "is-active" : "is-inactive"}`}>
+              {photos.length ? (
+                <button ref={photoTrigger} type="button" className="event-component-sheet__gallery" aria-label="Enlarge component photo" onClick={() => setPhotoOpen(true)}>
+                  <ComponentPhoto src={photos[0]} className="event-component-sheet__photo" />
+                  <span className="event-component-sheet__expand">
+                    <EventIcon name="maximize-2" />
+                    {photos.length > 1 ? <span>{photos.length}</span> : null}
+                  </span>
+                </button>
+              ) : <ComponentPhoto className="event-component-sheet__photo" />}
+              <div className="event-component-sheet__identity-text">
+                <h3 dir="auto">{component?.name || "Untitled component"}</h3>
+                <p dir="auto">{categoryLabel}</p>
+                <span id={statusId} className="event-component-sheet__sr" aria-live="polite">{active ? "Active" : "Inactive"}</span>
               </div>
             </div>
-          ) : <span />}
-          <h2 id={titleId}>Component Details</h2>
-          <button className="event-component-sheet__button" type="button" aria-label="Close component details" onClick={onClose} autoFocus><EventIcon name="x" /></button>
-        </header>
-
-        <div className="event-component-sheet__body">
-          <div className={`event-component-sheet__identity ${active ? "is-active" : "is-inactive"}`}>
-            {gallery ? (
-              <button type="button" className="event-component-sheet__gallery" aria-label="Open component photos and files" onClick={onOpenPhotos}>
-                <ComponentPhoto src={photos[0]} className="event-component-sheet__photo" />
-                <span className="event-component-sheet__expand">
-                  <EventIcon name={photos.length ? "maximize-2" : "file-text"} />
-                  {fileCount > 1 ? <span>{fileCount}</span> : null}
-                </span>
-              </button>
-            ) : <ComponentPhoto className="event-component-sheet__photo" />}
-            <div className="event-component-sheet__identity-text">
-              <h3 dir="auto">{component?.name || "Untitled component"}</h3>
-              <p dir="auto">{categoryLabel}</p>
-              <span id={statusId} className="event-component-sheet__sr" aria-live="polite">{active ? "Active" : "Inactive"}</span>
-            </div>
+            <dl className="event-component-sheet__meta">
+              <div><dt>Source Type</dt><dd>{OWNERSHIP_LABELS[external ? "external_rental" : "company_owned"]}</dd></div>
+              <div><dt>Default Qty</dt><dd>{component?.defaultQuantity ?? 1}</dd></div>
+              <div className="event-component-sheet__cost"><dt>Unit Cost</dt><dd>{money(unit)}<span>{external ? `Rental ${money(rental)} · ` : ""}Operating {money(operating)}</span></dd></div>
+            </dl>
+            <section className="event-component-sheet__description-card">
+              <h3 className="event-component-sheet__section-title">Description</h3>
+              <p className="event-component-sheet__description" dir="auto">{text(component?.description) || "No description added yet."}</p>
+            </section>
+            {attachments.length ? (
+              <button className="event-component-sheet__file" type="button" onClick={onOpenFiles}><EventIcon name="file-text" />View {attachments.length} {attachments.length === 1 ? "file" : "files"}</button>
+            ) : null}
+            {link ? <a className="event-component-sheet__link" href={link} target="_blank" rel="noreferrer"><EventIcon name="external-link" />Open Link</a> : null}
           </div>
-          <dl className="event-component-sheet__meta">
-            <div><dt>Source Type</dt><dd>{OWNERSHIP_LABELS[external ? "external_rental" : "company_owned"]}</dd></div>
-            <div><dt>Default Qty</dt><dd>{component?.defaultQuantity ?? 1}</dd></div>
-            <div className="event-component-sheet__cost"><dt>Unit Cost</dt><dd>{money(unit)}<span>{external ? `Rental ${money(rental)} · ` : ""}Operating {money(operating)}</span></dd></div>
-          </dl>
-          <h3 className="event-component-sheet__section-title">Description</h3>
-          <p className="event-component-sheet__description" dir="auto">{text(component?.description) || "No description added yet."}</p>
-          {link ? <a className="event-component-sheet__link" href={link} target="_blank" rel="noreferrer"><EventIcon name="external-link" />Open Link</a> : null}
-        </div>
 
-        {canEdit ? (
-          <footer className="event-component-sheet__footer">
-            {statusError ? <p className="event-component-sheet__error" role="alert">{statusError}</p> : null}
-            <div className="event-component-sheet__actions">
-              <button className="event-component-sheet__edit" type="button" onClick={onEdit} disabled={statusBusy}><EventIcon name="edit-3" />Edit</button>
-              <button className={`event-component-sheet__status ${active ? "is-inactive" : "is-active"}`} type="button"
-                onClick={onToggleStatus} disabled={statusBusy} aria-busy={statusBusy}>
-                <EventIcon name={active ? "pause-circle" : "check-circle"} />
-                {statusBusy ? "Saving…" : active ? "Set Inactive" : "Set Active"}
-              </button>
-            </div>
-          </footer>
-        ) : null}
-      </section>
-    </dialog>
+          {canEdit ? (
+            <footer className="event-component-sheet__footer">
+              {statusError ? <p className="event-component-sheet__error" role="alert">{statusError}</p> : null}
+              <div className="event-component-sheet__actions">
+                <button className="event-component-sheet__edit" type="button" onClick={onEdit} disabled={statusBusy}><EventIcon name="edit-3" />Edit</button>
+                <button className={`event-component-sheet__status ${active ? "is-inactive" : "is-active"}`} type="button"
+                  onClick={onToggleStatus} disabled={statusBusy} aria-busy={statusBusy}>
+                  <EventIcon name={active ? "pause-circle" : "check-circle"} />
+                  {statusBusy ? "Saving…" : active ? "Set Inactive" : "Set Active"}
+                </button>
+              </div>
+            </footer>
+          ) : null}
+        </section>
+      </dialog>
+      {photoOpen && photos.length ? <ComponentPhotoViewer photos={photos} name={component?.name || "Event component"} onClose={closePhoto} /> : null}
+    </>
   );
 }
 
@@ -856,7 +905,7 @@ export default function EventComponentsClient({ account, initialComponents, init
           statusError={statusError?.id === detail.id ? statusError.message : ""}
           onEdit={() => requestForm("edit", detail)}
           onDelete={() => { void import("./EventComponentsDialogs"); setDeleteTarget(detail); }}
-          onOpenPhotos={() => { void import("./EventComponentsDialogs"); setGalleryTarget(detail); }}
+          onOpenFiles={() => { void import("./EventComponentsDialogs"); setGalleryTarget({ ...detail, photoUrls: [] }); }}
         />
       ) : null}
 
