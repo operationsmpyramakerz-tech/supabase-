@@ -8,6 +8,7 @@ import {
   eventTeamDataError,
   listEventTeamAttendance,
   listEventTeamMembers,
+  readEventTeamMemberProfilePhoto,
   updateEventTeamAttendance,
   updateEventTeamMember,
   uploadEventTeamIdPhoto,
@@ -46,12 +47,19 @@ function text(value) {
   return String(value ?? "").trim();
 }
 
-export async function GET() {
+export async function GET(request) {
   const gate = await getDirectAccountGate(EVENT_ACCESS_PAGES);
   if (!gate.ok) return json({ ok: false, error: gate.error || "Authentication required." }, { status: gate.status || 503 });
   const viewGate = featureGate(gate, "events.team.view");
   if (!viewGate.ok) return json({ ok: false, error: viewGate.error }, { status: viewGate.status || 403 });
 
+  const selectedPhoto = new URL(request.url).searchParams.get("profilePhotoFor");
+  if (selectedPhoto !== null) {
+    // Request only this member's registered photo after the same directory view gate.
+    // Old installs without the photo column and missing or expired objects use initials.
+    const photoUrl = await readEventTeamMemberProfilePhoto(selectedPhoto).catch(() => "");
+    return json({ ok: true, photoUrl });
+  }
   try {
     const canManagePrivate = directPageMutationAccess(gate.account || {}, EVENT_ACCESS_PAGES) === true
       && featureGate(gate, "events.team.member_edit").ok;

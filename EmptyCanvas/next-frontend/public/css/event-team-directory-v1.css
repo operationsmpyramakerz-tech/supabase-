@@ -40,19 +40,9 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
 .team-directory-empty { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 138px; grid-column: 1/-1; border: 1px dashed var(--team-line); border-radius: 16px; background: var(--team-surface); color: var(--team-ink); text-align: center; }
 .team-directory-empty svg { width: 23px; height: 23px; color: var(--team-muted); }
 .team-directory-empty span { color: var(--team-muted); font-size: .8rem; }
-.team-directory-profile { width: min(calc(100% - 28px),440px); box-sizing: border-box; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--team-line); border-radius: 18px; background: var(--team-surface); color: var(--team-ink); }
-.team-directory-profile::backdrop { background: #11182778; }
-.team-directory-profile-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 15px; border-bottom: 1px solid var(--team-line); overflow-wrap: anywhere; }
-.team-directory-profile-head span { color: var(--team-muted); font-size: .77rem; font-weight: 700; }
-.team-directory-profile-head h2 { margin: 3px 0 0; font-size: 1.18rem; }
-.event-team-shell .team-directory-profile-head > button { flex-shrink: 0; min-width: 42px; padding: 0; }
-.team-directory-profile-body { padding: 14px 15px; }
-.team-directory-profile-body dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 8px; margin: 12px 0 0; overflow-wrap: anywhere; }
-.team-directory-profile-body dl > div { min-width: 0; border-radius: 9px; padding: 8px; background: var(--team-soft); }
-.team-directory-profile-body dt { color: var(--team-muted); font-size: .7rem; font-weight: 650; }
-.team-directory-profile-body dd { margin: 4px 0 0; font-size: .84rem; font-weight: 700; }
-.team-directory-profile-actions { padding: 13px 15px; border-top: 1px solid var(--team-line); }
-.event-team-shell :is(.team-directory-card,.team-directory-actions > button,.team-directory-profile-head > button):focus-visible { outline: 2px solid #d06a23; outline-offset: 2px; }
+.event-team-shell :is(.team-directory-card,.team-directory-actions > button,.team-directory-profile-head > button,.team-profile-menu summary,.team-directory-private summary):focus-visible {
+  outline: 2px solid #d06a23; outline-offset: 2px;
+}
 @media (min-width: 740px) {
   .team-directory-controls { grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; }
   .team-directory-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -63,32 +53,104 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   .team-directory-end > svg { display: none; }
 }
 
-.team-directory-private { margin-top: 12px; }
-.team-directory-private summary { cursor: pointer; color: var(--team-muted); font-size: .8rem; font-weight: 750; }
-
-/* Native dialog keeps focus, keyboard dismiss and permissions. Position the
-   top-layer sheet explicitly so other app-wide dialog styles cannot pin it up top. */
+/* An outer transparent zone lets the photo overlap the white sheet without
+   escaping the native dialog's focus or backdrop handling. */
 .event-team-shell dialog.team-directory-profile {
   position: fixed; inset: auto 0 0 !important; margin: 0 auto !important;
-  width: min(100%, 560px); max-width: 100%; max-height: min(82dvh, 740px);
-  overflow: hidden; border-radius: 22px 22px 0 0; overscroll-behavior: contain;
-  box-shadow: 0 -14px 50px #10182736;
+  width: min(100%, 540px); max-width: 100%;
+  max-height: min(calc(100dvh - 8px), 820px); padding: 34px 0 0;
+  box-sizing: border-box; overflow: hidden; border: 0; background: transparent;
+  color: var(--team-ink);
 }
 .event-team-shell dialog.team-directory-profile[open] {
   display: flex; flex-direction: column;
   animation: team-profile-slide-up .24s cubic-bezier(.22, 1, .36, 1) both;
 }
-.team-directory-profile-head, .team-directory-profile-actions { flex: 0 0 auto; }
-.team-directory-profile-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.team-directory-profile-actions,
-.team-directory-profile-body:last-child { padding-bottom: max(15px, calc(12px + env(safe-area-inset-bottom, 0px))); }
+.team-directory-profile::backdrop { background: #141c2a76; backdrop-filter: blur(2px); }
+.team-profile-sheet {
+  position: relative; display: flex; flex-direction: column; min-height: 0;
+  background: var(--team-surface); border-radius: 26px 26px 0 0; box-shadow: 0 -8px 24px #10182824;
+}
+.team-directory-profile-head {
+  position: relative; display: block; flex: 0 0 auto; text-align: center; padding: 42px 52px 15px;
+}
+.team-directory-profile-head h2 {
+  margin: 0; color: var(--team-ink); font-size: 1.22rem; line-height: 1.22; font-weight: 800;
+  letter-spacing: -.025em; overflow-wrap: anywhere;
+}
+.team-profile-avatar {
+  position: absolute; top: -31px; left: 50%; transform: translateX(-50%);
+  display: grid; place-items: center; width: 62px; height: 62px; box-sizing: border-box;
+  border: 3px solid var(--team-surface); border-radius: 50%; overflow: hidden;
+  background: var(--team-soft); color: var(--team-ink); font-size: 1.15rem; font-weight: 800;
+  box-shadow: 0 0 0 2px #16864f, 0 7px 15px #161d2b30;
+}
+.team-profile-avatar.is-inactive { box-shadow: 0 0 0 2px #c82f36, 0 7px 15px #161d2b30; }
+.team-profile-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.team-profile-avatar svg { width: 26px; height: 26px; }
+.event-team-shell .team-directory-profile-head > button,
+.team-profile-menu > summary {
+  display: grid; place-items: center; width: 42px; height: 42px;
+  padding: 0; border: 0; border-radius: 12px; background: transparent;
+  color: var(--team-ink); cursor: pointer;
+}
+.event-team-shell .team-directory-profile-head > button { position: absolute; top: 6px; right: 8px; }
+.team-profile-menu { position: absolute; top: 6px; left: 8px; z-index: 2; }
+.team-profile-menu summary, .team-directory-private summary { list-style: none; }
+.team-profile-menu summary::-webkit-details-marker,
+.team-directory-private summary::-webkit-details-marker { display: none; }
+.team-profile-menu > button {
+  position: absolute; top: 44px; left: 0;
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  min-height: 42px; white-space: nowrap; border: 1px solid var(--team-line);
+  border-radius: 12px; color: #b4232c; background: var(--team-surface);
+  box-shadow: 0 8px 24px #10182829; font: inherit; font-size: .84rem; font-weight: 750; cursor: pointer;
+}
+html:is([data-theme="dark"], .ops-theme-dark) .team-profile-menu > button { color: #ffa3a9; }
+.team-profile-menu svg, .team-directory-profile-head > button svg { width: 18px; height: 18px; }
+.team-directory-profile-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 15px 14px; }
+.team-profile-section, .team-directory-private { border: 1px solid var(--team-line); border-radius: 15px; }
+.team-profile-section + .team-profile-section, .team-directory-private { margin-top: 11px; }
+.team-profile-section h3 {
+  margin: 0; padding: 9px 10px 4px; color: var(--team-muted); font-size: .78rem; line-height: 1.4; font-weight: 750;
+}
+.team-directory-profile-body dl { margin: 0; padding: 0 10px; }
+.team-profile-field {
+  display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 10px;
+  min-height: 41px; padding: 5px 0;
+}
+.team-profile-field + .team-profile-field { border-top: 1px solid var(--team-line); }
+.team-profile-field dt { display: flex; align-items: center; gap: 8px; color: var(--team-muted); font-size: .76rem; font-weight: 700; }
+.team-profile-field dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; color: var(--team-ink); font-size: .78rem; font-weight: 750; }
+.team-profile-field .team-profile-empty-value { color: var(--team-muted); font-weight: 500; }
+.team-profile-field-icon {
+  display: grid; place-items: center; width: 27px; height: 27px; flex: none;
+  border-radius: 8px; background: var(--team-soft); color: var(--team-muted);
+}
+.team-profile-field-icon svg, .team-profile-chevron { width: 15px; height: 15px; }
+.team-profile-payment h3 { display: flex; align-items: center; gap: 8px; color: var(--team-ink); font-size: .85rem; }
+.team-profile-payment h3 .team-profile-field-icon { background: #ffead7; color: #a83f0a; }
+.team-profile-payment .team-profile-field { min-height: 33px; }
+.team-directory-private summary {
+  display: grid; align-items: center; grid-template-columns: 27px minmax(0,1fr) 16px;
+  gap: 8px; min-height: 43px; padding: 6px 10px; box-sizing: border-box;
+  color: var(--team-ink); font-size: .8rem; font-weight: 750; cursor: pointer;
+}
+.team-directory-private[open] dl { border-top: 1px solid var(--team-line); }
+.team-directory-private[open] .team-profile-chevron { transform: rotate(180deg); }
+.team-directory-profile-actions { flex: none; padding: 11px 15px; border-top: 1px solid var(--team-line); }
+.event-team-shell .team-directory-profile-actions > button { width: 100%; min-height: 44px; border-radius: 13px; }
+.team-directory-profile-actions, .team-directory-profile-body:last-child {
+  padding-bottom: max(15px, calc(12px + env(safe-area-inset-bottom, 0px)));
+}
 html:has(.team-directory-profile[open]) { overflow: hidden; }
 @keyframes team-profile-slide-up {
   from { transform: translateY(100%); }
   to { transform: none; }
 }
 @media (min-width: 769px) {
-  .event-team-shell dialog.team-directory-profile { bottom: 12px !important; max-width: calc(100% - 36px); border-radius: 22px; }
+  .event-team-shell dialog.team-directory-profile { bottom: 12px !important; max-width: calc(100% - 36px); }
+  .team-profile-sheet { border-radius: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .event-team-shell dialog.team-directory-profile[open] { animation: none; }

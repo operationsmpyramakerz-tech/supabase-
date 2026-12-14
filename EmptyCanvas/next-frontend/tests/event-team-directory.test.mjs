@@ -27,7 +27,7 @@ test("role tabs, quick profile, and registration coexist with no legacy table", 
   assert.match(client, /<ConnectedOrderStatusTabs/);
   assert.match(client, /Registration link/);
   assert.match(client, /role="tabpanel"/);
-  assert.match(client, /canUpdateMember && \(selected.nationalId/);
+  assert.match(client, /canUpdateMember && selected.nationalId/);
   assert.doesNotMatch(client, /<table/);
 });
 
@@ -50,4 +50,23 @@ test("the member profile remains a native modal laid out from the lower edge", (
   assert.match(css, /animation: team-profile-slide-up/);
   assert.match(css, /overflow-y: auto; overscroll-behavior: contain/);
   assert.match(css, /prefers-reduced-motion: reduce/);
+});
+
+test("photos are loaded per selected member behind the directory gate, without exposing ID documents", () => {
+  const api = source("app/api/events/team/route.js");
+  const data = source("lib/event-team-data.js");
+  assert.match(api, /featureGate\(gate, "events.team.view"\)[\s\S]*?if \(!viewGate.ok\) return[\s\S]*?searchParams.get\("profilePhotoFor"\)[\s\S]*?readEventTeamMemberProfilePhoto\(selectedPhoto\)/);
+  assert.match(api, /"Cache-Control": "private, no-store"/);
+  assert.match(data, /selectById\(teamTable\(\), cleanId, \{ select: "profile_photo_path" \}\)[\s\S]*?eventTeamProfilePhotoUrl\(member\?\.profile_photo_path\)/);
+  assert.doesNotMatch(TEAM_MEMBER_DIRECTORY_COLUMNS, /profile_photo_path/);
+  assert.match(source("lib/event-team-profile-photo.js"), /assertPrivateStorageBucket\(BUCKET\)[\s\S]*?expiresIn: 180/);
+});
+
+test("profile shows payment separately only to existing authorized editors", () => {
+  const client = source("components/events/EventTeamClient.jsx");
+  assert.match(client, /canUpdateMember \? <section[^>]+aria-label="Payment details"[\s\S]*?selected.instapay[\s\S]*?selected.wallet/);
+  assert.match(client, /canUpdateMember && selected.nationalId[\s\S]*?Identity details/);
+  assert.match(client, /label="Experience"[^>]*>\{selected.station\}/);
+  assert.match(client, /<MemberProfileAvatar member=\{selected\}/);
+  assert.match(client, /canDeleteMember \? <details className="team-profile-menu"/);
 });

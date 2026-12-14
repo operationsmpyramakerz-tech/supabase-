@@ -2,7 +2,7 @@ import { TEAM_MEMBER_DIRECTORY_COLUMNS, teamMemberDirectoryView } from "./event-
 import "server-only";
 
 import { deleteById, insert, select, selectById, updateById, uploadStorageObject } from "./supabase-rest";
-import { removeEventTeamProfilePhoto } from "./event-team-profile-photo";
+import { eventTeamProfilePhotoUrl, removeEventTeamProfilePhoto } from "./event-team-profile-photo";
 import { parseEventTeamIdImage } from "./event-team-public-image-policy.mjs";
 
 const TEAM_ROLES = new Set(["instructor", "usher", "organizer"]);
@@ -187,6 +187,13 @@ function attendanceWriteRow(body = {}, account = {}) {
     notes: longText(body?.notes, 3000) || null,
     updated_by_user_id: memberIdFromAccount(account),
   };
+}
+
+export async function readEventTeamMemberProfilePhoto(id) {
+  const cleanId = uuid(id);
+  if (!cleanId) return "";
+  const member = await selectById(teamTable(), cleanId, { select: "profile_photo_path" });
+  return eventTeamProfilePhotoUrl(member?.profile_photo_path);
 }
 
 export async function listEventTeamMembers({ canManagePrivate = false } = {}) {

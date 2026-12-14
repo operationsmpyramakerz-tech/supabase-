@@ -31,8 +31,50 @@ function MemberStatus({ member }) {
   return <span className={`team-directory-status${inactive ? " is-inactive" : ""}`}>{inactive ? "Inactive" : "Active"}</span>;
 }
 
-function ProfileField({ label, children }) {
-  return <div><dt>{label}</dt><dd>{children || "—"}</dd></div>;
+function ProfileField({ icon, label, children, empty = "Not provided" }) {
+  return (
+    <div className="team-profile-field">
+      <dt>{icon ? <span className="team-profile-field-icon"><EventIcon name={icon} /></span> : null}{label}</dt>
+      <dd className={children ? "" : "team-profile-empty-value"} dir="auto">{children || empty}</dd>
+    </div>
+  );
+}
+
+function WalletIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M20 8H5a2 2 0 0 1 0-4l13-2v6M3 6v13a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1Z" />
+    <path d="M21 12h-5a2 2 0 0 0 0 4h5m-4-2h.01" />
+  </svg>;
+}
+
+function MemberProfileAvatar({ member }) {
+  const [photoUrl, setPhotoUrl] = useState("");
+  const initials = text(member.name).split(/\s+/).filter(Boolean).slice(0, 2)
+    .map(word => Array.from(word)[0]).join("").toUpperCase();
+  const inactive = member.isActive === false;
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetch(`/next/api/events/team?profilePhotoFor=${encodeURIComponent(member.id)}`, {
+      signal: request.signal,
+      cache: "no-store",
+    }).then(response => response.ok ? response.json() : null)
+      .then(result => {
+        if (!request.signal.aborted && typeof result?.photoUrl === "string" && /^https?:\/\//i.test(result.photoUrl)) {
+          setPhotoUrl(result.photoUrl);
+        }
+      })
+      .catch(() => {});
+    return () => request.abort();
+  }, [member.id]);
+
+  return (
+    <div className={`team-profile-avatar${inactive ? " is-inactive" : ""}`} role="img"
+      aria-label={inactive ? "Profile photo, inactive member" : "Profile photo, active member"}>
+      {photoUrl ? <img src={photoUrl} alt="" referrerPolicy="no-referrer" onError={() => setPhotoUrl("")} />
+        : initials || <EventIcon name="user" />}
+    </div>
+  );
 }
 
 function Toast({ toast, onClose }) {
@@ -196,33 +238,56 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
       <dialog className="team-directory-profile" ref={profile} onClose={() => setProfileId(null)} aria-labelledby="team-directory-profile-name"
         onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
 
-        {selected ? <>
+        {selected ? <div className="team-profile-sheet" key={selected.id}>
           <div className="team-directory-profile-head">
-            <div><span>{ROLE_LABELS[selected.role] || "Team member"}</span><h2 id="team-directory-profile-name">{selected.name || "Unnamed member"}</h2></div>
+            <MemberProfileAvatar member={selected} />
+            {canDeleteMember ? <details className="team-profile-menu">
+              <summary aria-label="More member actions"><EventIcon name="more-horizontal" /></summary>
+              <button type="button" onClick={() => { profile.current.close(); deleteMember(selected); }}>
+                <EventIcon name="trash-2" /> Delete member
+              </button>
+            </details> : null}
+            <h2 id="team-directory-profile-name" dir="auto">{selected.name || "Unnamed member"}</h2>
             <button type="button" aria-label="Close profile" onClick={() => profile.current.close()}><EventIcon name="x" /></button>
           </div>
           <div className="team-directory-profile-body">
-            <MemberStatus member={selected} />
-            <dl>
-              <ProfileField label="Governorate">{selected.governorate}</ProfileField>
-              <ProfileField label="Station">{selected.station}</ProfileField>
-              <ProfileField label="Phone">{selected.phone}</ProfileField>
-              <ProfileField label="Email">{selected.email}</ProfileField>
-            </dl>
-            {canUpdateMember && (selected.nationalId || selected.instapay || selected.wallet) ? <details className="team-directory-private">
-              <summary>Identity &amp; payment details</summary>
+            <section className="team-profile-section" aria-label="Work profile">
+              <h3>Work profile</h3>
               <dl>
-                <ProfileField label="ID number">{selected.nationalId}</ProfileField>
-                <ProfileField label="InstaPay">{selected.instapay}</ProfileField>
-                <ProfileField label="Wallet">{selected.wallet}</ProfileField>
+                <ProfileField label="Governorate" icon="map-pin">{selected.governorate}</ProfileField>
+                {/* The registration field named station stores the member's experience. */}
+                <ProfileField label="Experience" icon="briefcase">{selected.station}</ProfileField>
               </dl>
+            </section>
+            <section className="team-profile-section" aria-label="Contact details">
+              <h3>Contact details</h3>
+              <dl>
+                <ProfileField label="Phone" icon="phone">{selected.phone}</ProfileField>
+                <ProfileField label="Email" icon="mail">{selected.email}</ProfileField>
+              </dl>
+            </section>
+            {canUpdateMember ? <section className="team-profile-section team-profile-payment" aria-label="Payment details">
+              <h3><span className="team-profile-field-icon"><WalletIcon /></span>Payment details</h3>
+              <dl>
+                <ProfileField label="InstaPay">{selected.instapay}</ProfileField>
+                <ProfileField label="Mobile wallet">{selected.wallet}</ProfileField>
+              </dl>
+            </section> : null}
+            {canUpdateMember && selected.nationalId ? <details className="team-directory-private">
+              <summary>
+                <span className="team-profile-field-icon"><EventIcon name="lock" /></span>
+                Identity details
+                <EventIcon name="chevron-down" className="team-profile-chevron" />
+              </summary>
+              <dl><ProfileField label="ID number">{selected.nationalId}</ProfileField></dl>
             </details> : null}
           </div>
-          {canUpdateMember || canDeleteMember ? <div className="team-directory-actions team-directory-profile-actions">
-            {canUpdateMember ? <button type="button" className="team-directory-primary" onClick={() => { profile.current.close(); openMemberEdit(selected); }}>Edit profile</button> : null}
-            {canDeleteMember ? <button type="button" onClick={() => { profile.current.close(); deleteMember(selected); }}>Delete member</button> : null}
+          {canUpdateMember ? <div className="team-directory-actions team-directory-profile-actions">
+            <button type="button" className="team-directory-primary" onClick={() => { profile.current.close(); openMemberEdit(selected); }}>
+              <EventIcon name="edit-3" /> Edit profile
+            </button>
           </div> : null}
-        </> : null}
+        </div> : null}
       </dialog>
 
       {memberDialog ? (
