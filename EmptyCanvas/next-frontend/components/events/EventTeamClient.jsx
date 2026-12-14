@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import EventIcon from "./EventIcon";
 import EventsAddDock from "./EventsAddDock";
-import { matchesTeamMember } from "../../lib/event-team-directory.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const EventTeamMemberDialog = dynamic(() => import("./EventTeamDialogs").then((module) => module.EventTeamMemberDialog), { ssr: false });
@@ -15,9 +14,67 @@ function text(value) {
   return String(value ?? "").trim();
 }
 
-function MemberStatus({ member }) {
+function memberInitials(name) {
+  return text(name).split(/\s+/).filter(Boolean).slice(0, 2)
+    .map(word => Array.from(word)[0]).join("").toUpperCase();
+}
+
+function useMemberPhoto(member, enabled = true) {
+  const [photo, setPhoto] = useState(null);
+  useEffect(() => {
+    if (!enabled || !member.id) return undefined;
+    const request = new AbortController();
+    fetch(`/next/api/events/team?profilePhotoFor=${encodeURIComponent(member.id)}`, {
+      signal: request.signal,
+      cache: "no-store",
+    }).then(response => response.ok ? response.json() : null)
+      .then(result => {
+        if (!request.signal.aborted && typeof result?.photoUrl === "string" && /^https?:\/\//i.test(result.photoUrl)) {
+          setPhoto({ member, url: result.photoUrl });
+        }
+      })
+      .catch(() => {});
+    return () => request.abort();
+  }, [member, enabled]);
+
+  return [photo?.member === member ? photo.url : "", () => setPhoto(null)];
+}
+
+function MemberDirectoryCard({ member, onOpen }) {
+  const card = useRef(null);
+  const [nearViewport, setNearViewport] = useState(false);
+  const [photoUrl, clearPhoto] = useMemberPhoto(member, nearViewport);
   const inactive = member.isActive === false;
-  return <span className={`team-directory-status${inactive ? " is-inactive" : ""}`}>{inactive ? "Inactive" : "Active"}</span>;
+  const name = member.name || "Unnamed member";
+
+  useEffect(() => {
+    if (!card.current || typeof IntersectionObserver !== "function") return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      setNearViewport(true);
+      observer.disconnect();
+    }, { rootMargin: "140px 0px" });
+    observer.observe(card.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <button ref={card} type="button" className="team-directory-card" aria-haspopup="dialog"
+      aria-label={`${name}, ${inactive ? "inactive" : "active"} member`}
+      onClick={() => onOpen(member.id)}>
+      <span className={`team-directory-avatar${inactive ? " is-inactive" : ""}`} aria-hidden="true">
+        {photoUrl ? <img src={photoUrl} alt="" referrerPolicy="no-referrer" onError={clearPhoto} />
+          : memberInitials(member.name) || <EventIcon name="user" />}
+      </span>
+      <strong className="team-directory-name" dir="auto">{name}</strong>
+      {member.governorate || member.station ? (
+        <span className="team-directory-meta">
+          {member.governorate ? <span><EventIcon name="map-pin" /><span dir="auto">{member.governorate}</span></span> : null}
+          {member.station ? <span><EventIcon name="briefcase" /><span dir="auto">{member.station}</span></span> : null}
+        </span>
+      ) : null}
+    </button>
+  );
 }
 
 function ProfileField({ icon, label, children, empty = "Not provided" }) {
@@ -37,32 +94,16 @@ function WalletIcon() {
 }
 
 function MemberProfileAvatar({ member, onViewPhoto }) {
-  const [photoUrl, setPhotoUrl] = useState("");
-  const initials = text(member.name).split(/\s+/).filter(Boolean).slice(0, 2)
-    .map(word => Array.from(word)[0]).join("").toUpperCase();
+  const [photoUrl, clearPhoto] = useMemberPhoto(member);
+  const initials = memberInitials(member.name);
   const inactive = member.isActive === false;
-
-  useEffect(() => {
-    const request = new AbortController();
-    fetch(`/next/api/events/team?profilePhotoFor=${encodeURIComponent(member.id)}`, {
-      signal: request.signal,
-      cache: "no-store",
-    }).then(response => response.ok ? response.json() : null)
-      .then(result => {
-        if (!request.signal.aborted && typeof result?.photoUrl === "string" && /^https?:\/\//i.test(result.photoUrl)) {
-          setPhotoUrl(result.photoUrl);
-        }
-      })
-      .catch(() => {});
-    return () => request.abort();
-  }, [member.id]);
 
   const className = `team-profile-avatar${inactive ? " is-inactive" : ""}`;
   const status = inactive ? "inactive member" : "active member";
   if (photoUrl) return (
     <button type="button" className={className} aria-label={`Enlarge profile photo, ${status}`}
       onClick={() => onViewPhoto(photoUrl)}>
-      <img src={photoUrl} alt="" referrerPolicy="no-referrer" onError={() => setPhotoUrl("")} />
+      <img src={photoUrl} alt="" referrerPolicy="no-referrer" onError={clearPhoto} />
     </button>
   );
   return (
@@ -105,7 +146,6 @@ function Toast({ toast, onClose }) {
 }
 
 export default function EventTeamClient({ account, initialMembers = [], bootstrapError = "", canMutateTeam = false }) {
-  const [query, setQuery] = useState("");
   const [members, setMembers] = useState(Array.isArray(initialMembers) ? initialMembers : []);
   const [memberDialog, setMemberDialog] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -123,22 +163,6 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
   useEffect(() => {
     if (profileId && profile.current && !profile.current.open) profile.current.showModal();
   }, [profileId]);
-
-  useEffect(() => {
-    const input = document.querySelector(".classic-app-shell .main-header .searchbar input");
-    if (!input) return undefined;
-    input.value = "";
-    input.placeholder = "Search members...";
-    const handle = (event) => setQuery(event.target.value || "");
-    input.addEventListener("input", handle);
-    return () => {
-      input.removeEventListener("input", handle);
-      input.value = "";
-      input.placeholder = "Search";
-    };
-  }, []);
-
-  const filteredMembers = useMemo(() => members.filter(member => matchesTeamMember(member, query)), [members, query]);
 
   function requireEdit() {
     if (canEdit) return true;
@@ -190,11 +214,6 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
     setMembers((current) => editing
       ? current.map((item) => text(item?.id) === text(saved.id) ? saved : item)
       : [saved, ...current]);
-    if (!editing) {
-      setQuery("");
-      const input = document.querySelector(".classic-app-shell .main-header .searchbar input");
-      if (input) input.value = "";
-    }
     setToast({ type: "success", title: "Event Team", message: editing ? "Team member updated." : "Team member added." });
   }
 
@@ -213,29 +232,21 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
       ) : null}
 
       <div className="team-directory-controls">
-        <h2 className="team-directory-heading">Members <span>({members.length})</span></h2>
+        <h2 className="team-directory-heading">Members <span>{members.length}</span></h2>
         <div className="team-directory-actions">
-          <button type="button" onClick={copyPublicLink}><EventIcon name="external-link" /> Registration link</button>
+          <button type="button" className="team-registration-button" onClick={copyPublicLink} title="Copy registration link">
+            <span className="team-registration-icon"><EventIcon name="link" /></span>
+            Registration link
+          </button>
           {canCreateMember ? <EventsAddDock onCreate={openAdd} singleActionLabel="Add member" /> : null}
         </div>
       </div>
 
       <section id="event-team-directory" className="team-directory-list" aria-label="Team members">
-        {filteredMembers.map(member => (
-          <button key={member.id} type="button" className="team-directory-card" aria-haspopup="dialog"
-            onClick={() => setProfileId(member.id)}>
-            <span className="team-directory-avatar"><EventIcon name="user" /></span>
-            <span className="team-directory-main">
-              <strong>{member.name || "Unnamed member"}</strong>
-              {member.governorate ? <span>{member.governorate}</span> : null}
-              {member.station ? <span className="team-directory-station">{member.station}</span> : null}
-            </span>
-            <span className="team-directory-end"><MemberStatus member={member} /><EventIcon name="chevron-right" /></span>
-          </button>
-        ))}
-        {!filteredMembers.length && !bootstrapError ? <div className="team-directory-empty" role="status">
-          <EventIcon name="user" /><strong>{query.trim() ? "No matching members" : "No members yet"}</strong>
-          <span>{query.trim() ? "Try a different search." : "Registered members will appear here."}</span>
+        {members.map(member => <MemberDirectoryCard key={member.id} member={member} onOpen={setProfileId} />)}
+        {!members.length && !bootstrapError ? <div className="team-directory-empty" role="status">
+          <EventIcon name="user" /><strong>No members yet</strong>
+          <span>Registered members will appear here.</span>
         </div> : null}
       </section>
 

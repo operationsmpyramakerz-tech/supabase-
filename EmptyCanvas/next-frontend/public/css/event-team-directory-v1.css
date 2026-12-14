@@ -7,36 +7,64 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   --team-ink: #eef2f8; --team-muted: #adbacd; --team-surface: #191f2a; --team-line: #364051;
   --team-soft: #252c39; --team-action: #edf2f9; --team-action-ink: #111827;
 }
-.team-directory-controls { display: grid; gap: 10px; margin-bottom: 14px; min-width: 0; }
-.team-directory-heading { margin: 0; color: var(--team-ink); font-size: 1rem; }
-.team-directory-heading span { color: var(--team-muted); font-size: .82rem; font-weight: 650; }
-.team-directory-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.event-team-shell .team-directory-actions > button,
-.event-team-shell .team-directory-profile-head > button:not(.team-profile-avatar) {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 42px; padding: 0 12px; border: 1px solid var(--team-line); border-radius: 12px;
-  background: var(--team-surface); color: var(--team-ink); font: inherit;
-  font-size: .81rem; font-weight: 750; cursor: pointer;
+.team-directory-controls {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 9px; margin-bottom: 18px; min-width: 0;
 }
-.team-directory-actions svg, .team-directory-profile-head button:not(.team-profile-avatar) svg { width: 17px; height: 17px; flex: 0 0 auto; }
-.event-team-shell .team-directory-actions > .team-directory-primary { background: var(--team-action); color: var(--team-action-ink); border-color: var(--team-action); }
-.team-directory-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; }
+.team-directory-heading {
+  display: flex; align-items: center; gap: 8px; margin: 0;
+  color: var(--team-ink); font-size: clamp(1.05rem, 5vw, 1.4rem); font-weight: 800;
+}
+.team-directory-heading span {
+  display: inline-grid; place-items: center; min-width: 25px; min-height: 25px; padding: 0 5px;
+  box-sizing: border-box; border-radius: 100px; background: #ffecdc; color: #a63f06;
+  font-size: .7rem; font-weight: 800;
+}
+.team-directory-actions { display: flex; align-items: center; }
+.event-team-shell .team-directory-actions > .team-registration-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; max-width: 100%; padding: 5px 11px 5px 7px; box-sizing: border-box;
+  border: 1px solid #222630; border-radius: 13px; background: #181b23; color: #fff;
+  box-shadow: 0 3px 0 #14182124; font: inherit; font-size: .74rem; font-weight: 750; cursor: pointer;
+}
+.event-team-shell .team-directory-actions > .team-registration-button:hover { background: #292e39; }
+.event-team-shell .team-directory-actions > .team-registration-button:active { box-shadow: none; }
+.team-registration-icon {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px;
+  border-radius: 8px; background: #3c2b25; color: #ff9a50;
+}
+.team-registration-icon svg { width: 17px; height: 17px; }
+.team-directory-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .event-team-shell .team-directory-card {
-  display: grid; grid-template-columns: 42px minmax(0,1fr) auto; align-items: center; gap: 10px;
-  width: 100%; min-height: 82px; min-width: 0; padding: 11px; box-sizing: border-box;
+  position: relative; display: grid; justify-items: center; align-content: start; gap: 10px;
+  width: 100%; min-width: 0; min-height: 110px; margin: 34px 0 0;
+  padding: 43px 14px 14px; box-sizing: border-box; overflow: visible;
   background: var(--team-surface); color: var(--team-ink); border: 1px solid var(--team-line);
-  border-radius: 16px; text-align: start; box-shadow: 0 3px 12px #11182706; font: inherit; cursor: pointer;
+  border-radius: 20px; text-align: center; box-shadow: 0 3px 0 #151c2d0b; font: inherit; cursor: pointer;
 }
-.team-directory-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: #344b79; background: #e8eefb; }
-.team-directory-avatar svg { width: 22px; height: 22px; }
-.team-directory-main { display: grid; justify-items: start; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
-.team-directory-main strong { color: var(--team-ink); font-size: .96rem; line-height: 1.2; }
-.team-directory-main > span { color: var(--team-muted); font-size: .73rem; font-weight: 640; }
-.team-directory-main > .team-directory-station { border-radius: 6px; background: var(--team-soft); padding: 2px 6px; }
-.team-directory-end { display: flex; align-items: center; gap: 3px; }
-.team-directory-end svg { width: 16px; height: 16px; color: var(--team-muted); }
-.team-directory-status { display: inline-block; border-radius: 999px; padding: 3px 7px; background: #dcf6e7; color: #15633e; font-weight: 750; font-size: .67rem; line-height: 1.35; }
-.team-directory-status.is-inactive { background: var(--team-soft); color: var(--team-muted); }
+.event-team-shell .team-directory-card:hover { border-color: #db8c58; }
+.team-directory-avatar {
+  position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%);
+  display: grid; place-items: center; width: 66px; height: 66px; box-sizing: border-box;
+  border: 2px solid #17734c; border-radius: 50%; padding: 3px; overflow: hidden;
+  background: var(--team-soft); color: var(--team-ink); font-size: 1rem; font-weight: 800;
+  box-shadow: 0 0 0 4px var(--team-soft);
+}
+.team-directory-avatar.is-inactive { border-color: #b32f40; }
+.team-directory-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.team-directory-avatar svg { width: 24px; height: 24px; }
+.team-directory-name { color: var(--team-ink); font-size: 1.06rem; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.team-directory-meta {
+  display: flex; align-items: stretch; justify-content: center; width: 100%; min-width: 0;
+  box-sizing: border-box; padding: 6px 3px; border-radius: 12px;
+  background: var(--team-soft); color: var(--team-muted); font-size: .75rem; font-weight: 675;
+}
+.team-directory-meta > span {
+  display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0;
+  min-width: 0; padding: 3px 5px; overflow-wrap: anywhere;
+}
+.team-directory-meta > span + span { border-inline-start: 1px solid var(--team-line); }
+.team-directory-meta svg { width: 15px; height: 15px; flex: none; }
 .team-directory-empty { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 138px; grid-column: 1/-1; border: 1px dashed var(--team-line); border-radius: 16px; background: var(--team-surface); color: var(--team-ink); text-align: center; }
 .team-directory-empty svg { width: 23px; height: 23px; color: var(--team-muted); }
 .team-directory-empty span { color: var(--team-muted); font-size: .8rem; }
@@ -44,13 +72,11 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   outline: 2px solid #d06a23; outline-offset: 2px;
 }
 @media (min-width: 740px) {
-  .team-directory-controls { grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; }
-  .team-directory-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .team-directory-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 360px) {
-  .event-team-shell .team-directory-card { grid-template-columns: 34px minmax(0,1fr) auto; gap: 7px; padding: 8px; }
-  .team-directory-avatar { width: 34px; height: 36px; }
-  .team-directory-end > svg { display: none; }
+  .event-team-shell .team-directory-card { padding-inline: 10px; }
+  .team-directory-meta > span { gap: 4px; }
 }
 
 /* The native dialog is the painted bottom sheet again. A transparent dialog
@@ -112,7 +138,7 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   box-shadow: 0 8px 24px #10182829; font: inherit; font-size: .84rem; font-weight: 750; cursor: pointer;
 }
 html:is([data-theme="dark"], .ops-theme-dark) .team-profile-menu > button { color: #ffa3a9; }
-.team-profile-menu svg, .team-directory-profile-head > button:not(.team-profile-avatar) svg { width: 18px; height: 18px; }
+.team-profile-menu svg, .team-directory-profile-head > button:not(.team-profile-avatar) svg { width: 18px; height: 18px; flex: none; }
 .team-directory-profile-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 15px 14px; }
 .team-profile-section { border: 1px solid var(--team-line); border-radius: 15px; }
 .team-profile-section + .team-profile-section { margin-top: 11px; }

@@ -98,7 +98,7 @@ test("the profile action has breathing room inside the sheet and the larger avat
   assert.match(css, /\.team-directory-profile-actions \{[^}]+flex: none; padding: 9px 15px 12px;/);
   assert.match(css, /\.team-profile-avatar \{[^}]+top: -38px;[^}]+width: 76px; height: 76px;/);
   assert.match(css, /\.team-directory-profile-head \{[^}]+padding: 50px 52px 15px;/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=7/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=8/);
 });
 
 test("the public account and staff records do not assign a permanent role", () => {
@@ -116,4 +116,28 @@ test("the public account and staff records do not assign a permanent role", () =
   for (const oldRole of ["instructor", "usher", "organizer"]) {
     assert.match(source(`app/event-team/join/${oldRole}/page.jsx`), /from "\.\.\/page"/);
   }
+});
+
+test("the entire Event Team card opens the member, with no search, tabs, status label, or arrow", () => {
+  const client = source("components/events/EventTeamClient.jsx");
+  assert.doesNotMatch(client, /Search members|filteredMembers|MemberStatus|team-directory-end|chevron-right|ConnectedOrderStatusTabs/);
+  assert.match(client, /className="team-directory-card" aria-haspopup="dialog"[\s\S]*?onClick=\{\(\) => onOpen\(member.id\)\}/);
+  assert.match(client, /member.isActive === false[\s\S]*?team-directory-avatar/);
+  assert.match(client, /team-directory-meta[\s\S]*?member.governorate[\s\S]*?member.station/);
+  assert.match(source("components/AppShell.jsx"), /activePath !== "\/next\/event-team" \? <HeaderSearch/);
+});
+
+test("portrait requests are scoped to near-visible cards and the current profile", () => {
+  const client = source("components/events/EventTeamClient.jsx");
+  assert.match(client, /useMemberPhoto\(member, nearViewport\)/);
+  assert.match(client, /new IntersectionObserver[\s\S]*?if \(!entry\?\.isIntersecting\) return;[\s\S]*?setNearViewport\(true\)/);
+  assert.match(client, /return \(\) => request.abort\(\)/);
+  assert.match(client, /referrerPolicy="no-referrer" onError=\{clearPhoto\}/);
+});
+
+test("registration button keeps copying the existing public URL", () => {
+  const client = source("components/events/EventTeamClient.jsx");
+  assert.match(client, /className="team-registration-button" onClick=\{copyPublicLink\}/);
+  assert.match(client, /window.location.origin.*\/next\/event-team\/join/);
+  assert.match(client, /navigator\.clipboard\.writeText\(url\)/);
 });

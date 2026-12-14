@@ -282,7 +282,7 @@ export default function AppShell({
                 <div className="dash-title"><PageTitleChevron title={title} activePath={activePath} /></div>
               </div>
               <div className="right topbar-right">
-                <HeaderSearch title={title} />
+                {activePath !== "/next/event-team" ? <HeaderSearch title={title} /> : null}
                 {featureAllowed(account, "notifications.view") ? <NotificationsBell classic canManageRead={featureAllowed(account, "notifications.read_manage")} /> : null}
                 <UserProfileMenu account={account} />
               </div>
