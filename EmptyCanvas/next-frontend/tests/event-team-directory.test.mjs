@@ -166,3 +166,14 @@ test("only the internal Add modal uses the registration layout while keeping its
   assert.match(source("app/event-team/page.jsx"), /event-team-public\.css[^"]+"[^\n]+event-team-add-v1\.css/);
   assert.match(source("public/css/event-team-add-v1.css"), /100dvh[^;]+;[\s\S]*?overflow: auto;[\s\S]*?overscroll-behavior: contain/);
 });
+
+test("Add Member is flush to the bottom and spans the mobile viewport independently of the dock", () => {
+  const css = source("public/css/event-team-add-v1.css");
+  assert.match(css, /\.event-team-modal-overlay\.event-team-add-overlay \{[^}]*align-items: flex-end;[^}]*padding: 0 !important;/);
+  assert.match(css, /\.event-team-add-overlay\) .ops-mobile-dock-quick-open \{[^}]*visibility: hidden !important;/);
+  assert.match(css, /border-radius: 26px 26px 0 0;[^}]*animation: team-profile-slide-up/);
+  assert.match(css, /padding-bottom: calc\(19px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  assert.match(css, /max-width: 768px[^}]*\.events-modal\.event-team-add-modal \{ width: 100%; max-width: none;/);
+  assert.match(css, /prefers-reduced-motion: reduce[^}]*animation: none;/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=2/);
+});
