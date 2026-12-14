@@ -117,10 +117,33 @@ function ModernDropdown({ value, options = [], onChange, disabled = false, ariaL
   );
 }
 
+function ComponentFormSection({ collapsed, title, icon, children }) {
+  if (!collapsed) return <div className="component-form-group-transparent">{children}</div>;
+  return (
+    <details className="component-add-disclosure">
+      <summary>
+        <span className="component-add-disclosure-icon"><EventIcon name={icon} /></span>
+        <span>{title}</span>
+        <EventIcon name="chevron-down" className="component-add-disclosure-chevron" />
+      </summary>
+      <div className="component-add-disclosure-content">{children}</div>
+    </details>
+  );
+}
+
 export function ComponentFormModal({ mode, form, categories, busy, error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
   const titleId = useId();
-  if (!mode) return null;
+  const closeRef = useRef(null);
   const creating = mode === "create";
+  useEffect(() => {
+    if (!creating) return;
+    const lastFocused = document.activeElement;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (lastFocused instanceof HTMLElement && lastFocused.isConnected) lastFocused.focus({ preventScroll: true });
+    };
+  }, [creating]);
+  if (!mode) return null;
   const external = form.ownershipType === "external_rental";
   const unitCost = Math.max(0, number(form.operatingCost)) + (external ? Math.max(0, number(form.rentalCost)) : 0);
   const isNewCategory = form.category === "__new__";
@@ -130,25 +153,47 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
   const assetCount = photos.length + attachments.length;
 
   return (
-    <div className="events-modal-overlay next-modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <form className={`events-modal events-modal--form next-modal next-event-component-form${creating ? " is-create" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit}>
+    <div className={`events-modal-overlay next-modal-layer${creating ? " event-component-add-overlay" : ""}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <form className={`events-modal events-modal--form next-modal next-event-component-form${creating ? " is-create" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={onSubmit}
+        onInvalidCapture={creating ? (event) => {
+          const section = event.target.closest("details");
+          if (section) section.open = true;
+        } : undefined}
+        onKeyDown={creating ? (event) => {
+          if (event.key === "Escape" && !busy) {
+            event.preventDefault();
+            onClose();
+          }
+          if (event.key === "Tab") {
+            const buttons = [...event.currentTarget.querySelectorAll("button:not([disabled]), input:not([type=hidden]):not([disabled]), textarea, summary")]
+              .filter((element) => element.getClientRects().length > 0);
+            const first = buttons.at(0);
+            const last = buttons.at(-1);
+            if (event.shiftKey && event.target === first && last) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && event.target === last && first) {
+              event.preventDefault();
+              first.focus();
+            }
+          }
+        } : undefined}>
         <header className="events-modal__header next-events-modal-head next-event-component-form-head">
           <div className="next-event-component-form-title">
             <span className="next-event-component-form-icon"><EventIcon name="box" /></span>
             <h2 id={titleId}>{creating ? "Add Event Component" : "Edit Event Component"}</h2>
           </div>
-          <button type="button" className="events-modal__close next-modal-close" onClick={onClose} disabled={busy} aria-label="Close">×</button>
+          <button type="button" className="events-modal__close next-modal-close" ref={closeRef} onClick={onClose} disabled={busy} aria-label="Close">{creating ? <EventIcon name="x" /> : "×"}</button>
         </header>
 
         <div className="next-event-component-form-grid">
           <div className={creating ? "component-add-section" : "component-form-group-transparent"}>
-          {creating ? <h3 className="component-add-section__title"><EventIcon name="box" />Component details</h3> : null}
           <label className="next-field wide">
             <span>Component name *</span>
-            <input value={form.name} maxLength={180} onChange={(event) => onChange("name", event.target.value)} placeholder="Example: 3m × 1m branded backdrop" required autoFocus />
+            <input value={form.name} maxLength={180} onChange={(event) => onChange("name", event.target.value)} placeholder={creating ? "e.g. Branded backdrop" : "Example: 3m × 1m branded backdrop"} required autoFocus={!creating} />
           </label>
 
-          <div className={creating ? "events-field next-field wide" : "events-field next-field"}>
+          {!creating ? <div className="events-field next-field">
             <span>Category *</span>
             <ModernDropdown
               value={form.category}
@@ -156,7 +201,7 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
               ariaLabel="Event component category"
               options={[...categories.map((item) => ({ value: item.code, label: item.label })), ...(!categories.some(({ code }) => code === "other") ? [{ value: "other", label: "Other" }] : []), { value: "__new__", label: "+ Add a new category", special: true }]}
             />
-          </div>
+          </div> : null}
 
           <label className="events-field next-field">
             <span>Default quantity</span>
@@ -170,7 +215,7 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
             </label>
           ) : null}
 
-          <div className="events-field next-field">
+          {!creating ? <div className="events-field next-field">
             <span>Source type *</span>
             <ModernDropdown
               value={form.ownershipType}
@@ -181,7 +226,7 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
                 { value: "external_rental", label: "External Rental" },
               ]}
             />
-          </div>
+          </div> : null}
 
           {!creating ? <>
           <label className="events-field next-field">
@@ -204,8 +249,7 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
           </> : null}
           </div>
 
-          <div className={creating ? "component-add-section" : "component-form-group-transparent"}>
-          {creating ? <h3 className="component-add-section__title"><EventIcon name="file-text" />Description & reference</h3> : null}
+          <ComponentFormSection collapsed={creating} title="Description & reference" icon="file-text">
           <label className="next-field wide">
             <span>Supplier or reference link</span>
             <input type="url" value={form.linkUrl} maxLength={1000} onChange={(event) => onChange("linkUrl", event.target.value)} placeholder="https://..." />
@@ -216,9 +260,8 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
             <textarea rows="4" maxLength={2000} value={form.description} onChange={(event) => onChange("description", event.target.value)} placeholder="Brief description or preparation notes" />
           </label>
 
-          </div>
-          <div className={creating ? "component-add-section" : "component-form-group-transparent"}>
-          {creating ? <h3 className="component-add-section__title"><EventIcon name="paperclip" />Attachments & availability</h3> : null}
+          </ComponentFormSection>
+          <ComponentFormSection collapsed={creating} title="Attachments & availability" icon="paperclip">
           <div className="next-event-component-photo-field next-event-component-photo-field--modern wide">
             <div className="next-event-component-photo-heading">
               <span>Photos & files</span>
@@ -263,7 +306,7 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
             <input type="checkbox" checked={!!form.isActive} onChange={(event) => onChange("isActive", event.target.checked)} />
             <span>Available for new event requests</span>
           </label>
-          </div>
+          </ComponentFormSection>
         </div>
 
         {error ? <div className="events-form-error next-events-form-error" role="alert">{error}</div> : null}

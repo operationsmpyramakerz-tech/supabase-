@@ -372,86 +372,179 @@ html[data-theme="dark"] .event-component-sheet__more-panel button { color: #ff96
 
 /* Create gets its own grouped layout. The existing Edit form keeps its fields. */
 .next-event-component-form .component-form-group-transparent { display: contents; }
-.next-event-component-form.is-create {
-  --add-surface: #fff;
-  --add-ink: #101827;
-  --add-border: #e1e5eb;
-  --add-bg: #f5f6f8;
-  background: var(--add-surface) !important;
-  color: var(--add-ink) !important;
+/* Event Component create sheet: use the Shopping Cart layout only for Add. */
+.events-modal-overlay.next-modal-layer.event-component-add-overlay {
+  align-items: flex-end !important;
+  justify-content: center;
+  padding: 36px 0 0 !important;
+  background: #151b2988;
+  backdrop-filter: blur(5px);
 }
-html[data-theme="dark"] .next-event-component-form.is-create,
-html.ops-theme-dark .next-event-component-form.is-create {
+.event-component-add-overlay > .next-event-component-form.is-create {
+  --add-surface: #fff;
+  --add-ink: #111827;
+  --add-border: #dfe4ec;
+  --add-bg: #f7f8fa;
+  position: relative;
+  display: flex !important;
+  flex-direction: column;
+  width: min(100%, 520px) !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: calc(100dvh - 36px) !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 27px 27px 0 0 !important;
+  overflow: visible !important;
+  background: var(--add-surface) !important;
+  color: var(--add-ink);
+}
+:is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-component-add-overlay > .next-event-component-form.is-create {
   --add-surface: #17191d;
   --add-ink: #f6f7f9;
   --add-border: #383c44;
   --add-bg: #24272d;
 }
-.next-event-component-form.is-create > .next-event-component-form-head {
+.event-component-add-overlay .next-event-component-form.is-create > .next-event-component-form-head {
+  position: relative;
+  display: block !important;
+  padding: 36px 53px 15px !important;
+  border: 0 !important;
+  border-radius: inherit;
   background: var(--add-surface) !important;
-  border-bottom: 1px solid var(--add-border);
+  flex: none;
 }
-.next-event-component-form.is-create .next-event-component-form-title h2 {
+.event-component-add-overlay .next-event-component-form-title {
+  justify-content: center;
+  text-align: center;
+}
+.event-component-add-overlay .next-event-component-form-title h2 {
+  color: var(--add-ink) !important;
+  font-size: clamp(1.04rem,5.4vw,1.32rem) !important;
+  line-height: 1.2;
+}
+.event-component-add-overlay .next-event-component-form-icon {
+  position: absolute;
+  top: -25px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 16px;
+  color: white;
+  background: linear-gradient(150deg,#f78935,#c84a10);
+  box-shadow: 0 9px 19px #ac461d40;
+}
+.event-component-add-overlay .next-event-component-form-icon svg { width: 27px; height: 27px; }
+.event-component-add-overlay .next-event-component-form-head .next-modal-close {
+  position: absolute !important;
+  top: 10px !important;
+  right: 14px !important;
+  display: grid !important;
+  place-items: center;
+  width: 40px !important;
+  height: 40px !important;
+  padding: 0 !important;
+  border-radius: 13px !important;
+  background: var(--add-bg) !important;
   color: var(--add-ink) !important;
 }
-.next-event-component-form.is-create .next-event-component-form-icon {
-  background: #fff1e5;
-  border-color: #ffdbb8;
-  color: #b84505;
+.event-component-add-overlay .next-modal-close svg { width: 20px; height: 20px; }
+.event-component-add-overlay .next-event-component-form.is-create > .next-event-component-form-grid {
+  display: block !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  padding: 2px 15px 15px !important;
+  overflow: auto !important;
+  overscroll-behavior: contain;
 }
-.next-event-component-form.is-create > .next-event-component-form-grid {
-  display: flex !important;
-  flex-direction: column;
+.component-add-section,
+.component-add-disclosure-content {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
   gap: 12px;
 }
-.component-add-section {
-  display: grid;
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  align-items: start;
-  gap: 10px 12px;
-  padding: 13px;
-  border: 1px solid var(--add-border);
-  border-radius: 16px;
-  background: var(--add-surface);
+.event-component-add-overlay .next-event-component-form.is-create .next-field > span {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: .76rem;
+  font-weight: 750;
+  color: var(--add-ink) !important;
 }
-.component-add-section > .wide { grid-column: 1 / -1; }
-.component-add-section__title {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 2px;
-  color: var(--add-ink);
-  font-size: .96rem;
-  line-height: 1.25;
-}
-.component-add-section__title svg { width: 17px; height: 17px; color: #d2570d; }
-.next-event-component-form.is-create .next-field input,
-.next-event-component-form.is-create .next-field textarea {
+.event-component-add-overlay .next-event-component-form.is-create .next-field :is(input,textarea) {
+  width: 100%;
   background: var(--add-bg) !important;
   border-color: var(--add-border) !important;
   color: var(--add-ink) !important;
   box-shadow: none;
+  font-size: 1rem !important;
 }
-.next-event-component-form.is-create .next-field input:focus,
-.next-event-component-form.is-create .next-field textarea:focus {
+.event-component-add-overlay .next-event-component-form.is-create .next-field :is(input,textarea):focus {
   border-color: #e96822 !important;
   box-shadow: 0 0 0 3px #e9682226 !important;
 }
-.next-event-component-form.is-create .next-field > span { color: var(--add-ink); }
-.next-event-component-form.is-create > .next-events-modal-actions {
+.component-add-disclosure {
+  margin-top: 13px;
+  border: 1px solid var(--add-border);
+  border-radius: 15px;
+}
+.component-add-disclosure + .component-add-disclosure { margin-top: 7px; }
+.component-add-disclosure summary {
+  display: grid;
+  grid-template-columns: 27px minmax(0,1fr) 16px;
+  gap: 9px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: inherit;
+  cursor: pointer;
+  list-style: none;
+  color: var(--add-ink);
+  font-size: .83rem;
+  font-weight: 750;
+}
+.component-add-disclosure summary::-webkit-details-marker { display: none; }
+.component-add-disclosure-icon { display: grid; place-items: center; height: 27px; border-radius: 8px; background: var(--add-bg); }
+.component-add-disclosure summary svg { width: 16px; height: 16px; opacity: .75; }
+.component-add-disclosure[open] .component-add-disclosure-chevron { transform: rotate(180deg); }
+.component-add-disclosure-content { border-top: 1px solid var(--add-border); padding: 12px; }
+.event-component-add-overlay .next-event-component-form.is-create > .next-events-modal-actions {
+  flex: none;
+  display: block !important;
+  margin: 0 !important;
+  padding: 12px 15px max(14px,env(safe-area-inset-bottom)) !important;
   background: var(--add-surface) !important;
   border-color: var(--add-border) !important;
 }
-.next-event-component-form.is-create > .next-events-modal-actions button[type="submit"] {
+.event-component-add-overlay .next-events-modal-actions > span { display: none; }
+.event-component-add-overlay .next-events-modal-actions > div {
+  display: grid !important;
+  grid-template-columns: minmax(0,.8fr) minmax(0,1.3fr);
+  gap: 9px;
+  width: 100%;
+}
+.event-component-add-overlay .next-events-modal-actions button {
+  min-width: 0 !important;
+  width: 100%;
+  min-height: 45px;
+  border-radius: 14px !important;
+  padding-inline: 6px !important;
+}
+.event-component-add-overlay .next-events-modal-actions button[type="button"] {
+  color: var(--add-ink) !important;
+  background: var(--add-surface) !important;
+  border-color: var(--add-border) !important;
+}
+.event-component-add-overlay .next-events-modal-actions button[type="submit"] {
   color: #fff !important;
-  background: #101827 !important;
-  border-color: #101827 !important;
+  background: #121a2b !important;
+  border-color: #121a2b !important;
 }
-.next-event-component-form.is-create .next-event-component-photo-dropzone__icon {
-  color: #b84505 !important;
-  background: #fff1e5 !important;
-}
-@media (max-width: 360px) {
-  .component-add-section { grid-template-columns: minmax(0, 1fr); }
+.event-component-add-overlay .next-events-form-error {
+  flex: none;
+  margin: 0 15px 8px;
+  max-height: 72px;
+  overflow: auto;
 }
