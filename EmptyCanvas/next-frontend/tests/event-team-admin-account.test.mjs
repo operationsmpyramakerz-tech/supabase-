@@ -74,7 +74,8 @@ const { loginPublicEventTeamMember } = await import("../lib/event-team-public-au
 const post = (action, payload, id) => POST(new Request(`${origin}/next/api/events/team`, { method: "POST", body: JSON.stringify({ action, payload, id }) }));
 const photoGet = (id, param = "idPhotoFor") => GET(new Request(`${origin}/next/api/events/team?${param}=${id}`));
 const mockImage = "data:image/png;base64," + Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489", "hex").toString("base64");
-const sample = { name: "Sample Team Member", nationalId: "01234567890123", password: "fixture-pass-123", confirmPassword: "fixture-pass-123", paymentMethod: "none" };
+const sample = { name: "Sample Team Member", email: "fixture@example.test", phone: "01234567890", governorate: "Cairo",
+  profilePhotoDataUrl: mockImage, idPhotoDataUrl: mockImage, nationalId: "01234567890123", password: "fixture-pass-123", confirmPassword: "fixture-pass-123", paymentMethod: "none" };
 test("Add makes an active login account without a session or plain password, and protects the ID photo", async () => {
   const result = await post("create-member-account", { ...sample, isActive: false, notes: "Fixture", email: "sample@example.test", idPhotoDataUrl: mockImage, profilePhotoDataUrl: mockImage, instapay: "ignore" });
   assert.equal(result.status, 201, JSON.stringify(await result.clone().json()));
@@ -124,6 +125,12 @@ test("reject mismatches, duplicate IDs, missing access, and invalid photos befor
   const size = state.members.size;
   const objects = state.objects.size;
   const form = { ...sample, nationalId: "01234567890124" };
+  for (const key of ["name", "email", "phone", "governorate", "profilePhotoDataUrl", "idPhotoDataUrl", "nationalId", "password", "confirmPassword", "paymentMethod"]) {
+    const invalid = await post("create-member-account", { ...form, [key]: "" });
+    assert.equal(invalid.status, 400, key);
+    assert.notEqual((await invalid.json()).error, "", key);
+  }
+  assert.equal((await post("create-member-account", { ...form, governorate: "Not a governorate" })).status, 400);
   assert.equal((await post("create-member-account", { ...form, nationalId: "1" })).status, 400);
   assert.equal((await post("create-member-account", { ...form, paymentMethod: "wallet" })).status, 400);
   assert.equal((await post("create-member-account", { ...form, confirmPassword: "wrong" })).status, 400);

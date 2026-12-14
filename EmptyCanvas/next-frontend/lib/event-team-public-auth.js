@@ -11,7 +11,7 @@ import {
 import { deleteStorageObjects, insert, rpc, select, selectById, updateById } from "./supabase-rest";
 import { createEventTeamMember, deleteEventTeamMember, uploadEventTeamIdPhoto } from "./event-team-data";
 import { parseEventTeamProfileImage, publicTeamUploadIsWithinLimit } from "./event-team-public-image-policy.mjs";
-import { normalizeRegistrationId, publicRegistrationPayment } from "./event-team-registration-policy.mjs";
+import { addMemberRequiredErrors, normalizeRegistrationId, publicRegistrationPayment } from "./event-team-registration-policy.mjs";
 import {
   eventTeamProfilePhotoUrl, isPrivateEventTeamIdPhoto, privateEventTeamIdPhotoUrl, removeEventTeamProfilePhoto,
   removePrivateEventTeamIdPhoto, storeEventTeamProfilePhoto, storePrivateEventTeamIdPhoto,
@@ -196,6 +196,8 @@ export async function registerPublicEventTeamMember(body = {}) {
 }
 
 export async function createEventTeamMemberWithAccount(body, actor) {
+  const [firstError] = Object.values(addMemberRequiredErrors(body));
+  if (firstError) throw publicError(firstError, 400, "ADD_MEMBER_INVALID");
   const { member } = await registerEventTeamAccount(body, actor);
   return member;
 }

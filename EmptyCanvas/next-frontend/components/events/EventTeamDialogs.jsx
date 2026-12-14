@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
 import { PasswordField } from "./EventTeamPasswordField";
-import { EVENT_TEAM_PAYMENT_METHODS, normalizeRegistrationId, publicRegistrationPayment } from "../../lib/event-team-registration-policy.mjs";
+import { EVENT_TEAM_PAYMENT_METHODS, normalizeRegistrationId, addMemberRequiredErrors } from "../../lib/event-team-registration-policy.mjs";
 import { FormIcon, PhotoPicker } from "./EventTeamPhotoPicker";
 import { GOVERNORATES, PHOTO_MIMES } from "../../lib/event-team-form-fields.mjs";
 import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
@@ -101,45 +101,80 @@ function AddField({ label, wide, children }) {
 }
 
 function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUploadPhoto, registration, onRegistration, idPhoto, profilePhoto }) {
+  const [attempted, setAttempted] = useState(false);
+  const errors = attempted ? validateRequired() : {};
+  function validateRequired() {
+    return addMemberRequiredErrors({ ...values, ...registration,
+      profilePhotoDataUrl: profilePhoto.dataUrl, idPhotoDataUrl: idPhoto.dataUrl });
+  }
+  const mark = key => ({
+    "data-add-field": key,
+    "aria-invalid": Boolean(errors[key]) || undefined,
+    "aria-describedby": errors[key] && `et-add-error-${key}` || undefined,
+  });
+  const hint = key => errors[key] ? <small id={`et-add-error-${key}`} className="event-team-public-field-error">{errors[key]}</small> : null;
+  function submitAdd(event) {
+    event.preventDefault();
+    if (busy) return;
+    const invalid = validateRequired();
+    if (!Object.keys(invalid).length && canUploadPhoto) return onSubmit(event);
+    const form = event.currentTarget;
+    setAttempted(true);
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate([65, 35, 90]);
+    } catch {}
+    window.requestAnimationFrame(() => {
+      const first = form.querySelector('[data-add-field][aria-invalid="true"]');
+      if (!first) return;
+      const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // The avatar already sits in the fixed header and must not move the page.
+      if (first.dataset.addField !== "profilePhoto") {
+        (first.closest(".et-payment-choice") || first).scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "center" });
+      }
+      first.focus({ preventScroll: true });
+    });
+  }
   const bind = key => ({ value: values[key], onChange: event => onChange(key, event.target.value) });
   return (
-    <form className="et-register-form event-team-add-form" onSubmit={onSubmit} aria-busy={busy}>
+    <form className="et-register-form event-team-add-form" noValidate onSubmit={submitAdd} aria-busy={busy}>
       <header className={`event-team-add-header${canUploadPhoto ? " has-profile-picker" : ""}`}>
         <button type="button" className="event-team-add-close" aria-label="Close" onClick={onClose} disabled={busy} autoFocus>
           <EventIcon name="x" />
         </button>
         <h1>Add team member</h1>
-        {canUploadPhoto ? <PhotoPicker kind="profile" placement="header" inputRef={profilePhoto.inputRef} value={profilePhoto.dataUrl}
+        {canUploadPhoto ? <PhotoPicker kind="profile" placement="header" required validation={mark("profilePhoto")} validationMessage={errors.profilePhoto} inputRef={profilePhoto.inputRef} value={profilePhoto.dataUrl}
           uploading={profilePhoto.preparing ? "profile" : ""} busy={busy} error={profilePhoto.error}
-          onChange={profilePhoto.prepare} onRemove={profilePhoto.remove} /> : null}
+          onChange={profilePhoto.prepare} onRemove={profilePhoto.remove} /> : <p className="et-photo-error">Photo upload permission is required to add a team member.</p>}
       </header>
 
       <div className="event-team-add-body">
         <AddGroup title="Personal details" icon="user">
           <div className="et-grid">
-            <AddField label="Full name *" wide><input required {...bind("name")} placeholder="Enter your full name" autoComplete="name" /></AddField>
-            <AddField label="Email" wide><input type="email" {...bind("email")} placeholder="name@example.com" autoComplete="email" /></AddField>
-            <AddField label="Mobile number"><input type="tel" {...bind("phone")} placeholder="01XXXXXXXXX" autoComplete="tel" /></AddField>
-            <AddField label="Governorate"><select {...bind("governorate")} autoComplete="address-level1">
+            <AddField label="Full name *" wide><input required maxLength={180} {...bind("name")} {...mark("name")} placeholder="Enter your full name" autoComplete="name" />{hint("name")}</AddField>
+            <AddField label="Email *" wide><input required maxLength={220} type="email" {...bind("email")} {...mark("email")} placeholder="name@example.com" autoComplete="email" />{hint("email")}</AddField>
+            <AddField label="Mobile number *"><input required maxLength={60} type="tel" {...bind("phone")} {...mark("phone")} placeholder="01XXXXXXXXX" autoComplete="tel" />{hint("phone")}</AddField>
+            <AddField label="Governorate *"><select required {...bind("governorate")} {...mark("governorate")} autoComplete="address-level1">
               <option value="">Select</option>{GOVERNORATES.map(value => <option key={value}>{value}</option>)}
-            </select></AddField>
+            </select>{hint("governorate")}</AddField>
           </div>
         </AddGroup>
 
         <AddGroup title="Experience" icon="star">
-          <AddField label="Relevant experience"><textarea rows={2} {...bind("station")} placeholder="e.g. Robotics, event setup, guest registration" /></AddField>
+          <AddField label="Relevant experience (optional)"><textarea rows={2} {...bind("station")} placeholder="e.g. Robotics, event setup, guest registration" /></AddField>
         </AddGroup>
 
         <AddGroup title="Identity verification" icon="id">
           <div className="et-id-field">
             <AddField label="National ID number *">
-              <input required inputMode="numeric" autoComplete="off" pattern="[0-9]{14}" aria-describedby="et-add-id-guide"
+              <input required inputMode="numeric" autoComplete="off" pattern="[0-9]{14}" {...mark("nationalId")}
+                aria-describedby={errors.nationalId ? "et-add-id-guide et-add-error-nationalId" : "et-add-id-guide"}
                 value={registration.nationalId} onChange={event => onRegistration({ nationalId: normalizeRegistrationId(event.target.value).slice(0, 14) })} placeholder="Enter 14 digits" />
               <small id="et-add-id-guide">Use the number on the national ID card.</small>
+              {hint("nationalId")}
             </AddField>
             <img className="et-id-example" src="/next/images/event-team-id-example.svg?v=1" width="123" height="59" alt="Sample national ID card with the number highlighted" />
           </div>
-          {canUploadPhoto ? <PhotoPicker kind="id" inputRef={idPhoto.inputRef} value={idPhoto.dataUrl}
+          {canUploadPhoto ? <PhotoPicker kind="id" required validation={mark("idPhoto")} validationMessage={errors.idPhoto} inputRef={idPhoto.inputRef} value={idPhoto.dataUrl}
             uploading={idPhoto.preparing ? "id" : ""} busy={busy} error={idPhoto.error}
             onChange={idPhoto.prepare} onRemove={idPhoto.remove} /> : <p className="event-team-add-hint">ID photo upload isn’t available with your access.</p>}
         </AddGroup>
@@ -147,10 +182,10 @@ function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUp
         <AddGroup title="Account security" icon="lock">
           <div className="et-grid et-password-grid">
             <PasswordField id="et-add-password" label="Password" value={registration.password}
-              onChange={event => onRegistration({ password: event.target.value })} placeholder="At least 6 characters" />
+              onChange={event => onRegistration({ password: event.target.value })} placeholder="At least 6 characters" validation={mark("password")} validationMessage={errors.password} />
             <PasswordField id="et-add-password-repeat" label="Confirm password" value={registration.confirmPassword}
               onChange={event => onRegistration({ confirmPassword: event.target.value })} placeholder="Repeat password"
-              error={registration.confirmPassword && registration.password !== registration.confirmPassword} />
+              validation={mark("confirmPassword")} validationMessage={errors.confirmPassword} />
           </div>
         </AddGroup>
 
@@ -159,21 +194,23 @@ function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUp
           <div className="et-payment-heading"><span><FormIcon name="wallet" /></span><div><h2>Payment details <b>Required</b></h2><p>Choose one payment method.</p></div></div>
           <div className="et-payment-choices">
             {EVENT_TEAM_PAYMENT_METHODS.map(method => <label key={method.key} className={`et-payment-choice${method.key === "none" ? " et-payment-choice--wide" : ""}`}>
-              <input type="radio" name="addMemberPaymentMethod" value={method.key} checked={registration.paymentMethod === method.key} required
+              <input type="radio" name="addMemberPaymentMethod" value={method.key} checked={registration.paymentMethod === method.key} required {...mark("paymentMethod")}
                 onChange={() => onRegistration({ paymentMethod: method.key, instapay: "", wallet: "" })} />
               <span className="et-payment-marker"><EventIcon name="check" /></span><span>{method.label}</span>
             </label>)}
           </div>
+          {hint("paymentMethod")}
           {registration.paymentMethod === "none" ? <p className="et-payment-note">You can still add this member.</p> : EVENT_TEAM_PAYMENT_METHODS.filter(method => method.field && method.key === registration.paymentMethod).map(method =>
-            <AddField key={method.key} label={`${method.field} *`}><input required maxLength={120} inputMode={method.key === "wallet" ? "tel" : "text"} autoComplete="off" value={registration[method.key]}
-              onChange={event => onRegistration({ [method.key]: event.target.value })} placeholder={`Enter the ${method.field}`} /></AddField>
+            <AddField key={method.key} label={`${method.field} *`}><input required maxLength={120} {...mark(method.key)} inputMode={method.key === "wallet" ? "tel" : "text"} autoComplete="off" value={registration[method.key]}
+              onChange={event => onRegistration({ [method.key]: event.target.value })} placeholder={`Enter the ${method.field}`} />{hint(method.key)}</AddField>
           )}
         </fieldset>
 
-        <AddGroup title="Member settings" icon="clipboard">
-          <AddField label="Notes"><textarea rows={2} {...bind("notes")} placeholder="Optional notes" /></AddField>
+        <AddGroup title="Additional" icon="clipboard">
+          <AddField label="Notes (optional)"><textarea rows={2} {...bind("notes")} placeholder="Optional notes" /></AddField>
         </AddGroup>
 
+        {Object.keys(errors).length ? <p role="alert" className="et-portal-notice is-error">Complete the highlighted fields before adding the member.</p> : null}
         {error ? <p role="alert" className="et-portal-notice is-error">{error}</p> : null}
         <div className="event-team-add-actions">
           <button type="submit" className="event-team-public-primary" disabled={busy}>
@@ -276,17 +313,6 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
     if (!text(memberForm.name)) {
       setFormError("Name is required.");
       return;
-    }
-    if (!editing) {
-      if (registration.password !== registration.confirmPassword) {
-        setFormError("Passwords do not match.");
-        return;
-      }
-      const payment = publicRegistrationPayment(registration);
-      if (!payment.ok) {
-        setFormError(payment.error);
-        return;
-      }
     }
     setBusy(true);
     setFormError("");

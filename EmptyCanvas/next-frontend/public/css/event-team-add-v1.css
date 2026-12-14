@@ -110,3 +110,20 @@ body:has(> .event-team-add-overlay) .ops-mobile-dock-quick-open {
   .events-modal.event-team-add-modal { --et-avatar-size: 58px; }
   .event-team-add-header { padding-bottom: 8px; }
 }
+
+/* Match the Shopping Cart's field-level invalid border and glow. */
+.event-team-add-modal :is(input, select, .et-photo-action)[data-add-field][aria-invalid="true"],
+.event-team-add-modal .et-payment-choice:has(input[data-add-field][aria-invalid="true"]) {
+  border-color: #dc3545;
+  box-shadow: 0 0 0 3px rgba(220, 53, 69, .11);
+  background: #fffafa;
+}
+.event-team-add-modal .event-team-add-avatar[aria-invalid="true"] {
+  border-color: #dc3545;
+  box-shadow: 0 0 0 3px rgba(220, 53, 69, .19);
+}
+.event-team-add-modal [data-add-field][aria-invalid="true"]:focus-visible,
+.event-team-add-modal .et-payment-choice:has(input[data-add-field][aria-invalid="true"]:focus-visible) {
+  outline-color: #dc3545;
+}
+.event-team-add-modal .et-payment > .event-team-public-field-error { color: #972025; font-size: .71rem; }

@@ -109,8 +109,7 @@ export async function POST(request) {
   try {
     if (action === "create-member-account" || action === "update-member") {
       const payload = body?.payload || body;
-      if ((payload.idPhotoDataUrl != null && payload.idPhotoDataUrl !== "") ||
-          (action === "create-member-account" && payload.profilePhotoDataUrl != null && payload.profilePhotoDataUrl !== "")) {
+      if (action === "create-member-account" || (payload.idPhotoDataUrl != null && payload.idPhotoDataUrl !== "")) {
         const photoGate = featureGate(gate, "events.team.photo_upload");
         if (!photoGate.ok) return json({ ok: false, error: photoGate.error }, { status: photoGate.status || 403 });
       }
@@ -158,7 +157,7 @@ export async function POST(request) {
       const status = Number(error?.status) || 500;
       // Database errors can contain personal information; don't return or log it.
       if (status >= 500) console.error("[events-team] member account creation failed:", status);
-      const validationCodes = ["INVALID_ID", "NAME_REQUIRED", "INVALID_EMAIL", "INVALID_PAYMENT", "PHOTO_URL_NOT_ALLOWED",
+      const validationCodes = ["ADD_MEMBER_INVALID", "INVALID_ID", "NAME_REQUIRED", "INVALID_EMAIL", "INVALID_PAYMENT", "PHOTO_URL_NOT_ALLOWED",
         "PASSWORD_MISMATCH", "PASSWORD_LENGTH", "PHOTO_TOO_LARGE", "ALREADY_REGISTERED", "EMAIL_UNAVAILABLE"];
       const safeMessage = validationCodes.includes(error?.code) ? error.message :
         status === 400 || status === 413 ? "Choose a valid PNG, JPG, or WebP photo within the size limit." :

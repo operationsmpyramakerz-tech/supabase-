@@ -156,7 +156,7 @@ test("only the internal Add modal uses the registration layout while leaving Edi
   const add = client.slice(client.indexOf("function AddMemberForm"), client.indexOf("export function EventTeamMemberDialog"));
   assert.match(client, /if \(!editing\) return \(\s*<Modal label="Add team member" onClose=\{close\} registrationStyle/);
   assert.match(client, /label="Edit team member"\s+onClose=\{close\}/);
-  for (const group of ["Personal details", "Experience", "Identity verification", "Account security", "Member settings"]) {
+  for (const group of ["Personal details", "Experience", "Identity verification", "Account security", "Additional"]) {
     assert.ok(add.includes(`title="${group}"`));
   }
   assert.match(add, /<header className=\{\x60event-team-add-header/);
@@ -165,6 +165,10 @@ test("only the internal Add modal uses the registration layout while leaving Edi
   assert.doesNotMatch(add, /event-team-public-switch|Sign up|Sign in|Active team member/);
   assert.match(add, /canUploadPhoto \? <PhotoPicker kind="id"/);
   assert.match(add, /EVENT_TEAM_PAYMENT_METHODS\.map/);
+  assert.match(add, /navigator\.vibrate\(\[65, 35, 90\]\)/);
+  assert.match(add, /noValidate onSubmit=\{submitAdd\}/);
+  assert.doesNotMatch(add, /<textarea[^>]*required/);
+  assert.match(source("public/css/event-team-add-v1.css"), /aria-invalid="true"[\s\S]*?border-color: #dc3545/);
   assert.match(client, /action: editing \? "update-member" : "create-member-account"/);
   assert.match(source("app/event-team/page.jsx"), /event-team-public\.css[^"]+"[^\n]+event-team-add-v1\.css/);
   assert.match(source("public/css/event-team-add-v1.css"), /100dvh[^;]+;[\s\S]*?overflow: visible;[\s\S]*?\.event-team-add-body \{[^}]*overflow-y: auto;[^}]*overscroll-behavior: contain/);
@@ -180,7 +184,7 @@ test("Add Member is flush to the bottom and spans the mobile viewport independen
   assert.match(css, /prefers-reduced-motion: reduce[^}]*animation: none;/);
   assert.match(css, /\.event-team-add-actions\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.event-team-add-avatar \{[^}]*top: 0; left: 50%; transform: translate\(-50%, -50%\)/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=6/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=7/);
 });
 
 test("Add and public signup share the profile picker and the same native governorate list", async () => {
@@ -194,7 +198,7 @@ test("Add and public signup share the profile picker and the same native governo
   }
   assert.match(client, /canUploadPhoto \? <PhotoPicker kind="profile"/);
   assert.match(client, /canUploadPhoto && profileDataUrl \? \{ profilePhotoDataUrl: profileDataUrl \}/);
-  assert.match(client, /<select \{\.\.\.bind\("governorate"\)\}/);
+  assert.match(client, /<select required \{\.\.\.bind\("governorate"\)\}/);
 });
 
 test("creating a member with a photo checks upload access and stores only a private server-generated path", () => {
