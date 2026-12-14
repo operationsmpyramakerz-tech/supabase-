@@ -49,17 +49,8 @@ body:has(> .event-team-add-overlay) .ops-mobile-dock-quick-open {
 .event-team-add-modal .event-team-add-close svg { width: 18px; height: 18px; }
 .event-team-add-modal .event-team-add-close:focus-visible { outline-color: #ffba81; }
 .event-team-add-modal .event-team-public-field > span { text-transform: none; letter-spacing: normal; }
-.event-team-add-id-preview {
-  display: flex; align-items: center; gap: 8px; margin-block-start: 8px;
-  color: var(--et-accent); font-size: .76rem; font-weight: 750;
-}
-.event-team-add-id-preview img { flex: none; width: 56px; height: 36px; object-fit: cover; border-radius: 7px; }
 .event-team-add-hint { margin: 0; color: var(--et-muted); font-size: .75rem; }
-.event-team-add-status {
-  display: flex; gap: 8px; align-items: center; min-height: 38px;
-  color: #222; font-size: .76rem; font-weight: 750;
-}
-.event-team-add-status input { width: 17px; height: 17px; accent-color: var(--et-orange); }
+.event-team-add-modal .et-payment { min-inline-size: 0; }
 .event-team-add-actions { display: grid; gap: 7px; margin-inline: 9px; }
 .event-team-add-actions > button { width: 100%; }
 .event-team-add-modal .et-portal-notice { margin: 0 9px; }

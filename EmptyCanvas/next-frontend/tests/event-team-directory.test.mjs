@@ -57,7 +57,7 @@ test("the member profile remains a native modal laid out from the lower edge", (
 test("photos are loaded per selected member behind the directory gate, without exposing ID documents", () => {
   const api = source("app/api/events/team/route.js");
   const data = source("lib/event-team-data.js");
-  assert.match(api, /featureGate\(gate, "events.team.view"\)[\s\S]*?if \(!viewGate.ok\) return[\s\S]*?searchParams.get\("profilePhotoFor"\)[\s\S]*?readEventTeamMemberProfilePhoto\(selectedPhoto\)/);
+  assert.match(api, /featureGate\(gate, "events.team.view"\)[\s\S]*?if \(!viewGate.ok\) return[\s\S]*?search\.get\("profilePhotoFor"\)[\s\S]*?readEventTeamMemberProfilePhoto\(selectedPhoto\)/);
   assert.match(api, /"Cache-Control": "private, no-store"/);
   assert.match(data, /selectById\(teamTable\(\), cleanId, \{ select: "profile_photo_path" \}\)[\s\S]*?eventTeamProfilePhotoUrl\(member\?\.profile_photo_path\)/);
   assert.doesNotMatch(TEAM_MEMBER_DIRECTORY_COLUMNS, /profile_photo_path/);
@@ -151,18 +151,19 @@ test("the full-width profile edit button keeps its icon compact independently of
   assert.match(css, /\.team-directory-profile-body \{[^}]*overflow-y: auto;/);
 });
 
-test("only the internal Add modal uses the registration layout while keeping its original action and permissions", () => {
+test("only the internal Add modal uses the registration layout while leaving Edit separate", () => {
   const client = source("components/events/EventTeamDialogs.jsx");
   const add = client.slice(client.indexOf("function AddMemberForm"), client.indexOf("export function EventTeamMemberDialog"));
   assert.match(client, /if \(!editing\) return \(\s*<Modal label="Add team member" onClose=\{close\} registrationStyle/);
   assert.match(client, /label="Edit team member"\s+onClose=\{close\}/);
-  for (const group of ["Personal details", "Experience", "Identity verification", "Payment details", "Member settings"]) {
+  for (const group of ["Personal details", "Experience", "Identity verification", "Account security", "Member settings"]) {
     assert.ok(add.includes(`title="${group}"`));
   }
   assert.match(add, /<header className="et-hero">/);
-  assert.doesNotMatch(add, /password|event-team-public-switch|paymentMethod|Sign up|Sign in/);
-  assert.match(add, /disabled=\{!canUploadPhoto \|\| busy\}/);
-  assert.match(client, /action: editing \? "update-member" : "create-member"/);
+  assert.doesNotMatch(add, /event-team-public-switch|Sign up|Sign in|Active team member/);
+  assert.match(add, /canUploadPhoto \? <PhotoPicker kind="id"/);
+  assert.match(add, /EVENT_TEAM_PAYMENT_METHODS\.map/);
+  assert.match(client, /action: editing \? "update-member" : "create-member-account"/);
   assert.match(source("app/event-team/page.jsx"), /event-team-public\.css[^"]+"[^\n]+event-team-add-v1\.css/);
   assert.match(source("public/css/event-team-add-v1.css"), /100dvh[^;]+;[\s\S]*?overflow: auto;[\s\S]*?overscroll-behavior: contain/);
 });
@@ -175,7 +176,7 @@ test("Add Member is flush to the bottom and spans the mobile viewport independen
   assert.match(css, /padding-bottom: calc\(19px \+ env\(safe-area-inset-bottom, 0px\)\)/);
   assert.match(css, /max-width: 768px[^}]*\.events-modal\.event-team-add-modal \{ width: 100%; max-width: none;/);
   assert.match(css, /prefers-reduced-motion: reduce[^}]*animation: none;/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=3/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=4/);
 });
 
 test("Add and public signup share the profile picker and the same native governorate list", async () => {
@@ -188,7 +189,7 @@ test("Add and public signup share the profile picker and the same native governo
     assert.match(view, /GOVERNORATES\.map\(value => <option key=\{value\}>\{value\}<\/option>\)/);
   }
   assert.match(client, /canUploadPhoto \? <PhotoPicker kind="profile"/);
-  assert.match(client, /!editing && canUploadPhoto && profileDataUrl \? \{ profilePhotoDataUrl: profileDataUrl \}/);
+  assert.match(client, /canUploadPhoto && profileDataUrl \? \{ profilePhotoDataUrl: profileDataUrl \}/);
   assert.match(client, /<select \{\.\.\.bind\("governorate"\)\}/);
 });
 

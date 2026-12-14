@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
-import { PhotoPicker } from "./EventTeamPhotoPicker";
+import { PasswordField } from "./EventTeamPasswordField";
+import { EVENT_TEAM_PAYMENT_METHODS, normalizeRegistrationId, publicRegistrationPayment } from "../../lib/event-team-registration-policy.mjs";
+import { FormIcon, PhotoPicker } from "./EventTeamPhotoPicker";
 import { GOVERNORATES, PHOTO_MIMES } from "../../lib/event-team-form-fields.mjs";
 import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
 
@@ -91,14 +93,14 @@ function Modal({ children, onClose, label, registrationStyle = false }) {
 }
 
 function AddGroup({ title, icon, children }) {
-  return <section className="et-group"><h2><EventIcon name={icon} />{title}</h2>{children}</section>;
+  return <section className="et-group"><h2><FormIcon name={icon} />{title}</h2>{children}</section>;
 }
 
 function AddField({ label, wide, children }) {
   return <label className={`event-team-public-field${wide ? " event-team-public-field--wide" : ""}`}><span>{label}</span>{children}</label>;
 }
 
-function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUploadPhoto, idInputRef, uploadIdPhoto, profilePhoto }) {
+function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUploadPhoto, registration, onRegistration, idPhoto, profilePhoto }) {
   const bind = key => ({ value: values[key], onChange: event => onChange(key, event.target.value) });
   return (
     <form className="et-register-form event-team-add-form" onSubmit={onSubmit} aria-busy={busy}>
@@ -130,36 +132,48 @@ function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUp
         <AddField label="Relevant experience"><textarea rows={2} {...bind("station")} placeholder="e.g. Robotics, event setup, guest registration" /></AddField>
       </AddGroup>
 
-      <AddGroup title="Identity verification" icon="image">
-        <div className="et-photo-picker">
-          <input ref={idInputRef} type="file" hidden disabled={!canUploadPhoto || busy} accept="image/png,image/jpeg,image/webp"
-            aria-label="Choose ID photo" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) uploadIdPhoto(file); }} />
-          {canUploadPhoto ? <button type="button" className="et-photo-action et-photo-action--id" onClick={() => idInputRef.current?.click()} disabled={busy}>
-            <span className="et-photo-symbol"><EventIcon name="image" /></span>
-            <span className="et-photo-copy"><strong>{values.idPhotoUrl ? "Replace ID photo" : "Add ID photo"}</strong>
-              <span>{values.idPhotoUrl ? "ID photo uploaded" : "Take or choose a photo of the ID card"}</span>
-            </span>
-            <span className="et-photo-plus"><EventIcon name={values.idPhotoUrl ? "check" : "plus-circle"} /></span>
-          </button> : <p className="event-team-add-hint">ID photo upload isn’t available with your access.</p>}
-          {values.idPhotoUrl ? <a className="event-team-add-id-preview" href={values.idPhotoUrl} target="_blank" rel="noreferrer">
-            <img src={values.idPhotoUrl} alt="" referrerPolicy="no-referrer" /><span>View uploaded ID photo</span>
-          </a> : null}
+      <AddGroup title="Identity verification" icon="id">
+        <div className="et-id-field">
+          <AddField label="National ID number *">
+            <input required inputMode="numeric" autoComplete="off" pattern="[0-9]{14}" aria-describedby="et-add-id-guide"
+              value={registration.nationalId} onChange={event => onRegistration({ nationalId: normalizeRegistrationId(event.target.value).slice(0, 14) })} placeholder="Enter 14 digits" />
+            <small id="et-add-id-guide">Use the number on the national ID card.</small>
+          </AddField>
+          <img className="et-id-example" src="/next/images/event-team-id-example.svg?v=1" width="123" height="59" alt="Sample national ID card with the number highlighted" />
+        </div>
+        {canUploadPhoto ? <PhotoPicker kind="id" inputRef={idPhoto.inputRef} value={idPhoto.dataUrl}
+          uploading={idPhoto.preparing ? "id" : ""} busy={busy} error={idPhoto.error}
+          onChange={idPhoto.prepare} onRemove={idPhoto.remove} /> : <p className="event-team-add-hint">ID photo upload isn’t available with your access.</p>}
+      </AddGroup>
+
+      <AddGroup title="Account security" icon="lock">
+        <div className="et-grid et-password-grid">
+          <PasswordField id="et-add-password" label="Password" value={registration.password}
+            onChange={event => onRegistration({ password: event.target.value })} placeholder="At least 6 characters" />
+          <PasswordField id="et-add-password-repeat" label="Confirm password" value={registration.confirmPassword}
+            onChange={event => onRegistration({ confirmPassword: event.target.value })} placeholder="Repeat password"
+            error={registration.confirmPassword && registration.password !== registration.confirmPassword} />
         </div>
       </AddGroup>
 
-      <AddGroup title="Payment details" icon="credit-card">
-        <div className="et-grid">
-          <AddField label="InstaPay"><input inputMode="tel" {...bind("instapay")} placeholder="InstaPay number" /></AddField>
-          <AddField label="Mobile wallet"><input inputMode="tel" {...bind("wallet")} placeholder="Wallet number" /></AddField>
+      <fieldset className="et-group et-payment">
+        <legend className="et-sr">Payment details (required)</legend>
+        <div className="et-payment-heading"><span><FormIcon name="wallet" /></span><div><h2>Payment details <b>Required</b></h2><p>Choose one payment method.</p></div></div>
+        <div className="et-payment-choices">
+          {EVENT_TEAM_PAYMENT_METHODS.map(method => <label key={method.key} className={`et-payment-choice${method.key === "none" ? " et-payment-choice--wide" : ""}`}>
+            <input type="radio" name="addMemberPaymentMethod" value={method.key} checked={registration.paymentMethod === method.key} required
+              onChange={() => onRegistration({ paymentMethod: method.key, instapay: "", wallet: "" })} />
+            <span className="et-payment-marker"><EventIcon name="check" /></span><span>{method.label}</span>
+          </label>)}
         </div>
-      </AddGroup>
+        {registration.paymentMethod === "none" ? <p className="et-payment-note">You can still add this member.</p> : EVENT_TEAM_PAYMENT_METHODS.filter(method => method.field && method.key === registration.paymentMethod).map(method =>
+          <AddField key={method.key} label={`${method.field} *`}><input required maxLength={120} inputMode={method.key === "wallet" ? "tel" : "text"} autoComplete="off" value={registration[method.key]}
+            onChange={event => onRegistration({ [method.key]: event.target.value })} placeholder={`Enter the ${method.field}`} /></AddField>
+        )}
+      </fieldset>
 
       <AddGroup title="Member settings" icon="clipboard">
         <AddField label="Notes"><textarea rows={2} {...bind("notes")} placeholder="Optional notes" /></AddField>
-        <label className="event-team-add-status">
-          <input type="checkbox" checked={values.isActive} onChange={event => onChange("isActive", event.target.checked)} />
-          <span>Active team member</span>
-        </label>
       </AddGroup>
 
       {error ? <p role="alert" className="et-portal-notice is-error">{error}</p> : null}
@@ -183,6 +197,34 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
   const [profileDataUrl, setProfileDataUrl] = useState("");
   const [profilePreparing, setProfilePreparing] = useState(false);
   const [profileError, setProfileError] = useState("");
+
+  const [registration, setRegistration] = useState({ nationalId: "", password: "", confirmPassword: "", paymentMethod: "", instapay: "", wallet: "" });
+  const [idPhotoDataUrl, setIdPhotoDataUrl] = useState("");
+  const [idPreparing, setIdPreparing] = useState(false);
+  const [idError, setIdError] = useState("");
+  const editing = Boolean(text(memberForm.id));
+  const protectedIdPhoto = editing && memberForm.idPhotoUrl === `/next/api/events/team?idPhotoFor=${encodeURIComponent(memberForm.id)}`;
+
+  async function prepareIdPhoto(file) {
+    if (!file || !canUploadPhoto || busy || profileJob.current) return;
+    if (!PHOTO_MIMES.includes(file.type)) {
+      setIdError("Choose a PNG, JPG, or WebP image.");
+      return;
+    }
+    profileJob.current = true;
+    setIdPreparing(true);
+    setIdError("");
+    try {
+      const { compressImage } = await import("./EventComponentAssetProcessing");
+      const prepared = await compressImage(file, { targetBytes: 2.15 * 1024 * 1024, maxBytes: 2.4 * 1024 * 1024 });
+      setIdPhotoDataUrl(prepared.dataUrl);
+    } catch (error) {
+      setIdError(error?.message || "Could not prepare the selected photo.");
+    } finally {
+      profileJob.current = false;
+      setIdPreparing(false);
+    }
+  }
 
   async function prepareProfilePhoto(file) {
     if (!file || !canUploadPhoto || busy || profileJob.current) return;
@@ -236,21 +278,41 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
       setFormError("Name is required.");
       return;
     }
+    if (!editing) {
+      if (registration.password !== registration.confirmPassword) {
+        setFormError("Passwords do not match.");
+        return;
+      }
+      const payment = publicRegistrationPayment(registration);
+      if (!payment.ok) {
+        setFormError(payment.error);
+        return;
+      }
+    }
     setBusy(true);
     setFormError("");
     try {
-      const editing = !!text(memberForm.id);
       const payload = await requestJson("/next/api/events/team", {
         method: "POST",
         body: JSON.stringify({
-          action: editing ? "update-member" : "create-member",
+          action: editing ? "update-member" : "create-member-account",
           id: memberForm.id,
-          payload: {
+          payload: editing ? {
             ...memberForm,
-            ...(!editing && canUploadPhoto && profileDataUrl ? { profilePhotoDataUrl: profileDataUrl } : {}),
+            ...(protectedIdPhoto && canUploadPhoto && idPhotoDataUrl ? { idPhotoDataUrl } : {}),
             phone: normalizePhone(memberForm.phone),
             instapay: normalizePhone(memberForm.instapay),
             wallet: normalizePhone(memberForm.wallet),
+          } : {
+            name: memberForm.name,
+            email: memberForm.email,
+            phone: normalizePhone(memberForm.phone),
+            governorate: memberForm.governorate,
+            station: memberForm.station,
+            notes: memberForm.notes,
+            ...registration,
+            ...(canUploadPhoto && profileDataUrl ? { profilePhotoDataUrl: profileDataUrl } : {}),
+            ...(canUploadPhoto && idPhotoDataUrl ? { idPhotoDataUrl } : {}),
           },
         }),
       });
@@ -264,14 +326,16 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
     }
   }
 
-  const editing = !!text(memberForm.id);
   const close = () => { if (!busy && !profileJob.current) onClose?.(); };
 
   if (!editing) return (
     <Modal label="Add team member" onClose={close} registrationStyle>
       <AddMemberForm values={memberForm} onChange={(key, value) => setMemberForm(current => ({ ...current, [key]: value }))}
-        onClose={close} onSubmit={saveMember} busy={busy || profilePreparing} error={formError}
-        canUploadPhoto={canUploadPhoto} idInputRef={idInputRef} uploadIdPhoto={uploadIdPhoto}
+        onClose={close} onSubmit={saveMember} busy={busy || profilePreparing || idPreparing} error={formError}
+        registration={registration} onRegistration={patch => setRegistration(current => ({ ...current, ...patch }))}
+        canUploadPhoto={canUploadPhoto}
+        idPhoto={{ inputRef: idInputRef, dataUrl: idPhotoDataUrl, preparing: idPreparing, error: idError,
+          prepare: prepareIdPhoto, remove: () => { setIdPhotoDataUrl(""); setIdError(""); } }}
         profilePhoto={{ inputRef: profileInputRef, dataUrl: profileDataUrl, preparing: profilePreparing,
           error: profileError, prepare: prepareProfilePhoto,
           remove: () => { setProfileDataUrl(""); setProfileError(""); } }} />
@@ -289,7 +353,7 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
             <span>Edit team member</span>
             <h3>Event Team</h3>
           </div>
-          <button type="button" className="event-team-modal__close" onClick={onClose} disabled={busy} aria-label="Close">×</button>
+          <button type="button" className="event-team-modal__close" onClick={close} disabled={busy || idPreparing} aria-label="Close">×</button>
         </div>
 
         <div className="event-team-form-grid">
@@ -300,13 +364,13 @@ export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, on
           <label><span>Experience</span><input value={memberForm.station} onChange={(event) => setMemberForm((current) => ({ ...current, station: event.target.value }))} placeholder="e.g. Robotics or event registration" /></label>
           <label><span>InstaPay</span><input inputMode="tel" value={memberForm.instapay} onChange={(event) => setMemberForm((current) => ({ ...current, instapay: event.target.value }))} placeholder="InstaPay number" /></label>
           <label><span>Wallet</span><input inputMode="tel" value={memberForm.wallet} onChange={(event) => setMemberForm((current) => ({ ...current, wallet: event.target.value }))} placeholder="Wallet number" /></label>
-          <label className="event-team-field--wide"><span>ID image</span><div className="event-team-id-upload"><input ref={idInputRef} type="file" disabled={!canUploadPhoto} accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) uploadIdPhoto(file); }} />{canUploadPhoto ? <button type="button" onClick={() => idInputRef.current?.click()} disabled={busy}><EventIcon name="image" /> {memberForm.idPhotoUrl ? "Replace ID" : "Upload ID"}</button> : null}{memberForm.idPhotoUrl ? <a href={memberForm.idPhotoUrl} target="_blank" rel="noreferrer"><img src={memberForm.idPhotoUrl} alt="ID preview" /></a> : <span>No ID uploaded</span>}</div></label>
+          <label className="event-team-field--wide"><span>ID image</span><div className="event-team-id-upload"><input ref={idInputRef} type="file" disabled={!canUploadPhoto} accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) (protectedIdPhoto ? prepareIdPhoto(file) : uploadIdPhoto(file)); }} />{canUploadPhoto ? <button type="button" onClick={() => idInputRef.current?.click()} disabled={busy}><EventIcon name="image" /> {memberForm.idPhotoUrl ? "Replace ID" : "Upload ID"}</button> : null}{idPhotoDataUrl ? <img src={idPhotoDataUrl} alt="New ID preview" /> : memberForm.idPhotoUrl ? <a href={memberForm.idPhotoUrl} target="_blank" rel="noreferrer"><img src={memberForm.idPhotoUrl} alt="ID preview" /></a> : <span>No ID uploaded</span>}</div></label>
           <label className="event-team-field--wide"><span>Notes</span><textarea rows="3" value={memberForm.notes} onChange={(event) => setMemberForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Optional notes" /></label>
           <label className="event-team-toggle event-team-field--wide"><input type="checkbox" checked={memberForm.isActive} onChange={(event) => setMemberForm((current) => ({ ...current, isActive: event.target.checked }))} /><span>Active team member</span></label>
         </div>
 
-        {formError ? <div className="event-team-form-error">{formError}</div> : null}
-        <div className="event-team-modal__actions"><button type="button" className="events-secondary-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="events-primary-btn" disabled={busy}>{busy ? "Saving..." : "Save"}</button></div>
+        {formError || idError ? <div className="event-team-form-error">{formError || idError}</div> : null}
+        <div className="event-team-modal__actions"><button type="button" className="events-secondary-btn" onClick={close} disabled={busy || idPreparing}>Cancel</button><button type="submit" className="events-primary-btn" disabled={busy || idPreparing}>{busy ? "Saving..." : "Save"}</button></div>
       </form>
     </Modal>
   );

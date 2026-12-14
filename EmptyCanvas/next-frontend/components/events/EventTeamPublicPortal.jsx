@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
 import { PhotoPicker, FormIcon } from "./EventTeamPhotoPicker";
 import { GOVERNORATES, PHOTO_MIMES } from "../../lib/event-team-form-fields.mjs";
+import { PasswordField } from "./EventTeamPasswordField";
 import EventTeamMemberCalendar from "./EventTeamMemberCalendar";
 import { EVENT_TEAM_PAYMENT_METHODS, normalizeRegistrationId, publicRegistrationPayment } from "../../lib/event-team-registration-policy.mjs";
 
@@ -13,18 +14,6 @@ function Group({ title, icon, children }) {
 
 function Field({ label, children, wide = false }) {
   return <label className={wide ? "event-team-public-field event-team-public-field--wide" : "event-team-public-field"}><span>{label}</span>{children}</label>;
-}
-
-function PasswordField({ id, label, placeholder, value, onChange, error, minLength = 6 }) {
-  const [show, setShow] = useState(false);
-  return <div className="event-team-public-field">
-    <label htmlFor={id}>{label} *</label>
-    <div className="et-password">
-      <input id={id} required minLength={minLength} maxLength={128} type={show ? "text" : "password"} placeholder={placeholder} value={value} onChange={onChange} autoComplete="new-password" />
-      <button type="button" aria-label={`${show ? "Hide" : "Show"} ${label.toLowerCase()}`} aria-pressed={show} onClick={() => setShow(!show)}><FormIcon name="eye" /></button>
-    </div>
-    {error ? <small className="event-team-public-field-error">Passwords do not match.</small> : null}
-  </div>;
 }
 
 const EMPTY_SIGNUP = Object.freeze({

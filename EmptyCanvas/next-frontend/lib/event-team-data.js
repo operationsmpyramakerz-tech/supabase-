@@ -2,7 +2,10 @@ import { TEAM_MEMBER_DIRECTORY_COLUMNS, teamMemberDirectoryView } from "./event-
 import "server-only";
 
 import { deleteById, insert, select, selectById, updateById, uploadStorageObject } from "./supabase-rest";
-import { eventTeamProfilePhotoUrl, removeEventTeamProfilePhoto, storeEventTeamProfilePhoto } from "./event-team-profile-photo";
+import {
+  eventTeamProfilePhotoUrl, isPrivateEventTeamIdPhoto, privateEventTeamIdPhotoUrl, removeEventTeamProfilePhoto,
+  removePrivateEventTeamIdPhoto, storeEventTeamProfilePhoto, storePrivateEventTeamIdPhoto,
+} from "./event-team-profile-photo";
 import { parseEventTeamIdImage } from "./event-team-public-image-policy.mjs";
 
 const ATTENDANCE_STATUSES = new Set(["planned", "present", "late", "absent", "excused"]);
@@ -70,7 +73,12 @@ function memberIdFromAccount(account = {}) {
   return text(account?.teamMemberId || account?.userSupabaseId || account?.id, 120) || null;
 }
 
+function memberIdPhotoEndpoint(id) {
+  return `/next/api/events/team?idPhotoFor=${encodeURIComponent(id)}`;
+}
+
 function serializeMember(row = {}) {
+  const idPhoto = row?.id_photo_url || row?.idPhotoUrl;
   return {
     id: String(row?.id || ""),
     name: text(row?.name, 180),
@@ -80,8 +88,9 @@ function serializeMember(row = {}) {
     governorate: text(row?.governorate, 120),
     instapay: text(row?.instapay, 120),
     wallet: text(row?.wallet, 120),
+    registrationPaymentMethod: text(row?.registration_payment_method, 30),
     station: text(row?.station, 180),
-    idPhotoUrl: safeUrl(row?.id_photo_url || row?.idPhotoUrl),
+    idPhotoUrl: isPrivateEventTeamIdPhoto(idPhoto) && uuid(row?.id) ? memberIdPhotoEndpoint(row.id) : safeUrl(idPhoto),
     notes: longText(row?.notes, 3000),
     isActive: row?.is_active !== false,
     createdAt: row?.created_at || null,
@@ -188,6 +197,13 @@ export async function readEventTeamMemberProfilePhoto(id) {
   return eventTeamProfilePhotoUrl(member?.profile_photo_path);
 }
 
+export async function readEventTeamMemberIdPhoto(id) {
+  const cleanId = uuid(id);
+  if (!cleanId) return "";
+  const member = await selectById(teamTable(), cleanId, { select: "id_photo_url" });
+  return privateEventTeamIdPhotoUrl(member?.id_photo_url);
+}
+
 export async function listEventTeamMembers({ canManagePrivate = false } = {}) {
   const rows = await select(teamTable(), {
     select: canManagePrivate === true ? "*" : TEAM_MEMBER_DIRECTORY_COLUMNS,
@@ -218,6 +234,7 @@ export async function createEventTeamMember(body = {}, account = {}, publicRegis
   if (publicRegistration) {
     payload.profile_photo_path = publicRegistration.profilePhotoPath || null;
     payload.registration_payment_method = publicRegistration.paymentMethod;
+    if (isPrivateEventTeamIdPhoto(publicRegistration.privateIdPhotoPath)) payload.id_photo_url = publicRegistration.privateIdPhotoPath;
   } else if (profilePhotoDataUrl != null && profilePhotoDataUrl !== "") {
     newProfilePhotoPath = await storeEventTeamProfilePhoto(profilePhotoDataUrl);
     payload.profile_photo_path = newProfilePhotoPath;
@@ -246,7 +263,32 @@ export async function updateEventTeamMember(id, body = {}, account = {}) {
     error.status = 404;
     throw error;
   }
-  const row = await updateById(teamTable(), cleanId, memberWriteRow(body, account));
+  const oldIdPath = existing.id_photo_url;
+  const existingProtected = isPrivateEventTeamIdPhoto(oldIdPath);
+  const protectedPhotoData = body.idPhotoDataUrl;
+  if (protectedPhotoData && !existingProtected) {
+    const error = new Error("Use the ID photo upload for this member.");
+    error.status = 400;
+    throw error;
+  }
+  const changes = memberWriteRow(existingProtected ? { ...body, idPhotoUrl: "", id_photo_url: "" } : body, account);
+  // Stale or ordinary editors must not erase an existing private document or
+  // change it to a URL on the legacy public media bucket.
+  if (existingProtected) delete changes.id_photo_url;
+  let newIdPath = "";
+  let row;
+  try {
+    if (protectedPhotoData) {
+      newIdPath = await storePrivateEventTeamIdPhoto(protectedPhotoData);
+      changes.id_photo_url = newIdPath;
+    }
+    row = await updateById(teamTable(), cleanId, changes);
+    if (newIdPath && !row) throw new Error("The replacement ID photo could not be saved.");
+  } catch (error) {
+    if (newIdPath) await removePrivateEventTeamIdPhoto(newIdPath).catch(() => null);
+    throw error;
+  }
+  if (newIdPath) await removePrivateEventTeamIdPhoto(oldIdPath).catch(() => null);
   return serializeMember(row || existing);
 }
 
@@ -264,6 +306,7 @@ export async function deleteEventTeamMember(id) {
     throw error;
   }
   await removeEventTeamProfilePhoto(row.profile_photo_path).catch(() => null);
+  await removePrivateEventTeamIdPhoto(row.id_photo_url).catch(() => null);
   return serializeMember(row);
 }
 

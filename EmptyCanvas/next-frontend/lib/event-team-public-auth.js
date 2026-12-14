@@ -12,7 +12,10 @@ import { deleteStorageObjects, insert, rpc, select, selectById, updateById } fro
 import { createEventTeamMember, deleteEventTeamMember, uploadEventTeamIdPhoto } from "./event-team-data";
 import { parseEventTeamProfileImage, publicTeamUploadIsWithinLimit } from "./event-team-public-image-policy.mjs";
 import { normalizeRegistrationId, publicRegistrationPayment } from "./event-team-registration-policy.mjs";
-import { eventTeamProfilePhotoUrl, removeEventTeamProfilePhoto, storeEventTeamProfilePhoto } from "./event-team-profile-photo";
+import {
+  eventTeamProfilePhotoUrl, isPrivateEventTeamIdPhoto, privateEventTeamIdPhotoUrl, removeEventTeamProfilePhoto,
+  removePrivateEventTeamIdPhoto, storeEventTeamProfilePhoto, storePrivateEventTeamIdPhoto,
+} from "./event-team-profile-photo";
 
 import { eventTeamLinkEmail, normalizePortalEmail } from "./event-team-portal-links.mjs";
 import { validInviteId, validInviteToken } from "./event-staffing-invite.mjs";
@@ -117,9 +120,7 @@ export const publicEventTeamSessionCookie = Object.freeze({
 function passwordHash(password) {
   const raw = String(password ?? "");
   if (raw.length < 6 || raw.length > 128) {
-    const error = new Error("Password must be between 6 and 128 characters.");
-    error.status = 400;
-    throw error;
+    throw publicError("Password must be between 6 and 128 characters.", 400, "PASSWORD_LENGTH");
   }
   const salt = randomBytes(16);
   const digest = scryptSync(raw, salt, 64);
@@ -172,6 +173,9 @@ function profileFrom(member = {}, account = {}) {
 
 async function publicProfile(member, account, path = member?.profile_photo_path) {
   const profile = profileFrom(member, account);
+  if (isPrivateEventTeamIdPhoto(member?.id_photo_url)) {
+    profile.idPhotoUrl = await privateEventTeamIdPhotoUrl(member.id_photo_url).catch(() => "");
+  }
   profile.profilePhotoUrl = await eventTeamProfilePhotoUrl(path).catch(() => "");
   return profile;
 }
@@ -188,13 +192,22 @@ function publicError(message, status = 400, code = "") {
 }
 
 export async function registerPublicEventTeamMember(body = {}) {
+  return registerEventTeamAccount(body);
+}
+
+export async function createEventTeamMemberWithAccount(body, actor) {
+  const { member } = await registerEventTeamAccount(body, actor);
+  return member;
+}
+
+async function registerEventTeamAccount(body, actor = null) {
   const nationalId = normalizeRegistrationId(body?.nationalId || body?.national_id);
   if (nationalId.length !== 14) throw publicError("Enter all 14 digits of your national ID number.", 400, "INVALID_ID");
 
   const name = text(body?.name, 180);
-  if (!name) throw publicError("Full name is required.");
+  if (!name) throw publicError("Full name is required.", 400, "NAME_REQUIRED");
   const recoveryEmail = normalizePortalEmail(body.email);
-  if (text(body.email) && !recoveryEmail) throw publicError("Enter a valid email address.");
+  if (text(body.email) && !recoveryEmail) throw publicError("Enter a valid email address.", 400, "INVALID_EMAIL");
   const payment = publicRegistrationPayment(body);
   if (!payment.ok) throw publicError(payment.error, 400, "INVALID_PAYMENT");
 
@@ -205,6 +218,9 @@ export async function registerPublicEventTeamMember(body = {}) {
   }
   if (text(body?.profilePhotoUrl || body?.profile_photo_url || body?.profilePhotoPath || body?.profile_photo_path, 2000)) {
     throw publicError("Choose the profile photo from your device.", 400, "PHOTO_URL_NOT_ALLOWED");
+  }
+  if (actor && (typeof body?.password !== "string" || body.password !== body.confirmPassword)) {
+    throw publicError("Passwords do not match.", 400, "PASSWORD_MISMATCH");
   }
   const encodedPassword = passwordHash(body?.password);
   const imageData = String(body?.idPhotoDataUrl || "");
@@ -219,9 +235,12 @@ export async function registerPublicEventTeamMember(body = {}) {
   let member = null;
   let uploaded = null;
   let profilePhotoPath = "";
+  let privateIdPhotoPath = "";
   try {
     if (profileImage) profilePhotoPath = await storeEventTeamProfilePhoto(profileImage);
-    if (imageData) {
+    if (imageData && actor) {
+      privateIdPhotoPath = await storePrivateEventTeamIdPhoto(imageData);
+    } else if (imageData) {
       uploaded = await uploadEventTeamIdPhoto({ dataUrl: imageData, fileName: body?.idPhotoFileName || "id-photo.webp" });
     }
     member = await createEventTeamMember({
@@ -234,18 +253,19 @@ export async function registerPublicEventTeamMember(body = {}) {
       wallet: payment.wallet,
       station: body?.station,
       idPhotoUrl: uploaded?.url || "",
-      notes: "",
+      notes: actor ? body?.notes : "",
       isActive: true,
-    }, {}, { profilePhotoPath, paymentMethod: payment.method });
+    }, actor || {}, { profilePhotoPath, paymentMethod: payment.method, privateIdPhotoPath });
 
     const account = await insert(publicAccountTable(), {
       member_id: member.id,
       national_id: nationalId,
       password_hash: encodedPassword,
       ...(recoveryEmail ? { recovery_email: recoveryEmail } : {}),
-      last_login_at: new Date().toISOString(),
+      ...(!actor ? { last_login_at: new Date().toISOString() } : {}),
     });
 
+    if (actor) return { member };
     return {
       account,
       member,
@@ -254,8 +274,9 @@ export async function registerPublicEventTeamMember(body = {}) {
   } catch (error) {
     if (member?.id) {
       await deleteEventTeamMember(member.id).catch(() => null);
-    } else if (profilePhotoPath) {
-      await removeEventTeamProfilePhoto(profilePhotoPath).catch(() => null);
+    } else {
+      if (profilePhotoPath) await removeEventTeamProfilePhoto(profilePhotoPath).catch(() => null);
+      if (privateIdPhotoPath) await removePrivateEventTeamIdPhoto(privateIdPhotoPath).catch(() => null);
     }
     // Do not leave an orphan public document if account creation fails.
     if (uploaded?.objectPath) {

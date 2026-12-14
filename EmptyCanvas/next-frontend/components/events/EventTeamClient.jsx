@@ -158,7 +158,8 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
   const canCreateMember = canEdit && featureAllowed(account, "events.team.member_create");
   const canUpdateMember = canEdit && featureAllowed(account, "events.team.member_edit");
   const canDeleteMember = canEdit && featureAllowed(account, "events.team.member_delete");
-  const idPhotoUrl = canUpdateMember && /^https?:\/\//i.test(text(selected?.idPhotoUrl)) ? text(selected.idPhotoUrl) : "";
+  const idPhotoUrl = canUpdateMember && (/^https?:\/\//i.test(text(selected?.idPhotoUrl)) ||
+    selected?.idPhotoUrl === `/next/api/events/team?idPhotoFor=${encodeURIComponent(selected?.id || "")}`) ? text(selected.idPhotoUrl) : "";
 
   useEffect(() => {
     if (profileId && profile.current && !profile.current.open) profile.current.showModal();
@@ -285,8 +286,10 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
             {canUpdateMember ? <section className="team-profile-section team-profile-payment" aria-label="Payment details">
               <h3><span className="team-profile-field-icon"><WalletIcon /></span>Payment details</h3>
               <dl>
-                <ProfileField label="InstaPay">{selected.instapay}</ProfileField>
-                <ProfileField label="Mobile wallet">{selected.wallet}</ProfileField>
+                {selected.registrationPaymentMethod === "none" && !selected.instapay && !selected.wallet
+                  ? <ProfileField label="Payment method">No payment method</ProfileField>
+                  : <><ProfileField label="InstaPay">{selected.instapay}</ProfileField>
+                    <ProfileField label="Mobile wallet">{selected.wallet}</ProfileField></>}
               </dl>
             </section> : null}
             {canUpdateMember ? <section className="team-profile-section team-profile-identity" aria-label="Identity details">
