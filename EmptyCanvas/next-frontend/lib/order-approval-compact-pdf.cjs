@@ -67,9 +67,10 @@ function layoutCompactOrderApprovalPdf(doc, certificate, {maxWidth = BOX_WIDTH} 
   const leftWidth = 81*scale;
   const rightWidth = 87*scale;
   const nameLabel = measureText(doc,"HEAD OF DEPARTMENT",leftWidth,"Helvetica-Bold",6.7*scale);
+  const accountsLabel = measureText(doc,"ACCOUNTS APPROVAL",leftWidth,"Helvetica-Bold",6.7*scale);
   const dateLabel = measureText(doc,"DATE",rightWidth,"Helvetica-Bold",6.7*scale);
   const signatureLabel = measureText(doc,"SIGNATURE",width-60*scale,"Helvetica",7*scale);
-  const valueTop = Math.max(16*scale,5*scale+Math.max(nameLabel.height,dateLabel.height)+2*scale);
+  const valueTop = Math.max(16*scale,5*scale+Math.max(nameLabel.height,accountsLabel.height,dateLabel.height)+2*scale);
   const signatureHeight = Math.max(SIGNATURE_SECTION_HEIGHT*scale,81*scale+signatureLabel.height+5*scale);
   const cards = signatures.map(signature => {
     // Short names keep the reference's larger bold type. Fit ordinary longer
@@ -82,7 +83,7 @@ function layoutCompactOrderApprovalPdf(doc, certificate, {maxWidth = BOX_WIDTH} 
     }
     const signedAt = measureText(doc,date(signature.decidedAt),rightWidth,"Helvetica-Bold",8.5*scale);
     const footerHeight = Math.max(FOOTER_HEIGHT*scale,valueTop+Math.max(name.height,signedAt.height)+5*scale);
-    return {signature,name,signedAt,footerHeight,height:signatureHeight+footerHeight};
+    return {signature,name,signedAt,nameLabel:signature.role === "accounts" ? accountsLabel : nameLabel,footerHeight,height:signatureHeight+footerHeight};
   });
   const rows = [];
   for(let start=0;start<cards.length;start+=columns) {
@@ -140,7 +141,7 @@ function drawCompactOrderApprovalPdf(doc, layout, { bottomY, newPage }) {
       doc.moveTo(x+width/2,footerY+7*s).lineTo(x+width/2,y+card.height-7*s)
         .lineWidth(0.7*s).strokeColor("#DCE0E4").stroke();
       const labelStyle = {align:"left",color:MUTED};
-      drawText(doc,layout.nameLabel,x+11*s,footerY+5*s,layout.leftWidth,labelStyle);
+      drawText(doc,card.nameLabel,x+11*s,footerY+5*s,layout.leftWidth,labelStyle);
       drawText(doc,layout.dateLabel,x+113*s,footerY+5*s,layout.rightWidth,labelStyle);
       drawText(doc,card.name,x+11*s,footerY+layout.valueTop,layout.leftWidth,{align:card.name.isArabic?"right":"left"});
       drawText(doc,card.signedAt,x+113*s,footerY+layout.valueTop,layout.rightWidth,{align:"left"});

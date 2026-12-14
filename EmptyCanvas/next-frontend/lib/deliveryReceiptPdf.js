@@ -259,6 +259,7 @@ async function pipeDeliveryReceiptPDF(
     approvalCertificate = null,
     approvalCertificateLayout = "appendix",
     showFooterSignature = true,
+    includeSignatures = true,
     exportColumns = null,
     exportColumnDefs = null,
     landscape = false,
@@ -292,11 +293,11 @@ async function pipeDeliveryReceiptPDF(
   const explicitSignatureLabels = Array.isArray(signatureLabels)
     ? signatureLabels.map((label) => String(label || "").trim()).filter(Boolean)
     : null;
-  const INCLUDE_FOOTER_SIGNATURE = showFooterSignature !== false
+  const INCLUDE_FOOTER_SIGNATURE = includeSignatures !== false && showFooterSignature !== false
     && (explicitSignatureLabels === null || explicitSignatureLabels.length > 0);
 
   const safeRows = Array.isArray(rows) ? rows : [];
-  const compactApproval = approvalCertificate && approvalCertificateLayout === "compact"
+  const compactApproval = includeSignatures !== false && approvalCertificate && approvalCertificateLayout === "compact"
     ? require("./order-approval-compact-pdf.cjs").layoutCompactOrderApprovalPdf(doc, approvalCertificate)
     : null;
 
@@ -1023,7 +1024,7 @@ async function pipeDeliveryReceiptPDF(
       bottomY: () => metrics().effectiveBottomY,
       newPage: () => { doc.addPage(); drawPageHeader({ compact: true }); drawFooterSignature(); },
     });
-  } else if (approvalCertificate) {
+  } else if (includeSignatures !== false && approvalCertificate) {
     require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, approvalCertificate);
   }
   doc.end();

@@ -33,6 +33,8 @@ const ORDER_EXPORT_COLUMN_DEFS = [
 ];
 
 const ORDER_EXPORT_SIGNATURE_OPTIONS = [
+  "Procurement",
+  "Warehouse",
   "Storekeeper",
   "Operations",
   "Delivered to",
@@ -620,7 +622,7 @@ async function renderPipedPdf(renderer, payload) {
   return await bufferPromise;
 }
 
-async function renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, showGrandTotal = false, approvalCertificate = null, approvalCertificateLayout = "appendix" }) {
+async function renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, includeSignatures = true, showGrandTotal = false, approvalCertificate = null, approvalCertificateLayout = "appendix" }) {
   const selectedExportColumns = normalizeOrderExportColumns(columns, { tab });
   const combinedColumnDefs = Array.isArray(payload?.combinedOrders) && payload.combinedOrders.length > 1
     ? selectedCombinedColumnDefs(columns, payload, { tab })
@@ -658,7 +660,8 @@ async function renderDeliveryPdf({ payload, tab, columns, instruction, sortMode,
     recipientLabelLeft: exportPayload.receiptView.recipientLabelLeft,
     thirdSignatureLabel: exportPayload.receiptView.thirdSignatureLabel,
     signatureLabels: exportSignatureLabels,
-    approvalCertificate,
+    includeSignatures,
+    approvalCertificate: includeSignatures ? approvalCertificate : null,
     approvalCertificateLayout,
   });
   return {
@@ -743,7 +746,7 @@ function normalizeMaintenanceSpareColumns(value) {
   return selected.length ? [...new Set(selected)] : allowed;
 }
 
-async function renderMaintenancePdf({ payload, template = false, sparePartColumns, checklist, publicOrigin = "", approvalCertificate = null, approvalCertificateLayout = "appendix" }) {
+async function renderMaintenancePdf({ payload, template = false, sparePartColumns, checklist, publicOrigin = "", includeSignatures = true, approvalCertificate = null, approvalCertificateLayout = "appendix" }) {
   if (orderTypeKey(payload?.first?.orderType) !== orderTypeKey("Request Maintenance")) {
     const error = new Error("This export is only available for maintenance orders.");
     error.status = 400;
@@ -814,7 +817,8 @@ async function renderMaintenancePdf({ payload, template = false, sparePartColumn
   const first = payload.first || {};
   const buffer = await renderPipedPdf(pipeMaintenanceReceiptPDF, {
     template,
-    approvalCertificate,
+    includeSignatures,
+    approvalCertificate: includeSignatures ? approvalCertificate : null,
     approvalCertificateLayout,
     orderId: payload.orderIdRange,
     createdAt: payload.createdAt,
@@ -1257,6 +1261,7 @@ export async function renderOrderExport({
   instruction = null,
   sortMode = null,
   signatureLabels = null,
+  includeSignatures = true,
   repeatedComponentMode = "merge",
   combinedOrders = null,
   template = false,
@@ -1294,7 +1299,7 @@ export async function renderOrderExport({
     }
   }
   const cleanKind = text(kind).toLowerCase();
-  const captureApproval = Boolean(approvalExportScope) && !template && ["pdf", "maintenance-pdf"].includes(cleanKind)
+  const captureApproval = includeSignatures !== false && Boolean(approvalExportScope) && !template && ["pdf", "maintenance-pdf"].includes(cleanKind)
     && ids.length <= 500 && normalizedCombinedOrders.length <= 1;
   let approvalInput = null;
   const pickupQuantities = approvalExportScope === "operations" && ["pickup", "remaining"].includes(text(tab).toLowerCase());
@@ -1310,15 +1315,15 @@ export async function renderOrderExport({
   }) : null;
   // Only the authenticated Orders Review export uses the compact box.
   const approvalCertificateLayout = approvalExportScope === "review" ? "compact" : "appendix";
-  if (cleanKind === "maintenance-pdf") return await renderMaintenancePdf({ payload, template, sparePartColumns, checklist, publicOrigin, approvalCertificate, approvalCertificateLayout });
+  if (cleanKind === "maintenance-pdf") return await renderMaintenancePdf({ payload, template, sparePartColumns, checklist, publicOrigin, includeSignatures, approvalCertificate, approvalCertificateLayout });
   if (cleanKind === "excel") return await renderExcel({ payload, tab, columns, instruction, sortMode, showGrandTotal, publicOrigin });
-  return await renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, showGrandTotal, approvalCertificate, approvalCertificateLayout });
+  return await renderDeliveryPdf({ payload, tab, columns, instruction, sortMode, signatureLabels, includeSignatures, showGrandTotal, approvalCertificate, approvalCertificateLayout });
 }
 
 // Accounts exports use the same receipt/XLSX renderer, but only the approved
 // item snapshot already checked against the Accounts queue. Never reread
 // arbitrary browser-provided IDs or substitute operations received quantities.
-export async function renderAccountsOrderExport({ account, order, kind, columns, sortMode, signatureLabels, instruction, showGrandTotal = true, hideFinancialSummary = false, publicOrigin = "", procurementTitle = "" }) {
+export async function renderAccountsOrderExport({ account, order, kind, columns, sortMode, signatureLabels, instruction, showGrandTotal = true, hideFinancialSummary = false, publicOrigin = "", procurementTitle = "", includeSignatures = true, approvalCertificate = null }) {
   const preparedItems = order.items.map(item => ({
     id: String(item.id), orderIdNumber: Number(order.orderNumber), orderType: order.type,
     createdTime: order.created, createdByName: order.owner, reason: order.reason,
@@ -1331,7 +1336,8 @@ export async function renderAccountsOrderExport({ account, order, kind, columns,
     ...(procurementTitle ? {preparedProductMaps:productMapsFromProducts([]),repeatedComponentMode:"separate"} : {}),
   });
   if (procurementTitle) payload.receiptView = {...payload.receiptView,documentTitle:procurementTitle};
-  const options = { payload, columns, instruction, sortMode, signatureLabels, showGrandTotal, hideFinancialSummary, publicOrigin };
+  const options = { payload, columns, instruction, sortMode, signatureLabels, showGrandTotal, hideFinancialSummary, publicOrigin,
+    includeSignatures, approvalCertificate, approvalCertificateLayout: "compact" };
   return kind === "excel" ? await renderExcel(options) : await renderDeliveryPdf(options);
 }
 

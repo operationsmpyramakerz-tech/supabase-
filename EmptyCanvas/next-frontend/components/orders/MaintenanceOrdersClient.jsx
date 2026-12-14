@@ -1071,6 +1071,7 @@ export default function MaintenanceOrdersClient({ initialOrders = [], initialOpt
           orderIds: group.orderIds,
           tab: group.state.key,
           template,
+          includeSignatures: options?.includeSignatures !== false,
           sparePartColumns: Array.isArray(options?.sparePartColumns) ? options.sparePartColumns : undefined,
           checklist: Array.isArray(options?.checklist) ? options.checklist : [],
         }),

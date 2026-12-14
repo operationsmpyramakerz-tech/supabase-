@@ -239,6 +239,8 @@ export default function OrderDownloadModal({
   columnOptions = null,
   defaultSignatureLabels = null,
   showSignatureOptions = true,
+  defaultIncludeSignatures = true,
+  signaturesHelp = "",
   showInstructionOptions = true,
   showRepeatedComponentOptions = false,
   defaultRepeatedComponentMode = "merge",
@@ -299,6 +301,7 @@ export default function OrderDownloadModal({
 
   const [columns, setColumns] = useState(startingColumns);
   const [showGrandTotal, setShowGrandTotal] = useState(false);
+  const [includeSignatures, setIncludeSignatures] = useState(defaultIncludeSignatures);
   const [signatureLabels, setSignatureLabels] = useState(startingSignatures);
   const [repeatedComponentMode, setRepeatedComponentMode] = useState(
     String(defaultRepeatedComponentMode || "").toLowerCase() === "separate" ? "separate" : "merge",
@@ -328,6 +331,7 @@ export default function OrderDownloadModal({
 
     setColumns(startingColumns);
     setShowGrandTotal(false);
+    setIncludeSignatures(defaultIncludeSignatures);
     setSignatureLabels(startingSignatures);
     setRepeatedComponentMode(String(defaultRepeatedComponentMode || "").toLowerCase() === "separate" ? "separate" : "merge");
     setSelectedOrderKeys(effectiveCurrentOrderKey ? [effectiveCurrentOrderKey] : []);
@@ -343,7 +347,7 @@ export default function OrderDownloadModal({
     setEditingInstruction(null);
     setBusy(false);
     setError("");
-  }, [open, startingColumns, startingSignatures, defaultRepeatedComponentMode, effectiveCurrentOrderKey, showInstructionOptions]);
+  }, [open, startingColumns, startingSignatures, defaultIncludeSignatures, defaultRepeatedComponentMode, effectiveCurrentOrderKey, showInstructionOptions]);
 
   useEffect(() => {
     if (!open || !showInstructionOptions) return undefined;
@@ -462,6 +466,7 @@ export default function OrderDownloadModal({
         kind,
         columns,
         showGrandTotal: showGrandTotalOption && showGrandTotal,
+        includeSignatures,
         signatureLabels: showSignatureOptions ? signatureLabels : null,
         repeatedComponentMode: showRepeatedComponentOptions ? (combinedMode ? "merge" : repeatedComponentMode) : null,
         combinedOrders: showCombinedOrderOptions
@@ -619,21 +624,24 @@ export default function OrderDownloadModal({
           </div>
         ) : null}
 
-        {showSignatureOptions ? (
-          <div className="order-download-section order-download-signatures">
-            <div className="order-download-instructions__heading">
-              <span className="order-download-section__label">Signatures</span>
-            </div>
-            <div className="order-download-columns__grid">
-              {ORDER_SIGNATURE_OPTIONS.map((label) => (
-                <label key={label} className="order-download-column-option">
-                  <input type="checkbox" checked={signatureLabels.includes(label)} onChange={() => toggleSignature(label)} />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
+        <div className="order-download-section order-download-signatures">
+          <div className="order-download-instructions__heading">
+            <span className="order-download-section__label">Signatures</span>
           </div>
-        ) : null}
+          <label className="order-download-column-option">
+            <input type="checkbox" checked={includeSignatures} onChange={(event) => setIncludeSignatures(event.target.checked)} disabled={busy} />
+            <span>Include signatures in PDF</span>
+          </label>
+          {signaturesHelp ? <small>{signaturesHelp}</small> : null}
+          {includeSignatures && showSignatureOptions ? <div className="order-download-columns__grid">
+            {ORDER_SIGNATURE_OPTIONS.map((label) => (
+              <label key={label} className="order-download-column-option">
+                <input type="checkbox" checked={signatureLabels.includes(label)} onChange={() => toggleSignature(label)} />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div> : null}
+        </div>
 
         {showInstructionOptions && canDownloadInstructions ? <div className="order-download-section order-download-instructions">
           <div className="order-download-instructions__heading">

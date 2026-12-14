@@ -156,7 +156,8 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
   const logoPath = path.join(process.cwd(), "public", "images", "logo.png");
   // The signature heading is 88pt above the bottom margin. Reserve it AND
   // a visible gap, not just the signature boxes.
-  const SIGNATURE_FOOTER_H = 96;
+  const includeSignatures = params.includeSignatures !== false;
+  const SIGNATURE_FOOTER_H = includeSignatures ? 96 : 0;
   let bodyStartY = 0;
 
   const metrics = () => {
@@ -973,7 +974,7 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
       drawMaintenanceCard(item, index);
     }
   });
-  const compactApproval = !templateMode && params.approvalCertificate && params.approvalCertificateLayout === "compact";
+  const compactApproval = includeSignatures && !templateMode && params.approvalCertificate && params.approvalCertificateLayout === "compact";
   if (compactApproval) {
     const {layoutCompactOrderApprovalPdf,drawCompactOrderApprovalPdf} = require("./order-approval-compact-pdf.cjs");
     drawCompactOrderApprovalPdf(doc,layoutCompactOrderApprovalPdf(doc,params.approvalCertificate),{
@@ -981,9 +982,9 @@ async function pipeMaintenanceReceiptPDF(params = {}, stream) {
       newPage: startReportPage,
     });
   }
-  drawSignatureFooters();
-  if (!templateMode && params.approvalCertificate && !compactApproval) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, params.approvalCertificate);
-  if (!templateMode && params.reportApprovalCertificate) require("./maintenance-report-approval-pdf.cjs").appendMaintenanceReportApprovalPdf(doc, params.reportApprovalCertificate);
+  if (includeSignatures) drawSignatureFooters();
+  if (includeSignatures && !templateMode && params.approvalCertificate && !compactApproval) require("./order-approval-pdf.cjs").appendOrderApprovalPdf(doc, params.approvalCertificate);
+  if (includeSignatures && !templateMode && params.reportApprovalCertificate) require("./maintenance-report-approval-pdf.cjs").appendMaintenanceReportApprovalPdf(doc, params.reportApprovalCertificate);
 
   return await new Promise((resolve, reject) => {
     const done = () => resolve();

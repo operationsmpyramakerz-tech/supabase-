@@ -148,9 +148,9 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
 
   async function download(options) {
     const endpoint = procurement ? "/next/api/orders/procurement/export" : `/next/api/orders/${accounts ? "accounts" : "warehouse"}/export`;
-    const body = procurement ? {referralId:order.referralId,state:order.state,revision:order.revision,kind:options.kind,columns:options.columns,sortMode} :
+    const body = procurement ? {referralId:order.referralId,state:order.state,revision:order.revision,kind:options.kind,columns:options.columns,includeSignatures:options.includeSignatures,sortMode} :
       {orderNumber:String(order.orderNumber),kind:options.kind,columns:options.columns,instruction:options.instruction,
-        signatureLabels:options.signatureLabels,sortMode,...(accounts ? {showGrandTotal:options.showGrandTotal} : {})};
+        includeSignatures:options.includeSignatures,signatureLabels:options.signatureLabels,sortMode,...(accounts ? {showGrandTotal:options.showGrandTotal} : {})};
     const response = await fetch(endpoint, {
       method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
     });
@@ -278,7 +278,8 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
     {historyOpen && canHistory ? <OrderHistoryTimeline number={String(order.orderNumber)} label={`ORD-${order.orderNumber}`} audience={procurement ? "procurement" : accounts ? "accounts" : "warehouse"} referralId={procurement ? order.referralId : undefined} onClose={() => setHistoryOpen(false)}/> : null}
     {downloadOpen && canExport ? createPortal(<OrderDownloadModal open title={`Download ORD-${order.orderNumber}`}
       defaultSignatureLabels={String(order.type).toLowerCase().includes("withdraw") ? withdrawalSignatures : signatures}
-      showGrandTotalOption={accounts} showSignatureOptions={!procurement} showInstructionOptions={!procurement}
+      showGrandTotalOption={accounts} defaultIncludeSignatures={!procurement}
+      signaturesHelp={procurement ? "Adds blank Procurement and Warehouse signing fields." : ""} showSignatureOptions={!procurement} showInstructionOptions={!procurement}
       columnOptions={procurement ? PROCUREMENT_EXPORT_COLUMNS : accounts ? undefined : WAREHOUSE_EXPORT_COLUMN_OPTIONS}
       defaultColumns={procurement ? PROCUREMENT_DEFAULT_COLUMNS : accounts ? undefined : WAREHOUSE_EXPORT_DEFAULT_COLUMNS} onClose={() => setDownloadOpen(false)} onDownload={download}/>, document.body) : null}
   </>;

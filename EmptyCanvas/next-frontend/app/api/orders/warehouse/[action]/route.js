@@ -3,6 +3,8 @@ import { rpc } from "../../../../../lib/supabase-rest";
 import { after, NextResponse } from "next/server";
 import { handoffGate, warehouseOrderPermissions } from "../../../../../lib/order-handoff-server";
 import { loadWarehouseOrderSnapshot, loadWarehouseOrderHistory, assertWarehouseOrderFresh } from "../../../../../lib/warehouse-order-details-server";
+import { loadHandoffOrderApprovalCertificate } from "../../../../../lib/handoff-approval-signatures-server";
+import { featureAllowed } from "../../../../../lib/feature-permissions-registry";
 import { renderAccountsOrderExport } from "../../../../../lib/order-export-service";
 import { warehouseExportColumns } from "../../../../../lib/warehouse-order-export-policy.mjs";
 import { exportDocumentOrigin } from "../../../../../lib/export-product-resource.mjs";
@@ -85,7 +87,13 @@ export async function POST(request, context) {
     if (!["pdf", "excel"].includes(body.kind)) return respond({ error: "Invalid export format." }, 400);
     if (body.instruction && !canDownloadSharedOrderInstructions(account)) return respond({ error: "Downloading order instructions is not permitted." }, 403);
     const snapshot = await loadWarehouseOrderSnapshot(actor, body.orderNumber);
+    // Preserve the existing export-only path. Saved ink requires details access too.
+    const approvalCertificate = body.kind === "pdf" && body.includeSignatures === true &&
+      featureAllowed(account, "orders.warehouse.view_details")
+      ? await loadHandoffOrderApprovalCertificate({ scope: "warehouse", orderNumber: String(snapshot.order.orderNumber) })
+      : null;
     const result = await renderAccountsOrderExport({
+      includeSignatures: body.includeSignatures !== false, approvalCertificate,
       account, order: snapshot.order, kind: body.kind,
       columns: warehouseExportColumns(body.columns), sortMode: body.sortMode, signatureLabels: body.signatureLabels,
       instruction: body.instruction, showGrandTotal: false, hideFinancialSummary: true,

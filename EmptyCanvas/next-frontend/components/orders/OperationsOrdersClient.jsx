@@ -1462,6 +1462,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
           tab: selectedTab,
           columns: options?.columns || [],
           showGrandTotal: options?.showGrandTotal === true,
+          includeSignatures: options?.includeSignatures !== false,
           signatureLabels: options?.signatureLabels || null,
           instruction: options?.instruction || null,
           sortMode: options?.sortMode || "no-tag",

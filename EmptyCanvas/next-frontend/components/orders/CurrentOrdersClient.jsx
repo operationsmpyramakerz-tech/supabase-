@@ -834,6 +834,7 @@ export default function CurrentOrdersClient({ initialOrders = [], initialPageInf
         orderIds: group.orderIds,
         columns: options?.columns || [],
         instruction: options?.instruction || null,
+        includeSignatures: options?.includeSignatures !== false,
         signatureLabels: options?.signatureLabels || null,
         sortMode: options?.sortMode || "no-tag",
         repeatedComponentMode: options?.repeatedComponentMode || "merge",

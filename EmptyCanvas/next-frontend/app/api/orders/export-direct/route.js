@@ -86,6 +86,7 @@ export async function POST(request) {
       showGrandTotal: body?.showGrandTotal === true && scope === "operations",
       instruction: body?.instruction,
       sortMode: body?.sortMode,
+      includeSignatures: body?.includeSignatures !== false,
       signatureLabels: body?.signatureLabels,
       repeatedComponentMode: body?.repeatedComponentMode,
       combinedOrders: body?.combinedOrders,

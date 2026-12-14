@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { handoffGate, accountsOrderPermissions, loadAccountsOrderSignaturePreview } from "../../../../../lib/order-handoff-server";
 import { loadAccountsOrderSnapshot, loadAccountsOrderHistory, assertAccountsOrderFresh } from "../../../../../lib/accounts-order-details-server";
+import { loadHandoffOrderApprovalCertificate } from "../../../../../lib/handoff-approval-signatures-server";
+import { featureAllowed } from "../../../../../lib/feature-permissions-registry";
 import { renderAccountsOrderExport } from "../../../../../lib/order-export-service";
 import { exportDocumentOrigin } from "../../../../../lib/export-product-resource.mjs";
 import { canDownloadSharedOrderInstructions } from "../../../../../lib/order-instructions-access";
@@ -45,7 +47,13 @@ export async function POST(request, context) {
     if (!["pdf", "excel"].includes(body.kind)) return respond({ error: "Invalid export format." }, 400);
     if (body.instruction && !canDownloadSharedOrderInstructions(account)) return respond({ error: "Downloading order instructions is not permitted." }, 403);
     const snapshot = await loadAccountsOrderSnapshot(actor, body.orderNumber);
+    // Preserve the existing export-only path. Saved ink requires details access too.
+    const approvalCertificate = body.kind === "pdf" && body.includeSignatures === true &&
+      featureAllowed(account, "orders.accounts.view_details")
+      ? await loadHandoffOrderApprovalCertificate({ scope: "accounts", orderNumber: String(snapshot.order.orderNumber) })
+      : null;
     const result = await renderAccountsOrderExport({
+      includeSignatures: body.includeSignatures !== false, approvalCertificate,
       account, order: snapshot.order, kind: body.kind,
       columns: body.columns, sortMode: body.sortMode, signatureLabels: body.signatureLabels,
       instruction: body.instruction, showGrandTotal: body.showGrandTotal !== false,

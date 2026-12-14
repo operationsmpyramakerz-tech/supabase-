@@ -728,6 +728,7 @@ export default function OrdersReviewClient({ initialOrders = [], initialPageInfo
         tab: selectedTab,
         columns: options?.columns || [],
         instruction: options?.instruction || null,
+        includeSignatures: options?.includeSignatures !== false,
         signatureLabels: options?.signatureLabels || null,
         sortMode: options?.sortMode || "product-tag",
         repeatedComponentMode: options?.repeatedComponentMode || "merge",

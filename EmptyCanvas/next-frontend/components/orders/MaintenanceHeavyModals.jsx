@@ -336,6 +336,7 @@ export function MaintenanceDetailsModal({ group, busy, onClose, onLog, onSecondL
 export function MaintenanceDownloadModal({ state, options, busy, onClose, onDownload, onChecklistSaved, onChecklistUpdated, onChecklistDeleted, canReadChecklist = true, canManageChecklist = true }) {
   const group = state?.group || null;
   const template = Boolean(state?.template);
+  const [includeSignatures, setIncludeSignatures] = useState(true);
   const [columns, setColumns] = useState(MAINTENANCE_SPARE_EXPORT_COLUMNS.map(([key]) => key));
   const [selectedChecklist, setSelectedChecklist] = useState([]);
   const [newChecklist, setNewChecklist] = useState("");
@@ -344,6 +345,7 @@ export function MaintenanceDownloadModal({ state, options, busy, onClose, onDown
 
   useEffect(() => {
     if (!state) return;
+    setIncludeSignatures(true);
     setColumns(MAINTENANCE_SPARE_EXPORT_COLUMNS.map(([key]) => key));
     const logged = template ? [] : normalizeMaintenanceChecklist((group?.items || []).flatMap((item) => item?.maintenanceChecklist || []));
     setSelectedChecklist(logged);
@@ -409,6 +411,7 @@ export function MaintenanceDownloadModal({ state, options, busy, onClose, onDown
     setError("");
     const ok = await onDownload(group, {
       template,
+      includeSignatures,
       sparePartColumns: columns,
       checklist: canReadChecklist ? selectedChecklist : [],
     });
@@ -431,6 +434,14 @@ export function MaintenanceDownloadModal({ state, options, busy, onClose, onDown
             <span>{label}</span>
           </label>)}
         </div>
+      </div>
+
+      <div className="order-download-section order-download-signatures">
+        <span className="order-download-section__label">Signatures</span>
+        <label className="order-download-column-option">
+          <input type="checkbox" checked={includeSignatures} onChange={(event) => setIncludeSignatures(event.target.checked)} disabled={busy} />
+          <span>Include signatures in PDF</span>
+        </label>
       </div>
 
       {canReadChecklist ? <div className="order-download-section next-maintenance-download-checklist">
