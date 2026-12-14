@@ -4,23 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import EventIcon from "./EventIcon";
 import EventsAddDock from "./EventsAddDock";
-import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { matchesTeamMember } from "../../lib/event-team-directory.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const EventTeamMemberDialog = dynamic(() => import("./EventTeamDialogs").then((module) => module.EventTeamMemberDialog), { ssr: false });
 const EventTeamDeleteDialog = dynamic(() => import("./EventTeamDialogs").then((module) => module.EventTeamDeleteDialog), { ssr: false });
 const preloadEventTeamDialogs = () => import("./EventTeamDialogs");
-
-const TABS = Object.freeze([
-  { key: "instructor", label: "Instructors", icon: "user" },
-  { key: "usher", label: "Ushers", icon: "award" },
-  { key: "organizer", label: "Organizers", icon: "clipboard" },
-]);
-
-const ROLE_LABELS = Object.freeze({ instructor: "Instructor", usher: "Usher", organizer: "Organizer" });
-
-const ADD_ROLES = TABS.map(({ key, icon }) => ({ key, icon, label: ROLE_LABELS[key] }));
 
 function text(value) {
   return String(value ?? "").trim();
@@ -116,7 +105,6 @@ function Toast({ toast, onClose }) {
 }
 
 export default function EventTeamClient({ account, initialMembers = [], bootstrapError = "", canMutateTeam = false }) {
-  const [tab, setTab] = useState("instructor");
   const [query, setQuery] = useState("");
   const [members, setMembers] = useState(Array.isArray(initialMembers) ? initialMembers : []);
   const [memberDialog, setMemberDialog] = useState(null);
@@ -140,7 +128,7 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
     const input = document.querySelector(".classic-app-shell .main-header .searchbar input");
     if (!input) return undefined;
     input.value = "";
-    input.placeholder = `Search ${TABS.find((item) => item.key === tab)?.label?.toLowerCase() || "team"}...`;
+    input.placeholder = "Search members...";
     const handle = (event) => setQuery(event.target.value || "");
     input.addEventListener("input", handle);
     return () => {
@@ -148,15 +136,9 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
       input.value = "";
       input.placeholder = "Search";
     };
-  }, [tab]);
+  }, []);
 
-  const filteredMembers = useMemo(() => members.filter(member => matchesTeamMember(member, tab, query)), [members, query, tab]);
-
-  const counts = useMemo(() => ({
-    instructor: members.filter((item) => item?.role === "instructor").length,
-    usher: members.filter((item) => item?.role === "usher").length,
-    organizer: members.filter((item) => item?.role === "organizer").length,
-  }), [members]);
+  const filteredMembers = useMemo(() => members.filter(member => matchesTeamMember(member, query)), [members, query]);
 
   function requireEdit() {
     if (canEdit) return true;
@@ -165,8 +147,7 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
   }
 
   async function copyPublicLink() {
-    if (!TABS.some((item) => item.key === tab)) return;
-    const url = `${window.location.origin}/next/event-team/join/${tab}`;
+    const url = `${window.location.origin}/next/event-team/join`;
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(url);
@@ -181,22 +162,22 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
         document.execCommand("copy");
         input.remove();
       }
-      setToast({ type: "success", title: "Public registration link", message: `${ROLE_LABELS[tab] || "Team"} link copied.` });
+      setToast({ type: "success", title: "Public registration link", message: "Registration link copied." });
     } catch {
       setToast({ type: "error", title: "Public registration link", message: url });
     }
   }
 
-  function openAdd(role) {
-    if (!canCreateMember || !ADD_ROLES.some(item => item.key === role) || !requireEdit()) return;
+  function openAdd() {
+    if (!canCreateMember || !requireEdit()) return;
     preloadEventTeamDialogs();
-    setMemberDialog({ role, member: null });
+    setMemberDialog({ member: null });
   }
 
   function openMemberEdit(member) {
     if (!canUpdateMember || !requireEdit()) return;
     preloadEventTeamDialogs();
-    setMemberDialog({ role: member?.role || tab, member });
+    setMemberDialog({ member });
   }
 
   function deleteMember(member) {
@@ -209,8 +190,7 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
     setMembers((current) => editing
       ? current.map((item) => text(item?.id) === text(saved.id) ? saved : item)
       : [saved, ...current]);
-    if (!editing && ADD_ROLES.some(item => item.key === saved.role)) {
-      setTab(saved.role);
+    if (!editing) {
       setQuery("");
       const input = document.querySelector(".classic-app-shell .main-header .searchbar input");
       if (input) input.value = "";
@@ -233,24 +213,21 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
       ) : null}
 
       <div className="team-directory-controls">
-        <ConnectedOrderStatusTabs
-          tabs={TABS.map(item => ({ ...item, label: `${item.label} (${counts[item.key] || 0})` }))}
-          active={tab} onChange={key => { setTab(key); setQuery(""); }}
-          label="Event team roles" compact panelId="event-team-directory" />
+        <h2 className="team-directory-heading">Members <span>({members.length})</span></h2>
         <div className="team-directory-actions">
           <button type="button" onClick={copyPublicLink}><EventIcon name="external-link" /> Registration link</button>
-          {canCreateMember ? <EventsAddDock onCreate={openAdd} memberOptions={ADD_ROLES} /> : null}
+          {canCreateMember ? <EventsAddDock onCreate={openAdd} singleActionLabel="Add member" /> : null}
         </div>
       </div>
 
-      <section id="event-team-directory" className="team-directory-list" role="tabpanel" aria-labelledby={`event-team-directory-tab-${tab}`}>
+      <section id="event-team-directory" className="team-directory-list" aria-label="Team members">
         {filteredMembers.map(member => (
           <button key={member.id} type="button" className="team-directory-card" aria-haspopup="dialog"
             onClick={() => setProfileId(member.id)}>
-            <span className={`team-directory-avatar is-${member.role}`}><EventIcon name={TABS.find(item => item.key === member.role)?.icon || "user"} /></span>
+            <span className="team-directory-avatar"><EventIcon name="user" /></span>
             <span className="team-directory-main">
               <strong>{member.name || "Unnamed member"}</strong>
-              <span>{ROLE_LABELS[member.role] || "Team member"}{member.governorate ? ` · ${member.governorate}` : ""}</span>
+              {member.governorate ? <span>{member.governorate}</span> : null}
               {member.station ? <span className="team-directory-station">{member.station}</span> : null}
             </span>
             <span className="team-directory-end"><MemberStatus member={member} /><EventIcon name="chevron-right" /></span>
@@ -328,7 +305,6 @@ export default function EventTeamClient({ account, initialMembers = [], bootstra
       {memberDialog ? (
         <EventTeamMemberDialog
           member={memberDialog.member}
-          role={memberDialog.role}
           canUploadPhoto={featureAllowed(account, "events.team.photo_upload")}
           onClose={() => setMemberDialog(null)}
           onSaved={handleSaved}

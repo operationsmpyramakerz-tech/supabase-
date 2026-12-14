@@ -1,8 +1,3 @@
-import EventTeamPublicPortal from "../../../../components/events/EventTeamPublicPortal";
-
-export const metadata = { title: "Instructor Registration · Pyramakerz Events" };
+// Keep existing signup and password links (including their URL fragments) working.
+export { default, metadata } from "../page";
 export const dynamic = "force-dynamic";
-
-export default function InstructorEventTeamJoinPage() {
-  return <EventTeamPublicPortal role="instructor" />;
-}

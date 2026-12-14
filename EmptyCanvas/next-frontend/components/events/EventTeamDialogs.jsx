@@ -5,11 +5,8 @@ import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
 import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
 
-const ROLE_LABELS = Object.freeze({ instructor: "Instructor", usher: "Usher", organizer: "Organizer" });
-
 const EMPTY_MEMBER = Object.freeze({
   id: "",
-  role: "instructor",
   name: "",
   phone: "",
   email: "",
@@ -47,11 +44,10 @@ async function requestJson(url, options = {}) {
   return payload;
 }
 
-function memberToForm(member, fallbackRole = "instructor") {
+function memberToForm(member) {
   return {
     ...EMPTY_MEMBER,
     id: text(member?.id),
-    role: text(member?.role) || fallbackRole || "instructor",
     name: text(member?.name),
     phone: text(member?.phone),
     email: text(member?.email),
@@ -92,8 +88,8 @@ function Modal({ children, onClose, label }) {
   );
 }
 
-export function EventTeamMemberDialog({ member = null, role = "instructor", canUploadPhoto = true, onClose, onSaved }) {
-  const [memberForm, setMemberForm] = useState(() => memberToForm(member, role));
+export function EventTeamMemberDialog({ member = null, canUploadPhoto = true, onClose, onSaved }) {
+  const [memberForm, setMemberForm] = useState(() => memberToForm(member));
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const idInputRef = useRef(null);
@@ -160,7 +156,7 @@ export function EventTeamMemberDialog({ member = null, role = "instructor", canU
 
   return (
     <Modal
-      label={`${editing ? "Edit" : "Add"} ${ROLE_LABELS[memberForm.role] || "team member"}`}
+      label={`${editing ? "Edit" : "Add"} team member`}
       onClose={() => {
         if (!busy) onClose?.();
       }}
@@ -169,18 +165,17 @@ export function EventTeamMemberDialog({ member = null, role = "instructor", canU
         <div className="event-team-modal__head">
           <div>
             <span>{editing ? "Edit team member" : "New team member"}</span>
-            <h3>{ROLE_LABELS[memberForm.role] || "Event Team"}</h3>
+            <h3>Event Team</h3>
           </div>
           <button type="button" className="event-team-modal__close" onClick={onClose} disabled={busy} aria-label="Close">×</button>
         </div>
 
         <div className="event-team-form-grid">
-          <label><span>Role</span><select value={memberForm.role} onChange={(event) => setMemberForm((current) => ({ ...current, role: event.target.value }))}><option value="instructor">Instructor</option><option value="usher">Usher</option><option value="organizer">Organizer</option></select></label>
           <label><span>Name *</span><input value={memberForm.name} onChange={(event) => setMemberForm((current) => ({ ...current, name: event.target.value }))} placeholder="Full name" autoFocus /></label>
           <label><span>Phone</span><input inputMode="tel" value={memberForm.phone} onChange={(event) => setMemberForm((current) => ({ ...current, phone: event.target.value }))} placeholder="01xxxxxxxxx" /></label>
           <label><span>Email</span><input type="email" value={memberForm.email} onChange={(event) => setMemberForm((current) => ({ ...current, email: event.target.value }))} placeholder="name@example.com" /></label>
           <label><span>Governorate</span><input value={memberForm.governorate} onChange={(event) => setMemberForm((current) => ({ ...current, governorate: event.target.value }))} placeholder="Cairo" /></label>
-          <label><span>Station</span><input value={memberForm.station} onChange={(event) => setMemberForm((current) => ({ ...current, station: event.target.value }))} placeholder="e.g. 3D Printer" /></label>
+          <label><span>Experience</span><input value={memberForm.station} onChange={(event) => setMemberForm((current) => ({ ...current, station: event.target.value }))} placeholder="e.g. Robotics or event registration" /></label>
           <label><span>InstaPay</span><input inputMode="tel" value={memberForm.instapay} onChange={(event) => setMemberForm((current) => ({ ...current, instapay: event.target.value }))} placeholder="InstaPay number" /></label>
           <label><span>Wallet</span><input inputMode="tel" value={memberForm.wallet} onChange={(event) => setMemberForm((current) => ({ ...current, wallet: event.target.value }))} placeholder="Wallet number" /></label>
           <label className="event-team-field--wide"><span>ID image</span><div className="event-team-id-upload"><input ref={idInputRef} type="file" disabled={!canUploadPhoto} accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) uploadIdPhoto(file); }} />{canUploadPhoto ? <button type="button" onClick={() => idInputRef.current?.click()} disabled={busy}><EventIcon name="image" /> {memberForm.idPhotoUrl ? "Replace ID" : "Upload ID"}</button> : null}{memberForm.idPhotoUrl ? <a href={memberForm.idPhotoUrl} target="_blank" rel="noreferrer"><img src={memberForm.idPhotoUrl} alt="ID preview" /></a> : <span>No ID uploaded</span>}</div></label>

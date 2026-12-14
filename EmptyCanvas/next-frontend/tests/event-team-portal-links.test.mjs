@@ -6,7 +6,7 @@ test("Event Team account email carries only an HTTPS fragment capability",()=>{
   const token="X".repeat(43);
   for (const kind of ["reset","email"]) {
     const mail=eventTeamLinkEmail({recipient:"member@example.test",kind,token,origin:"https://erp.example.test/inapp"});
-    assert.ok(mail.text.includes("https://erp.example.test/next/event-team/join/instructor#"+kind+"="+token));
+    assert.ok(mail.text.includes("https://erp.example.test/next/event-team/join#"+kind+"="+token));
     assert.match(mail.text,/once and expires in 30 minutes/);
     assert.doesNotMatch(mail.text,/scrypt\$|Registered Password/);
   }

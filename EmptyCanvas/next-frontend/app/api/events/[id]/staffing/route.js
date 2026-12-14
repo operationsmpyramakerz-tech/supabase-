@@ -128,7 +128,7 @@ async function handle(request, params, write = false) {
       select("erp_event_staffing_needs", { ...scope, select: "role,needed" }),
       select("erp_event_staffing_assignments", { ...scope, select: "id,member_id,member_name,role,station,starts_at,ends_at,response,attendance", order: "starts_at.asc,member_name.asc,id.asc", limit: "1000" }),
       editable && new URL(request.url).searchParams.get("directory") === "1"
-        ? select(String(process.env.SUPABASE_EVENT_TEAM_TABLE || "event_team_members").trim(), { select: "id,name,role,governorate,station", is_active: "eq.true", order: "name.asc", limit: "5000" })
+        ? select(String(process.env.SUPABASE_EVENT_TEAM_TABLE || "event_team_members").trim(), { select: "id,name,governorate,station", is_active: "eq.true", order: "name.asc", limit: "5000" })
         : [],
       readShifts(event.id, day),
       readPortal(event.id, day, editable),

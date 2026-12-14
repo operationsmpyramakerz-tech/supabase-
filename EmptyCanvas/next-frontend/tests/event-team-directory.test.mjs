@@ -7,37 +7,39 @@ const member = { id: "test", role: "instructor", name: "Sample", station: "Robot
 const source = file => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
 test("directory readers get an allowlist of fields, never identity documents or payment information", () => {
-  assert.deepEqual(Object.keys(teamMemberDirectoryView(member)), ["id","role","name","phone","email","governorate","station","isActive"]);
+  assert.deepEqual(Object.keys(teamMemberDirectoryView(member)), ["id","name","phone","email","governorate","station","isActive"]);
   assert.equal(teamMemberDirectoryView(member, true).nationalId, "test-id");
   assert.equal("idPhotoUrl" in teamMemberDirectoryView(member, "true"), false);
   assert.doesNotMatch(TEAM_MEMBER_DIRECTORY_COLUMNS, /national_id|id_photo_url|instapay|wallet|notes/);
 });
-test("lookups use role and relevant directory fields only", () => {
-  assert.equal(matchesTeamMember(member, "instructor", " robotics "), true);
-  assert.equal(matchesTeamMember(member, "instructor", "test-pay"), false);
-  assert.equal(matchesTeamMember(member, "usher", "Sample"), false);
+test("the directory searches all members independently of legacy role", () => {
+  for (const role of ["instructor", "usher", "organizer", null]) {
+    assert.equal(matchesTeamMember({ ...member, role }, " robotics "), true);
+    assert.equal(matchesTeamMember({ ...member, role }, "test-pay"), false);
+  }
+  assert.equal(matchesTeamMember(null, ""), false);
 });
 test("the page loader and API guard private fields with existing Events edit permissions", () => {
   assert.match(source("app/event-team/page.jsx"), /const canManagePrivate = canMutateTeam && featureAllowed\(gate.account, "events.team.member_edit"\)/);
   assert.match(source("app/api/events/team/route.js"), /const canManagePrivate = directPageMutationAccess[\s\S]*?featureGate\(gate, "events.team.member_edit"\).ok;[\s\S]*?listEventTeamMembers\(\{ canManagePrivate \}\)/);
   assert.match(source("lib/event-team-data.js"), /select: canManagePrivate === true \? "\*" : TEAM_MEMBER_DIRECTORY_COLUMNS/);
 });
-test("role tabs, quick profile, and registration coexist with no legacy table", () => {
+test("unified directory, quick profile, and registration coexist with no role tabs", () => {
   const client = source("components/events/EventTeamClient.jsx");
-  assert.match(client, /<ConnectedOrderStatusTabs/);
+  assert.doesNotMatch(client, /ConnectedOrderStatusTabs|member\.role/);
   assert.match(client, /Registration link/);
-  assert.match(client, /role="tabpanel"/);
+  assert.match(client, /aria-label="Team members"/);
   assert.match(client, /canUpdateMember \? <section[^>]+aria-label="Identity details"/);
   assert.doesNotMatch(client, /<table/);
 });
 
-test("the authorized Event Team add control uses the shared dock and preselects the requested role", () => {
+test("the authorized Event Team add control opens a single role-free form from the shared dock", () => {
   const client = source("components/events/EventTeamClient.jsx");
   const dock = source("components/events/EventsAddDock.jsx");
-  assert.match(client, /canCreateMember \? <EventsAddDock onCreate=\{openAdd\} memberOptions=\{ADD_ROLES\}/);
-  assert.match(client, /setMemberDialog\(\{ role, member: null \}\)/);
-  assert.match(client, /setTab\(saved.role\)/);
-  assert.match(dock, /memberOptions.map/);
+  assert.match(client, /canCreateMember \? <EventsAddDock onCreate=\{openAdd\} singleActionLabel="Add member"/);
+  assert.match(client, /setMemberDialog\(\{ member: null \}\)/);
+  assert.doesNotMatch(source("components/events/EventTeamDialogs.jsx"), /memberForm\.role|<span>Role<\/span>/);
+  assert.match(dock, /singleActionLabel \? onCreate\(\)/);
   assert.match(dock, /return createPortal\(/);
   assert.match(source("app/event-team/page.jsx"), /events-add-dock-v1.css/);
   assert.match(source("components/events/EventTeamDialogs.jsx"), /return createPortal\([\s\S]+document.body/);
@@ -96,5 +98,22 @@ test("the profile action has breathing room inside the sheet and the larger avat
   assert.match(css, /\.team-directory-profile-actions \{[^}]+flex: none; padding: 9px 15px 12px;/);
   assert.match(css, /\.team-profile-avatar \{[^}]+top: -38px;[^}]+width: 76px; height: 76px;/);
   assert.match(css, /\.team-directory-profile-head \{[^}]+padding: 50px 52px 15px;/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=6/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-directory-v1\.css\?v=7/);
+});
+
+test("the public account and staff records do not assign a permanent role", () => {
+  const portal = source("components/events/EventTeamPublicPortal.jsx");
+  const auth = source("lib/event-team-public-auth.js");
+  const data = source("lib/event-team-data.js");
+  assert.doesNotMatch(portal, /profile\.role|roleConfig|ROLE_CONFIG/);
+  assert.doesNotMatch(auth, /member\?*\.role|INVALID_ROLE/);
+  assert.doesNotMatch(data, /body\?*\.role|row\?*\.role/);
+  assert.match(data, /station: text\(body\?\.station/);
+  assert.match(auth, /normalizeRole\(payload\.role\)/);
+  assert.match(source("components/events/EventTeamMemberCalendar.jsx"), /Choose a role and shift/);
+  assert.doesNotMatch(source("components/events/EventStaffingPanel.jsx"), /member\.role|Directory role/);
+  assert.match(source("app/event-team/join/page.jsx"), /<EventTeamPublicPortal \/>/);
+  for (const oldRole of ["instructor", "usher", "organizer"]) {
+    assert.match(source(`app/event-team/join/${oldRole}/page.jsx`), /from "\.\.\/page"/);
+  }
 });

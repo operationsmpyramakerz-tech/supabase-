@@ -5,7 +5,6 @@ import { deleteById, insert, select, selectById, updateById, uploadStorageObject
 import { eventTeamProfilePhotoUrl, removeEventTeamProfilePhoto } from "./event-team-profile-photo";
 import { parseEventTeamIdImage } from "./event-team-public-image-policy.mjs";
 
-const TEAM_ROLES = new Set(["instructor", "usher", "organizer"]);
 const ATTENDANCE_STATUSES = new Set(["planned", "present", "late", "absent", "excused"]);
 
 function text(value, maxLength = 500) {
@@ -54,11 +53,6 @@ function safeUrl(value, maxLength = 2000) {
   }
 }
 
-function normalizeRole(value) {
-  const raw = text(value, 40).toLowerCase().replace(/[\s-]+/g, "_");
-  return TEAM_ROLES.has(raw) ? raw : "instructor";
-}
-
 function normalizeAttendanceStatus(value) {
   const raw = text(value, 40).toLowerCase().replace(/[\s-]+/g, "_");
   return ATTENDANCE_STATUSES.has(raw) ? raw : "planned";
@@ -79,7 +73,6 @@ function memberIdFromAccount(account = {}) {
 function serializeMember(row = {}) {
   return {
     id: String(row?.id || ""),
-    role: normalizeRole(row?.role),
     name: text(row?.name, 180),
     nationalId: text(row?.national_id || row?.nationalId, 40),
     phone: text(row?.phone, 60),
@@ -137,7 +130,6 @@ function memberWriteRow(body = {}, account = {}) {
   }
 
   const row = {
-    role: normalizeRole(body?.role),
     name,
     phone: text(body?.phone, 60) || null,
     email: normalizedEmail || null,
@@ -345,7 +337,6 @@ export function eventTeamDataError(error) {
 }
 
 export const __eventTeamDataTest = {
-  normalizeRole,
   normalizeAttendanceStatus,
   serializeMember,
   serializeAttendance,

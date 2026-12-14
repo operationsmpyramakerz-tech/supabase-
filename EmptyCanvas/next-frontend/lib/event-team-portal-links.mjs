@@ -9,7 +9,7 @@ export function eventTeamLinkEmail({ recipient, kind, token, origin }) {
   const base = new URL(origin);
   if (base.protocol !== "https:" || base.username || base.password || !validInviteToken(token) ||
     !normalizePortalEmail(recipient) || !["reset", "email"].includes(kind)) throw new Error("Invalid Event Team email link.");
-  const link = new URL("/next/event-team/join/instructor", base.origin);
+  const link = new URL("/next/event-team/join", base.origin);
   link.hash = kind + "=" + token;
   const title = kind === "reset" ? "Reset your Event Team password" : "Confirm your Event Team email";
   const description = "This private link works once and expires in 30 minutes. If you did not request it, ignore this email.";

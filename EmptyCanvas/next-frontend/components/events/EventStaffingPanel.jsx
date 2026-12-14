@@ -132,7 +132,7 @@ export default function EventStaffingPanel({ event }) {
     setRole(key); setNeeded(null); closeAssign(); setTarget(null); setSaveError(""); setNotice("");
   }
   const needle = search.trim().toLowerCase();
-  const candidates = (data?.members || []).filter(member => member.role === role && member.id !== assignmentMode?.declined?.member_id
+  const candidates = (data?.members || []).filter(member => member.id !== assignmentMode?.declined?.member_id
     && (member.id === person || [member.name, member.station, member.governorate].some(value => String(value ?? "").toLowerCase().includes(needle))));
   const displayed = candidates.slice(0, 50);
   if (person && !displayed.some(m => m.id === person)) {
@@ -168,14 +168,13 @@ export default function EventStaffingPanel({ event }) {
         <summary>Member portal · Join requests ({data.portal.requests.filter(row => row.status === "pending").length})</summary>
         <div className="event-staffing-assign">
           <strong>{data.portal.published ? "Published to Event Team members" : "Not published"}</strong>
-          <p>Publishing shares the event name, venue and available shifts for this day with signed-in members. Add shift targets before publishing.</p>
+          <p>Publishing shares the event name, venue and available shifts for this day with signed-in members. Set how many people you need for each role and shift before publishing.</p>
           <button type="button" disabled={busy} onClick={() => save(data.portal.published ? "portal-unpublish" : "portal-publish", {})}>
             {data.portal.published ? "Stop taking requests" : "Publish this day"}
           </button>
           {data.portal.requests.map(row => <article key={row.id} className="event-staffing-person">
             <strong>{row.name}</strong>
             <p>{STAFFING_ROLES.find(item => item.id === row.role)?.label} · {row.station || "General duty"} · {inviteTime(row.start)}–{inviteTime(row.end)}</p>
-            {row.member_role !== row.role ? <small>Directory role: {STAFFING_ROLES.find(item => item.id === row.member_role)?.label || row.member_role}</small> : null}
             {row.status === "pending" ? <div className="event-staffing-shift-actions">
               <button type="button" disabled={busy} onClick={() => save("portal-decline", { requestId: row.id })}>Decline</button>
               <button type="button" className="event-staffing-primary" disabled={busy} onClick={() => save("portal-accept", { requestId: row.id })}>Approve &amp; assign</button>
@@ -227,8 +226,8 @@ export default function EventStaffingPanel({ event }) {
         {assignmentMode ? <><strong>{assignmentMode.declined ? `Replace ${assignmentMode.declined.member_name}` : "Assign to shift"}</strong>
           <span>{place || "General duty"} · {start}–{end} (Cairo)</span></> : null}
         {loadingDirectory ? <span role="status">Loading active members…</span> : null}
-        <label>Search directory<input type="search" value={search} disabled={busy} onChange={e => setSearch(e.target.value)} placeholder="Name, governorate, station" /></label>
-        <label>Member<select value={person} required disabled={loadingDirectory || busy} onChange={e => { const id = e.target.value; setPerson(id); if (!assignmentMode) setPlace(displayed.find(m => m.id === id)?.station || ""); }}>
+        <label>Search directory<input type="search" value={search} disabled={busy} onChange={e => setSearch(e.target.value)} placeholder="Name, governorate, experience" /></label>
+        <label>Member<select value={person} required disabled={loadingDirectory || busy} onChange={e => setPerson(e.target.value)}>
           <option value="">Select an active member</option>{displayed.map(m => <option key={m.id} value={m.id}>{m.name}{m.governorate ? ` · ${m.governorate}` : ""}</option>)}
         </select></label>
         {candidates.length > 50 ? <small>Showing 50 matches. Search to narrow the list.</small> : null}

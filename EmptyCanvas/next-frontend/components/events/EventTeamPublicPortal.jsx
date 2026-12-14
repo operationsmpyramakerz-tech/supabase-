@@ -64,12 +64,6 @@ function PhotoPicker({ kind, inputRef, value, uploading, busy, error, onChange, 
   </div>;
 }
 
-const ROLE_CONFIG = Object.freeze({
-  instructor: { label: "Instructor", plural: "Instructors", icon: "user" },
-  usher: { label: "Usher", plural: "Ushers", icon: "award" },
-  organizer: { label: "Organizer", plural: "Organizers", icon: "clipboard" },
-});
-
 const EMPTY_SIGNUP = Object.freeze({
   name: "",
   nationalId: "",
@@ -174,7 +168,7 @@ function ProfileEditor({ profile, onSave, onCancel }) {
           <Field label="Governorate"><select aria-label="Governorate" value={draft.governorate} onChange={e=>change("governorate",e.target.value)}>
             <option value="">Select</option>{[...new Set([...GOVERNORATES,...(draft.governorate ? [draft.governorate] : [])])].map(value=><option key={value}>{value}</option>)}
           </select></Field>
-          {profile.role==="instructor" ? <Field label="Stations / robotics experience" wide><textarea rows={2} maxLength={180} value={draft.station} onChange={e=>change("station",e.target.value)} /></Field> : null}
+          <Field label="Experience" wide><textarea rows={2} maxLength={180} value={draft.station} onChange={e=>change("station",e.target.value)} /></Field>
         </div>
       </Group>
       <Group title="Payment details" icon="wallet">
@@ -201,8 +195,7 @@ function ProfileEditor({ profile, onSave, onCancel }) {
   </div>;
 }
 
-export default function EventTeamPublicPortal({ role }) {
-  const roleConfig = ROLE_CONFIG[role] || ROLE_CONFIG.instructor;
+export default function EventTeamPublicPortal() {
   const [mode, setMode] = useState("login");
   const [status, setStatus] = useState("checking");
   const [signup, setSignup] = useState({ ...EMPTY_SIGNUP });
@@ -338,7 +331,6 @@ export default function EventTeamPublicPortal({ role }) {
         body: JSON.stringify({
           action: "signup",
           payload: {
-            role,
             ...signup,
             nationalId: normalizeId(signup.nationalId),
             phone: text(signup.phone).replace(/\s+/g, ""),
@@ -462,8 +454,8 @@ export default function EventTeamPublicPortal({ role }) {
             </div>
 
             <div className="event-team-public-profile__badge">
-              <EventIcon name={ROLE_CONFIG[profile.role]?.icon || roleConfig.icon} />
-              <span>{ROLE_CONFIG[profile.role]?.label || roleConfig.label}</span>
+              <EventIcon name="user" />
+              <span>Team member</span>
               <b>{profile.isActive === false ? "Inactive" : "Registered"}</b>
             </div>
 
@@ -484,7 +476,7 @@ export default function EventTeamPublicPortal({ role }) {
                 <ProfileRow label="InstaPay" value={profile.instapay} />
                 <ProfileRow label="Wallet" value={profile.wallet} />
               </>}
-              {profile.role === "instructor" ? <ProfileRow label="Station" value={profile.station} /> : null}
+              <ProfileRow label="Experience" value={profile.station} />
             </div>
 
             {profile.idPhotoUrl ? (
@@ -504,9 +496,9 @@ export default function EventTeamPublicPortal({ role }) {
         ) : (
           <section className="event-team-public-card">
             <header className="et-hero">
-              <span><EventIcon name={roleConfig.icon} />{roleConfig.label}</span>
+              <span><EventIcon name="user" />Event Team</span>
               <h1 ref={authHeadingRef} tabIndex={-1}>{mode === "signup" ? "Join the Event Team" : "Sign in to your profile"}</h1>
-              <p>{mode === "signup" ? `Create your ${roleConfig.label.toLowerCase()} profile for upcoming events.` : "Welcome back to the Event Team."}</p>
+              <p>{mode === "signup" ? "Create one profile, then choose a role when you join an event." : "Welcome back to the Event Team."}</p>
             </header>
 
             <div className="event-team-public-switch" role="group" aria-label="Registration mode">
@@ -528,9 +520,9 @@ export default function EventTeamPublicPortal({ role }) {
                     <Field label="Governorate"><select aria-label="Governorate" value={signup.governorate} onChange={fieldChange("governorate")} autoComplete="address-level1"><option value="">Select</option>{GOVERNORATES.map(value => <option key={value}>{value}</option>)}</select></Field>
                   </div>
                 </Group>
-                {role === "instructor" ? <Group title="Experience" icon="star">
-                  <Field label="Stations / robotics experience"><textarea rows={2} value={signup.station} onChange={fieldChange("station")} maxLength={180} placeholder="e.g. Arduino, Robotics, 3D Printing" /></Field>
-                </Group> : null}
+                <Group title="Experience" icon="star">
+                  <Field label="Relevant experience"><textarea rows={2} value={signup.station} onChange={fieldChange("station")} maxLength={180} placeholder="e.g. Robotics, event setup, guest registration" /></Field>
+                </Group>
                 <Group title="Identity verification" icon="id">
                   <div className="et-id-field">
                     <Field label="National ID number *">

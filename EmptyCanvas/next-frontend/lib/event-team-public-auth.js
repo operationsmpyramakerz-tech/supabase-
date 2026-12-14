@@ -154,7 +154,6 @@ async function accountById(id) {
 function profileFrom(member = {}, account = {}) {
   return {
     id: text(member?.id, 120),
-    role: normalizeRole(member?.role),
     name: text(member?.name, 180),
     nationalId: normalizePublicNationalId(account?.national_id || member?.national_id),
     phone: text(member?.phone, 60),
@@ -189,9 +188,6 @@ function publicError(message, status = 400, code = "") {
 }
 
 export async function registerPublicEventTeamMember(body = {}) {
-  const role = normalizeRole(body?.role);
-  if (!role) throw publicError("This team registration link is not valid.", 400, "INVALID_ROLE");
-
   const nationalId = normalizeRegistrationId(body?.nationalId || body?.national_id);
   if (nationalId.length !== 14) throw publicError("Enter all 14 digits of your national ID number.", 400, "INVALID_ID");
 
@@ -229,7 +225,6 @@ export async function registerPublicEventTeamMember(body = {}) {
       uploaded = await uploadEventTeamIdPhoto({ dataUrl: imageData, fileName: body?.idPhotoFileName || "id-photo.webp" });
     }
     member = await createEventTeamMember({
-      role,
       name,
       nationalId,
       phone: body?.phone,
@@ -237,7 +232,7 @@ export async function registerPublicEventTeamMember(body = {}) {
       governorate: body?.governorate,
       instapay: payment.instapay,
       wallet: payment.wallet,
-      station: role === "instructor" ? body?.station : "",
+      station: body?.station,
       idPhotoUrl: uploaded?.url || "",
       notes: "",
       isActive: true,
@@ -340,7 +335,7 @@ export async function updatePublicTeamProfile(identity, body = {}) {
   const changes = {
     name, phone: text(body.phone,60) || null, governorate: text(body.governorate,120) || null,
     instapay: payment.instapay || null, wallet: payment.wallet || null, registration_payment_method: payment.method,
-    ...(normalizeRole(member.role) === "instructor" ? { station: text(body.station,180) || null } : {}),
+    ...(Object.hasOwn(body, "station") ? { station: text(body.station,180) || null } : {}),
     ...(replacePhoto ? { profile_photo_path: newPath || null } : {}),
   };
   let saved;

@@ -7,7 +7,9 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   --team-ink: #eef2f8; --team-muted: #adbacd; --team-surface: #191f2a; --team-line: #364051;
   --team-soft: #252c39; --team-action: #edf2f9; --team-action-ink: #111827;
 }
-.team-directory-controls { display: grid; gap: 0; margin-bottom: 14px; min-width: 0; }
+.team-directory-controls { display: grid; gap: 10px; margin-bottom: 14px; min-width: 0; }
+.team-directory-heading { margin: 0; color: var(--team-ink); font-size: 1rem; }
+.team-directory-heading span { color: var(--team-muted); font-size: .82rem; font-weight: 650; }
 .team-directory-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .event-team-shell .team-directory-actions > button,
 .event-team-shell .team-directory-profile-head > button:not(.team-profile-avatar) {
@@ -26,8 +28,6 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-team-shell {
   border-radius: 16px; text-align: start; box-shadow: 0 3px 12px #11182706; font: inherit; cursor: pointer;
 }
 .team-directory-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: #344b79; background: #e8eefb; }
-.team-directory-avatar.is-usher { color: #985108; background: #fff0dc; }
-.team-directory-avatar.is-organizer { color: #1e6a47; background: #e2f4e9; }
 .team-directory-avatar svg { width: 22px; height: 22px; }
 .team-directory-main { display: grid; justify-items: start; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .team-directory-main strong { color: var(--team-ink); font-size: .96rem; line-height: 1.2; }

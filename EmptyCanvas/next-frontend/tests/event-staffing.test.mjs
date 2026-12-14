@@ -21,6 +21,6 @@ test("staffing is wired into Calendar detail only, behind endpoint and mutation 
   assert.match(route, /"events.calendar.view", "events.team.view"/);
   assert.match(route, /directPageMutationAccess\(gate.account, PAGES\) === true/);
   assert.match(route, /"events.team.attendance_manage"/);
-  assert.match(route, /select: "id,name,role,governorate,station"/);
+  assert.match(route, /select: "id,name,governorate,station"/);
   assert.doesNotMatch(route, /nationalId|instapay|idPhotoUrl/);
 });
