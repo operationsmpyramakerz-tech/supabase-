@@ -184,7 +184,22 @@ test("Add Member is flush to the bottom and spans the mobile viewport independen
   assert.match(css, /prefers-reduced-motion: reduce[^}]*animation: none;/);
   assert.match(css, /\.event-team-add-actions\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   assert.match(css, /\.event-team-add-avatar \{[^}]*top: 0; left: 50%; transform: translate\(-50%, -50%\)/);
-  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=7/);
+  assert.match(source("app/event-team/page.jsx"), /event-team-add-v1\.css\?v=8/);
+});
+
+test("Add Member uses a monochrome person avatar and field-level errors without a repeated summary", () => {
+  const dialogs = source("components/events/EventTeamDialogs.jsx");
+  const add = dialogs.slice(dialogs.indexOf("function AddMemberForm"), dialogs.indexOf("export function EventTeamMemberDialog"));
+  const picker = source("components/events/EventTeamPhotoPicker.jsx");
+  const header = picker.slice(picker.indexOf('if (profile && placement === "header")'), picker.indexOf('return <div className={profile'));
+  assert.ok(header.includes('<FormIcon name="user" />'));
+  assert.ok(header.includes('aria-label={value ? "Replace profile image" : "Upload profile image"}'));
+  assert.ok(header.includes('className="et-photo-error">{validationMessage}'));
+  assert.ok(!header.includes('Upload profile image · Required'));
+  assert.ok(!add.includes("Complete the highlighted fields"));
+  assert.ok(add.includes('{error ? <p role="alert"'));
+  const css = source("public/css/event-team-add-v1.css");
+  assert.ok(css.includes('border: 2px solid #171717; border-radius: 50%; background: #fff; color: #171717;'));
 });
 
 test("Add and public signup share the profile picker and the same native governorate list", async () => {

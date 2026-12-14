@@ -25,11 +25,9 @@ export function PhotoPicker({ kind, placement, inputRef, value, uploading, busy,
       {fileInput}
       <button type="button" className="event-team-add-avatar" disabled={disabled}
         aria-label={value ? "Replace profile image" : "Upload profile image"} {...validation} onClick={() => inputRef.current?.click()}>
-        {value ? <><img src={value} alt="" /><span><FormIcon name="camera" /></span></> : <FormIcon name="camera" />}
+        {value ? <><img src={value} alt="" /><span><FormIcon name="plus" /></span></> : <FormIcon name="user" />}
       </button>
-      <p className="event-team-add-photo-caption" aria-live="polite">
-        {uploading ? "Preparing photo…" : value ? "Profile image selected" : (required ? "Upload profile image · Required" : "Upload profile image · Optional")}
-      </p>
+      {uploading === kind ? <p className="event-team-add-photo-caption" role="status">Preparing photo…</p> : null}
       {value ? <button type="button" className="event-team-add-photo-remove" disabled={disabled} onClick={onRemove}>Remove photo</button> : null}
       {validationMessage ? <p id={validation?.["aria-describedby"]} className="et-photo-error">{validationMessage}</p> : null}
       {error ? <p role="alert" className="et-photo-error">{error}</p> : null}

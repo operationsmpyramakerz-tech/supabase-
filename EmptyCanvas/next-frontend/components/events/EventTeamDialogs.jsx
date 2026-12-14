@@ -210,7 +210,6 @@ function AddMemberForm({ values, onChange, onClose, onSubmit, busy, error, canUp
           <AddField label="Notes (optional)"><textarea rows={2} {...bind("notes")} placeholder="Optional notes" /></AddField>
         </AddGroup>
 
-        {Object.keys(errors).length ? <p role="alert" className="et-portal-notice is-error">Complete the highlighted fields before adding the member.</p> : null}
         {error ? <p role="alert" className="et-portal-notice is-error">{error}</p> : null}
         <div className="event-team-add-actions">
           <button type="submit" className="event-team-public-primary" disabled={busy}>
