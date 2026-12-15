@@ -16,8 +16,10 @@ body.stocktaking-page .stocktaking-industrial-workspace {
   box-shadow: 0 13px 36px rgba(15, 31, 54, .055);
 }
 body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-heading {
+  position: relative;
   display: flex;
-  align-items: flex-start;
+  flex-direction: row;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: nowrap;
   gap: 16px;
@@ -28,8 +30,14 @@ body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-
 body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-title {
   display: flex;
   align-items: center;
+  flex: 1 1 0;
+  width: auto;
   gap: 16px;
   min-width: 0;
+}
+body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-title > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-title-icon {
   width: 72px;
@@ -68,6 +76,8 @@ body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-titl
   line-height: 1.4;
 }
 body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-actions {
+  position: static;
+  flex: 0 0 auto;
   width: auto !important;
   max-width: none !important;
   min-width: auto !important;
@@ -81,7 +91,7 @@ body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-acti
 }
 body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-sort-menu-wrap {
   display: block;
-  position: relative;
+  position: static;
 }
 body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-main-actions-btn {
   width: auto !important;
@@ -113,7 +123,12 @@ body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-main-action
   bottom: auto !important;
   right: 0 !important;
   left: auto !important;
-  width: 280px !important;
+  /* Anchor to the header, not the narrow button wrapper. */
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: min(26rem, 55dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 7px !important;
   transform: none !important;
   display: grid;
@@ -514,7 +529,7 @@ body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-
 
 @media(max-width: 760px) {
   body.stocktaking-page .stocktaking-industrial-workspace {padding: 13px !important;border-radius: 19px !important;}
-  body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-heading {min-height: 75px;}
+  body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-heading {min-height: 60px;gap: 8px;}
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-title {gap: 8px;}
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-title-icon {width: 48px;height: 48px;flex-basis: 48px;border-radius: 12px;}
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-folder-title-icon svg {width: 27px;height: 27px;}
@@ -523,7 +538,6 @@ body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-main-actions-btn {min-width: 43px !important;padding: 0 9px;gap: 5px;}
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-main-actions-btn svg:first-child {width: 17px;height: 17px;}
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-main-actions-btn span {font-size: .71rem;}
-  body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-main-actions-menu {width: min(275px, calc(100vw - 48px)) !important;}
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-stats {grid-template-columns: repeat(2,minmax(0,1fr));padding: 7px;gap: 4px;}
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-stats > div {justify-content: flex-start;border: 0 !important;padding: 6px;gap: 6px;}
   body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-industrial-stats svg {width: 18px;height: 18px;flex-basis: 18px;padding: 3px;}
@@ -582,7 +596,7 @@ html[data-theme="dark"] body.stocktaking-page .stocktaking-industrial-workspace 
 body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-main-actions-menu {
   gap: 5px;
   padding: 9px !important;
-  width: min(300px, calc(100vw - 34px)) !important;
+  width: min(300px, 100%) !important;
 }
 body.stocktaking-page .stocktaking-industrial-workspace .stocktaking-group-control {
   border-top: 1px solid #e9edf2;

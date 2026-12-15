@@ -1383,7 +1383,7 @@ export default function StocktakingClient({ account, initialStock = [], initialC
             </div>
             <div className="stocktaking-folder-actions" ref={sortMenuRef}>
               <div className="stocktaking-sort-menu-wrap">
-                <button className="btn stocktaking-sort-btn stocktaking-main-actions-btn" type="button" onClick={() => { setSortMenuOpen((open) => !open); setGroupOptionsOpen(false); setExportOpen(false); }} disabled={loading || Boolean(error)} aria-expanded={sortMenuOpen} aria-haspopup="menu">
+                <button className="btn stocktaking-sort-btn stocktaking-main-actions-btn" type="button" onClick={() => { setSortMenuOpen((open) => !open); setGroupOptionsOpen(false); setExportOpen(false); }} disabled={loading || Boolean(error)} aria-label="Actions" aria-expanded={sortMenuOpen} aria-haspopup="menu">
                   <Icon name="layers" /><span>Actions</span><Icon name="chevron" />
                 </button>
                 {sortMenuOpen ? <div className="stocktaking-sort-menu stocktaking-main-actions-menu" role="menu">
