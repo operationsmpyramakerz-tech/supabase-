@@ -1389,11 +1389,15 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
     const selectedCreatorId = text(editMode.creatorMemberId);
     const creatorChanged = Boolean(selectedCreatorId && selectedCreatorId !== text(editMode.creatorOriginalId));
     if (!itemUpdates.length && !itemAdds.length && !itemDeletes.length && !creatorChanged) return;
+    if (creatorChanged && (itemUpdates.length || itemAdds.length || itemDeletes.length)) {
+      setActionError("Save the Order Creator change separately from component edits. Select the original creator to save your component edits first.");
+      return;
+    }
     setBusy(true);
     setActionError("");
-    startActionLoading({ title: "Saving order changes", message: "Updating the selected Operations Orders components…" });
+    startActionLoading({ title: "Saving order changes", message: creatorChanged ? "Saving the new Order Creator…" : "Updating the selected Operations Orders components…" });
     try {
-      await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, {
+      const result = await postJson(`${DIRECT_API_BASE}/orders/operations/mutations-direct`, {
         action: "edit-save",
         orderIds: selected.orderIds,
         itemUpdates,
@@ -1405,6 +1409,9 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
           expectedCreatorName: text(editMode.creatorOriginalName),
         } : {}),
       });
+      if (creatorChanged && text(result?.transferredCreator?.id) !== selectedCreatorId) {
+        throw new Error("The transfer was not confirmed. Reopen the order to check its owner before retrying.");
+      }
       await finishActionLoading("done", creatorChanged ? "Order reassigned successfully." : "Operations order changes were saved.");
       // Save is committed at this point. Treat list refresh as best-effort so
       // a temporary network error cannot make the operator repeat the edit.

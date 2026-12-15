@@ -1333,9 +1333,9 @@ async function upstashDeleteOperationsKeys(keys = []) {
   }
 }
 
-export async function invalidateLegacyOperationsCaches(account = {}) {
-  const username = text(account?.username || account?.name);
-  const userKey = username ? norm(username).replace(/[^a-z0-9]+/g, "") : "";
+export async function invalidateLegacyOperationsCaches(account = {}, extraOwnerNames = []) {
+  const userKeys = new Set([account?.username || account?.name, ...extraOwnerNames]
+    .map(name => norm(text(name)).replace(/[^a-z0-9]+/g, "")).filter(Boolean));
   const keys = [
     "cache:api:orders:requested:v7",
     "cache:api:orders:requested:supabase:v1",
@@ -1353,7 +1353,7 @@ export async function invalidateLegacyOperationsCaches(account = {}) {
     "cache:api:orders:current:supabase:v1:all",
     "cache:api:orders:current-summary:supabase:v1:all",
   ];
-  if (userKey) {
+  for (const userKey of userKeys) {
     keys.push(
       `cache:api:orders:current:supabase:v1:${userKey}`,
       `cache:api:orders:current-summary:supabase:v1:${userKey}`,
@@ -3148,17 +3148,20 @@ export async function saveOperationsEditDetails({
   if (!hasComponentChanges && !transferRequested) {
     throw directOperationsMutationError("No Operations order changes were provided.", 400);
   }
-  // Verify the creator and the WHOLE saved order before any writes. A transfer
-  // is one conditional database update, not a per-component loop.
-  const preparedTransfer = transferRequested ? await prepareOperationsCreatorTransfer({
-    orderIds: loaded.clean, rows: loaded.rows, targetId: newCreatorId,
-    expectedId: expectedCreatorId, expectedName: expectedCreatorName,
-  }) : null;
-  if (preparedTransfer && !hasComponentChanges) {
+  // Owner transfer is transactional. Do not combine it with a component edit,
+  // whose multi-step path cannot roll back if a concurrent signature blocks transfer.
+  if (transferRequested) {
+    if (hasComponentChanges) {
+      throw directOperationsMutationError("Save the Order Creator change separately from component edits.", 409);
+    }
+    const preparedTransfer = await prepareOperationsCreatorTransfer({
+      orderIds: loaded.clean, rows: loaded.rows, targetId: newCreatorId,
+      expectedId: expectedCreatorId, expectedName: expectedCreatorName,
+    });
     const reassigned = await commitOperationsCreatorTransfer({
       account, orderIds: loaded.clean, rows: loaded.rows, prepared: preparedTransfer,
     });
-    await invalidateLegacyOperationsCaches(account).catch(() => {});
+    await invalidateLegacyOperationsCaches(account, [preparedTransfer.oldOwner.name, reassigned.creator.name]).catch(() => {});
     return {
       success: true, transferredCreator: reassigned.creator,
       items: [], stocktakingSyncedCount: 0, stocktakingSkippedCount: 0,
@@ -3315,9 +3318,6 @@ export async function saveOperationsEditDetails({
     ...plans.flatMap((plan) => plan.delete ? [] : (plan.split ? plan.materialized.map((entry) => entry.finalRow) : [plan.finalRow])),
     ...additionPlans.map((plan) => plan.finalRow),
   ];
-  if (preparedTransfer && !plannedFinalRows.length) {
-    throw directOperationsMutationError("An empty order cannot be transferred. Keep at least one component.", 409);
-  }
   const stockContext = await opsPrepareStockContext(plannedFinalRows, loaded.rows, products, { existingOnly: true });
   if (stockContext === null) return null;
 
@@ -3370,9 +3370,6 @@ export async function saveOperationsEditDetails({
 
     const stock = await opsSyncStocktakingAfterEdit(loaded.rows, updatedRows, stockContext || { needed: false });
     const responseIds = updatedRows.map((row) => text(row?.id ?? row?.ID)).filter(Boolean);
-    const reassigned = preparedTransfer ? await commitOperationsCreatorTransfer({
-      account, orderIds: responseIds, rows: updatedRows, prepared: preparedTransfer,
-    }) : null;
     await invalidateLegacyOperationsCaches(account).catch(() => {});
     const fresh = responseIds.length ? await loadOperationRowsByIds(responseIds).catch(() => null) : null;
     const responseRows = fresh?.rows?.length ? fresh.rows : updatedRows;
@@ -3381,7 +3378,6 @@ export async function saveOperationsEditDetails({
       items: responseRows.map((row) => serializeOperationsOrderDetail(row)),
       stocktakingSyncedCount: Number(stock?.synced || 0),
       stocktakingSkippedCount: Number(stock?.skipped || 0),
-      ...(reassigned ? { transferredCreator: reassigned.creator } : {}),
       source: "supabase-direct",
     };
   } catch (error) {

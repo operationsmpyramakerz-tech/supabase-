@@ -539,7 +539,7 @@ export function PickupIssueReader({ item, onClose }) {
   </dialog>;
 }
 
-function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose, onAction, onExport, orderOptions = [], editMode, onPatchEditItem, onUpsertEditAddition, onDeleteEditItem, onSelectEditCreator, onSaveEdit, onCancelEdit, permissions = {} }) {
+function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose, onAction, onExport, orderOptions = [], editMode, onPatchEditItem, onUpsertEditAddition, onDeleteEditItem, onSelectEditCreator, onSaveEdit, onCancelEdit, editError, permissions = {} }) {
   const router = useRouter();
   const permitted = (key) => permissions[key] !== false;
   const returnRow = group.items.find(item => item.withdrawalReturn);
@@ -1010,6 +1010,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
               <button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancelEdit} disabled={busy}>Cancel</button>
               <button type="button" className="ro-action-btn ro-action-btn--dark" onClick={() => onSaveEdit(editChanges)} disabled={busy || (!creatorChanged && !Object.keys(editChanges).length && !(Array.isArray(editMode?.additions) && editMode.additions.length) && !Object.keys(editDeletions).length)}>{busy ? "Saving…" : "Save changes"}</button>
             </div>
+            {editError ? <div role="alert" className="next-operations-edit-mode-note"><ClassicOrderIcon name="info" /><span>{editError}</span></div> : null}
             <OrderCreatorTransferField
               members={editMode?.teamMembers || []}
               originalId={editMode?.creatorOriginalId || ""}
@@ -2187,6 +2188,7 @@ export default function OperationsOrdersHeavyModals({
         onSelectEditCreator={onSelectEditCreator}
         onSaveEdit={onSaveEdit}
         onCancelEdit={onCancelEdit}
+        editError={actionError}
         permissions={permissions}
       />, orderDialog) : null}
       <DeleteConfirmationModal state={deleteConfirm} busy={busy} error={deleteError} onCancel={onCancelDelete} onConfirm={onConfirmDelete} />

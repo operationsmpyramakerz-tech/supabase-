@@ -43,9 +43,11 @@ test("server verifies permission, existing owner, entire order and persisted mem
   assert.ok(api.includes("newCreatorId: body?.newCreatorId"));
   assert.ok(service.includes('featureAllowed(account || {}, "orders.operations.edit")'));
   assert.ok(service.includes('resolveOrderScope(account || {}, "orders.operations.edit")'));
-  assert.ok(service.includes("preparedTransfer = transferRequested ? await prepareOperationsCreatorTransfer"));
-  assert.ok(service.includes("if (preparedTransfer && !hasComponentChanges)"));
-  assert.ok(service.includes("const reassigned = preparedTransfer ? await commitOperationsCreatorTransfer"));
+  assert.ok(service.includes("const preparedTransfer = await prepareOperationsCreatorTransfer"));
+  assert.ok(service.includes("Save the Order Creator change separately from component edits."));
+  assert.ok(service.includes("const reassigned = await commitOperationsCreatorTransfer"));
+  assert.ok(transfer.includes('rpc("erp_operations_transfer_creator_v1"'));
+  assert.ok(transfer.includes("p_old_owner: current.id, p_old_name: current.name"));
   assert.ok(transfer.includes("listTeamMembersLite({ fresh: true })"));
   assert.ok(transfer.includes("validateWholeOperationsOrder(ids, rows, fullRows)"));
   assert.ok(transfer.includes("team_member_id: next.id, team_member_name: next.name"));
@@ -63,5 +65,9 @@ test("ownership transfer does not automatically move stocktaking or alter order 
   assert.ok(!/body:\s*\{[^}]*status/.test(transfer));
   assert.ok(!/body:\s*\{[^}]*stocktaking/.test(transfer));
   assert.ok(picker.includes("Already delivered Stocktaking balances will not move automatically."));
-  assert.ok(service.includes("if (preparedTransfer && !plannedFinalRows.length)"));
+  assert.ok(service.includes("invalidateLegacyOperationsCaches(account, [preparedTransfer.oldOwner.name, reassigned.creator.name])"));
+  const ui = code("../components/orders/OperationsOrdersClient.jsx");
+  const modal = code("../components/orders/OperationsOrdersHeavyModals.jsx");
+  assert.ok(ui.includes("text(result?.transferredCreator?.id) !== selectedCreatorId"));
+  assert.ok(modal.includes('editError ? <div role="alert"'));
 });

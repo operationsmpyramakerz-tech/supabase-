@@ -1,5 +1,5 @@
 import "server-only";
-import { select, supabaseRequest } from "./supabase-rest";
+import { rpc, select, supabaseRequest } from "./supabase-rest";
 import { listTeamMembersLite } from "./team-members-service";
 import { validateWholeOperationsOrder } from "./operations-whole-order-policy.mjs";
 import { recordHistoryForAccount } from "./history-audit";
@@ -82,35 +82,56 @@ export async function commitOperationsCreatorTransfer({
   if (current.id === next.id && current.name === next.name) {
     return { changed: false, creator: next };
   }
-  // Update by the verified ORDER NUMBER (not per-component and not using a
-  // partial owner filter). PostgreSQL executes this as ONE statement, so a
-  // concurrent row-level owner edit cannot leave half the order transferred.
-  // The earlier complete-order + previous-owner verification guards stale UI
-  // edits; a simultaneous reassignment follows database last-writer-wins.
-  const query = new URLSearchParams({
-    order_number: `eq.${number}`, select: "id",
-  });
-  const result = await supabaseRequest(
-    `/${encodeURIComponent(orderTable())}?${query.toString()}`, {
-      method: "PATCH", headers: { Prefer: "return=representation" },
-      body: { team_member_id: next.id, team_member_name: next.name },
-      profileName: "operations.creator-transfer",
-    },
-  );
-  if (!Array.isArray(result) || !result.length) {
-    throw fail("Creator transfer did not update any rows. Refresh the order.", 409);
-  }
-  // The order-number predicate updates every existing component atomically.
-  // An additional row concurrently created after preflight is included too.
-  if (result.length !== actual.length) {
-    console.warn("[operations-orders] Creator transfer included concurrent order rows", {
-      expected: actual.length, updated: result.length,
+  let savedCreator = next;
+  if (orderTable() === "orders") {
+    let result;
+    try {
+      result = await rpc("erp_operations_transfer_creator_v1", {
+        p_number: number, p_ids: orderIds,
+        p_old_owner: current.id, p_old_name: current.name,
+        p_target: next.id, p_actor: clean(account?.teamMemberId || account?.userSupabaseId),
+      }, { profileName: "operations.creator-transfer", attempts: 1 });
+    } catch (error) {
+      if (error?.details?.code === "PGRST202") {
+        throw fail("Order Creator transfer is unavailable until the database update is installed.", 503);
+      }
+      throw error;
+    }
+    if (result?.ok !== true || clean(result.creator?.id) !== next.id || !clean(result.creator?.name)) {
+      throw fail("The new Order Creator could not be confirmed. Reopen the order to check before retrying.");
+    }
+    savedCreator = result.creator;
+  } else {
+    // Update by the verified ORDER NUMBER (not per-component and not using a
+    // partial owner filter). PostgreSQL executes this as ONE statement, so a
+    // concurrent row-level owner edit cannot leave half the order transferred.
+    // The earlier complete-order + previous-owner verification guards stale UI
+    // edits; a simultaneous reassignment follows database last-writer-wins.
+    const query = new URLSearchParams({
+      order_number: `eq.${number}`, select: "id",
     });
+    const result = await supabaseRequest(
+      `/${encodeURIComponent(orderTable())}?${query.toString()}`, {
+        method: "PATCH", headers: { Prefer: "return=representation" },
+        body: { team_member_id: next.id, team_member_name: next.name },
+        profileName: "operations.creator-transfer",
+      },
+    );
+    if (!Array.isArray(result) || !result.length) {
+      throw fail("Creator transfer did not update any rows. Refresh the order.", 409);
+    }
+    // The order-number predicate updates every existing component atomically.
+    // An additional row concurrently created after preflight is included too.
+    if (result.length !== actual.length) {
+      console.warn("[operations-orders] Creator transfer included concurrent order rows", {
+        expected: actual.length, updated: result.length,
+      });
+    }
   }
   try {
     await recordHistoryForAccount({
       account, pageName: "Operations Orders", pageKey: "orders.operations",
-      actionLabel: `Transferred ORD-${number}: ${current.name || current.id || "Unassigned"} → ${next.name}`,
+      actionLabel: `Transferred ORD-${number}: ${current.name || current.id || "Unassigned"} → ${savedCreator.name}`,
       actionKey: "orders.operations.transfer_creator",
       entityType: "order", entityId: clean(actual[0]?.id), entityLabel: `ORD-${number}`,
       method: "PATCH", path: "/next/api/orders/operations/mutations-direct",
@@ -121,5 +142,5 @@ export async function commitOperationsCreatorTransfer({
     // retry a successful transfer just because the optional audit writer failed.
     console.warn("[operations-orders] Creator transfer succeeded; history unavailable:", error?.message);
   }
-  return { changed: true, creator: next };
+  return { changed: true, creator: savedCreator };
 }
