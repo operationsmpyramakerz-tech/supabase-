@@ -246,6 +246,10 @@ function ratesTable() {
   return text(process.env.SUPABASE_EVENTS_GOVERNORATE_RATES_TABLE) || "event_governorate_transport_rates";
 }
 
+function eventTransportDeferred(row) {
+  return row?.transport_calculation === "pending" || !text(row?.governorate);
+}
+
 function serializeEvent(row = {}) {
   return {
     id: String(row?.id || ""),
@@ -279,7 +283,7 @@ function serializeEvent(row = {}) {
     transportRate: money(row?.transport_rate, 0),
     transportCalculation: text(row?.transport_calculation, 80) || "governorate_x2",
     workingCost: money(row?.working_cost, 0),
-    transportDeferred: row?.transport_calculation === "pending" || (!row?.governorate && !row?.location_url),
+    transportDeferred: eventTransportDeferred(row),
     transportCost: money(row?.transport_cost, 0),
     totalCost: money(row?.total_cost, 0),
     operationsNotes: longText(row?.operations_notes, 3000),
@@ -784,12 +788,15 @@ async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allow
     error.status = 400;
     throw error;
   }
-  const rawLocation = basicOnly ? "" : text(body?.locationUrl || body?.location_url, 2000);
+  const rawLocation = text(body?.locationUrl || body?.location_url, 2000);
   const governorate = basicOnly ? "" : text(body?.governorate, 120);
-  const deferTransport = (basicOnly || allowDeferred) && !rawLocation && !governorate;
+  // The map is independent of the area/rate needed to calculate transport.
+  const deferTransport = basicOnly || (allowDeferred && !governorate);
   const locationUrl = googleMapsUrl(rawLocation, 2000);
-  if (!deferTransport && !locationUrl) {
-    const error = new Error("Google Maps / Location URL is required. Paste a Google Maps link such as https://www.google.com/maps/... or https://maps.app.goo.gl/...");
+  if ((rawLocation || !deferTransport) && (!locationUrl || (basicOnly && locationUrl.length > 1000))) {
+    const error = new Error(rawLocation
+      ? "Enter a valid Google Maps location link."
+      : "Google Maps / Location URL is required. Paste a Google Maps link such as https://www.google.com/maps/... or https://maps.app.goo.gl/...");
     error.status = 400;
     throw error;
   }
@@ -876,7 +883,7 @@ export async function updateEventRequest(id, body = {}, account = {}) {
   const unmanaged = requested.filter(item => !managed.some(station =>
     station.componentId === item?.componentId || station.title?.toLowerCase() === String(item?.title || "").trim().toLowerCase()))
     .map(item => ({ ...item, plannedStation: false }));
-  const patch = await eventWriteRow({ ...body, projects: [...managed, ...unmanaged] }, account, { allowDeferred: existing.transport_calculation === "pending" || (!existing.governorate && !existing.location_url) });
+  const patch = await eventWriteRow({ ...body, projects: [...managed, ...unmanaged] }, account, { allowDeferred: eventTransportDeferred(existing) });
   patch.status = normalizeStatus(existing?.status);
   patch.requester_name = existing?.requester_name || patch.requester_name || null;
   patch.created_by_user_id = existing?.created_by_user_id || patch.created_by_user_id || null;
