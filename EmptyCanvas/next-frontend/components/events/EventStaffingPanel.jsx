@@ -10,11 +10,11 @@ import { inviteDate, inviteTime } from "../../lib/event-staffing-invite.mjs";
 const nowDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const labels = { pending: "Awaiting reply", confirmed: "Confirmed", declined: "Declined", present: "Present", late: "Late", absent: "Absent", excused: "Excused" };
 
-export default function EventStaffingPanel({ event }) {
+export default function EventStaffingPanel({ event, initialDay = "" }) {
   const from = String(event.eventStartDate || "").slice(0, 10);
   const to = String(event.eventEndDate || from).slice(0, 10);
   const endpoint = `/next/api/events/${encodeURIComponent(event.id)}/staffing`;
-  const [day, setDay] = useState(() => nowDay() >= from && nowDay() <= to ? nowDay() : from);
+  const [day, setDay] = useState(() => initialDay && initialDay >= from && initialDay <= to ? initialDay : nowDay() >= from && nowDay() <= to ? nowDay() : from);
   const [role, setRole] = useState("instructor");
   const [view, setView] = useState(null);
   const [version, refresh] = useState(0);
@@ -246,7 +246,7 @@ export default function EventStaffingPanel({ event }) {
         {!slots.length ? <p className="event-staffing-empty">No shifts for this role and day.</p> : null}
         {slots.map(slot => <section key={slot.key} className="event-staffing-shift">
           <div className="event-staffing-shift-heading">
-            <div><h4>{slot.station || "General duty"}</h4><p>{slot.start}–{slot.end} · Cairo</p></div>
+            <div><h4>{slot.station || "General Team"}</h4><p>{slot.start}–{slot.end} · Cairo</p></div>
             <span className={slot.required && !slot.missing ? "is-covered" : slot.missing ? "is-missing" : ""}>
               {slot.missing ? `${slot.missing} missing` : slot.required ? "Covered" : "No target"}
             </span>

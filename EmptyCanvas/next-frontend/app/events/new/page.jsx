@@ -13,7 +13,10 @@ export default async function NewEventRequestPage({ searchParams }) {
   const startDate = String(resolvedSearch?.startDate || "").trim();
   const creationStatus = !editId && resolvedSearch?.creationStatus === "confirmed" ? "confirmed" : "pending";
   const query = new URLSearchParams();
-  if (editId) query.set("edit", editId);
+  if (editId) {
+    query.set("edit", editId);
+    if (resolvedSearch?.step === "logistics") query.set("step", "logistics");
+  }
   else {
     if (startDate) query.set("startDate", startDate);
     if (resolvedSearch?.creationStatus) query.set("creationStatus", creationStatus);
@@ -96,6 +99,7 @@ export default async function NewEventRequestPage({ searchParams }) {
         initialCanEditRates={!!pageData.canEditRates && featureAllowed(pageData.account, "events.requests.governorate_rates")}
         initialEvent={pageData.event || null}
         initialStartDate={startDate}
+        initialStep={editId && resolvedSearch?.step === "logistics" ? 2 : 0}
         creationStatus={creationStatus}
         bootstrapWarnings={pageData.warnings || []}
       />

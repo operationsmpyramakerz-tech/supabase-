@@ -515,16 +515,20 @@ export default function EventRequestFormClient({
   initialCanEditRates = false,
   initialEvent = null,
   initialStartDate = "",
+  initialStep = 0,
   creationStatus = "pending",
   bootstrapWarnings = [],
 }) {
   const accessLevel = useMemo(() => pageAccessLevel(account), [account]);
   const viewOnly = accessLevel === "view";
   const editingId = text(initialEvent?.id);
+  const basicOnly = !editingId;
+  const visibleSteps = basicOnly ? [0, 3] : [0, 1, 2, 3];
   const createConfirmed = !editingId && creationStatus === "confirmed";
   const [confirmationPassword, setConfirmationPassword] = useState("");
   const [form, setForm] = useState(() => initialForm(initialEvent, initialStartDate));
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialStep);
+  const stepIndex = visibleSteps.indexOf(step);
   const wizardHeadingRef = useRef(null);
   const [types, setTypes] = useState(() => normalizeTypes(initialTypes));
   const [components, setComponents] = useState(() => (Array.isArray(initialComponents) ? initialComponents : []).filter((item) => item?.isActive !== false));
@@ -532,7 +536,7 @@ export default function EventRequestFormClient({
   const [rates, setRates] = useState(() => Array.isArray(initialRates) ? initialRates : []);
   const [projects, setProjects] = useState(() => {
     const projectCatalog = (Array.isArray(initialComponents) ? initialComponents : []).filter((item) => item?.isActive !== false && text(item?.category) === "project");
-    return (Array.isArray(initialEvent?.projects) ? initialEvent.projects : []).map((item, index) => {
+    return (Array.isArray(initialEvent?.projects) ? initialEvent.projects : []).filter(item => item?.plannedStation !== true).map((item, index) => {
       const matched = projectCatalog.find((component) => text(component.id) === text(item.componentId))
         || projectCatalog.find((component) => lower(component.name) === lower(item.title));
       return {
@@ -599,11 +603,11 @@ export default function EventRequestFormClient({
   }, [scheduledEvents, form.eventStartDate, form.eventEndDate, editingId]);
 
   const workingCost = useMemo(() => {
-    const projectCost = projects.reduce((sum, item) => sum + number(item.workingCost), 0);
+    const projectCost = projects.reduce((sum, item) => sum + number(item.workingCost), 0) + (initialEvent?.projects || []).filter(item => item?.plannedStation === true).reduce((sum, item) => sum + number(item.workingCost), 0);
     const marketingCost = marketing.reduce((sum, item) => sum + componentTotal(components.find((component) => text(component.id) === text(item.componentId)), item.quantity), 0);
     const venueCost = venueRequirements.reduce((sum, item) => sum + componentTotal(components.find((component) => text(component.id) === text(item.componentId)), item.quantity), 0);
     return projectCost + marketingCost + venueCost;
-  }, [projects, marketing, venueRequirements, components]);
+  }, [projects, marketing, venueRequirements, components, initialEvent]);
   const transportCost = selectedRate ? number(selectedRate.transportCost) * 2 : 0;
   const totalCost = workingCost + transportCost;
 
@@ -751,6 +755,7 @@ export default function EventRequestFormClient({
       if (end && end.getTime() < start.getTime()) return "End date and time cannot be before the start date and time.";
     }
     if (index === 2) {
+      if (initialEvent?.transportDeferred && !text(form.governorate) && !text(form.locationUrl)) return "";
       if (!text(form.venueName) || !text(form.governorate) || !text(form.locationUrl)) return "Enter the venue name, governorate and Google Maps location.";
       if (!isGoogleMapsUrl(form.locationUrl)) return "Google Maps / Location URL must be a valid Google Maps link.";
       if (!selectedRate) return "Transport cost for the selected governorate or area is not configured.";
@@ -830,14 +835,14 @@ export default function EventRequestFormClient({
   async function submit(event) {
     event.preventDefault();
     if (submitting) return;
-    if (step < EVENT_FORM_STEPS.length - 1) {
+    if (stepIndex < visibleSteps.length - 1) {
       const validationError = viewOnly ? "" : validateStep(step);
       if (validationError) { setError(validationError); return; }
-      goToStep(step + 1);
+      goToStep(visibleSteps[stepIndex + 1]);
       return;
     }
     if (viewOnly) return notify("info", "View access", "Your account can review this form but cannot submit changes.");
-    for (const index of [0, 2]) {
+    for (const index of (basicOnly ? [0] : [0, 2])) {
       const validationError = validateStep(index);
       if (validationError) { goToStep(index, validationError); return; }
     }
@@ -845,13 +850,13 @@ export default function EventRequestFormClient({
     setError("");
     setSubmitting(true);
     try {
-      await requestJson("/next/api/events/mutations-direct", {
+      const saved = await requestJson("/next/api/events/mutations-direct", {
         method: "POST",
         body: JSON.stringify({
           action: editingId ? "update-event" : "create-event",
           eventId: editingId || "",
           authorizationToken: editingId ? editAuthorizationToken : "",
-          ...(!editingId ? { creationStatus: createConfirmed ? "confirmed" : "pending" } : {}),
+          ...(!editingId ? { creationStatus: createConfirmed ? "confirmed" : "pending", basicOnly: true } : {}),
           ...(createConfirmed ? { confirmationPassword } : {}),
           payload: payload(),
         }),
@@ -861,7 +866,8 @@ export default function EventRequestFormClient({
       }
       setConfirmationPassword("");
       notify("success", "Events", editingId ? "Event request updated successfully." : createConfirmed ? "Confirmed event created successfully." : "Event request submitted successfully.");
-      window.setTimeout(() => { navigateWithinApp("/next/events-calendar"); }, 550);
+      const id = text(saved?.event?.id);
+      navigateWithinApp(id ? `/next/events-calendar?event=${encodeURIComponent(id)}${basicOnly ? "&tab=projects" : ""}` : "/next/events-calendar");
     } catch (submitError) {
       setError(submitError?.message || "Could not save the event request.");
       setSubmitting(false);
@@ -966,12 +972,12 @@ export default function EventRequestFormClient({
         <div><h1>{editingId ? "Edit Event Request" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1><p>{editingId ? "Update your event details and resources." : createConfirmed ? "Create an event that is already confirmed." : "Create an event request for confirmation."}</p></div>
         <a href="/next/events-calendar" className="event-wizard-back" aria-label="Back to Events"><EventIcon name="chevron-left" /> <span>Events</span></a>
       </header>
-      <nav className="event-wizard-steps" aria-label="Event request progress">
-        {EVENT_FORM_STEPS.map((label, index) => (
+      <nav className="event-wizard-steps" style={basicOnly ? { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } : undefined} aria-label="Event request progress">
+        {visibleSteps.map((index, displayIndex) => { const label = basicOnly && index === 3 ? "Review & Save" : EVENT_FORM_STEPS[index]; return (
           <button key={label} type="button" className={`event-wizard-step${index === step ? " is-current" : index < step ? " is-done" : ""}`} aria-current={index === step ? "step" : undefined} disabled={index >= step || submitting} onClick={() => goToStep(index)}>
-            <span className="event-wizard-step-number">{index < step ? <EventIcon name="check" /> : index + 1}</span><span>{label}</span>
+            <span className="event-wizard-step-number">{index < step ? <EventIcon name="check" /> : displayIndex + 1}</span><span>{label}</span>
           </button>
-        ))}
+        ); })}
       </nav>
       <form className="next-event-form" onSubmit={submit}>
         {step === 0 ? <>
@@ -1021,6 +1027,7 @@ export default function EventRequestFormClient({
             <Field label="Contact Email" wide><input type="email" value={form.contactEmail} onChange={(event) => updateField("contactEmail", event.target.value)} maxLength={200} placeholder="name@school.edu.eg" disabled={viewOnly} /></Field>
           </div>
         </FormSection>
+        {basicOnly ? <FormSection icon="map-pin" title="Venue (optional)"><div className="events-form-grid next-event-form-grid"><Field label="Venue Name" wide><input value={form.venueName} onChange={event => updateField("venueName", event.target.value)} maxLength={240} placeholder="Add the venue now or later" disabled={viewOnly} /></Field></div></FormSection> : null}
         <FormSection icon="user" title="Target Audience">
           <div className="events-form-grid next-event-form-grid">
             <Field label="Audience Profile" wide><textarea value={form.audience} onChange={(event) => updateField("audience", event.target.value)} rows={4} maxLength={1000} placeholder="Grades, parents, teachers, and expected audience profile…" disabled={viewOnly} /></Field>
@@ -1031,7 +1038,8 @@ export default function EventRequestFormClient({
         {step === 1 ? <>
         <FormSection number="2" icon="cpu" title="Projects" action={<button type="button" className="events-inline-add next-event-inline-add" onClick={addProject} disabled={viewOnly}><EventIcon name="plus-circle" /> Add Project</button>}>
           <div className="events-repeat-list next-event-repeat-list">
-            {!projects.length ? <EmptyRows label="projects" /> : projects.map((item) => {
+            {initialEvent?.projects?.filter(item => item?.plannedStation === true).map(item => <p key={item.componentId}>{item.title} · Manage shift targets in Event Details → Staffing</p>)}
+            {!projects.length && !initialEvent?.projects?.some(item => item?.plannedStation === true) ? <EmptyRows label="projects" /> : projects.map((item) => {
               const component = components.find((entry) => text(entry.id) === text(item.componentId));
               return (
                 <article className="events-repeat-row events-repeat-row--project next-event-repeat-row next-event-repeat-row--project" key={item.key}>
@@ -1080,15 +1088,15 @@ export default function EventRequestFormClient({
 
         <FormSection number="5" icon="map-pin" title="Venue & Location Details">
           <div className="events-form-grid next-event-form-grid">
-            <Field label="Venue Name" required wide><input value={form.venueName} onChange={(event) => updateField("venueName", event.target.value)} maxLength={240} placeholder="Example: Main Sports Hall" disabled={viewOnly} /></Field>
+            <Field label="Venue Name" required={!initialEvent?.transportDeferred || !!(form.governorate || form.locationUrl)} wide><input value={form.venueName} onChange={(event) => updateField("venueName", event.target.value)} maxLength={240} placeholder="Example: Main Sports Hall" disabled={viewOnly} /></Field>
             <Field label="Venue Type"><input value={form.venueType} onChange={(event) => updateField("venueType", event.target.value)} maxLength={120} placeholder="School hall, outdoor area…" disabled={viewOnly} /></Field>
-            <Field label="Governorate / Area" required>
+            <Field label="Governorate / Area" required={!initialEvent?.transportDeferred || !!(form.governorate || form.locationUrl)}>
               <div className="next-event-governorate-control">
                 <ModernSelect value={form.governorate} onChange={(value) => updateField("governorate", value)} options={rates.filter((rate) => rate?.isActive !== false && text(rate.areaName)).map((rate) => ({ value: rate.areaName, label: rate.areaName }))} placeholder="Select governorate" searchable disabled={viewOnly} ariaLabel="Governorate or area" />
                 {!viewOnly && featureAllowed(account, "events.requests.governorate_rates") ? <button type="button" onClick={openRateEditor}>Edit rates</button> : null}
               </div>
             </Field>
-            <Field label="Google Maps / Location URL" required wide><input type="url" value={form.locationUrl} onChange={(event) => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /><small className={form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "is-error" : ""}>{form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "Paste a valid Google Maps link." : "Use the exact Google Maps venue link."}</small></Field>
+            <Field label="Google Maps / Location URL" required={!initialEvent?.transportDeferred || !!(form.governorate || form.locationUrl)} wide><input type="url" value={form.locationUrl} onChange={(event) => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /><small className={form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "is-error" : ""}>{form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "Paste a valid Google Maps link." : "Use the exact Google Maps venue link."}</small></Field>
             <Field label="Venue Setup Time"><input type="datetime-local" value={form.venueSetupTime} onChange={(event) => updateField("venueSetupTime", event.target.value)} disabled={viewOnly} /></Field>
             <div className="events-checkbox-grid events-field--wide next-event-checkboxes is-wide">
               <label><input type="checkbox" checked={form.requiresPower} onChange={(event) => updateField("requiresPower", event.target.checked)} disabled={viewOnly} /><span>Electricity / power points required</span></label>
@@ -1114,6 +1122,7 @@ export default function EventRequestFormClient({
           ]} />
           {conflicts.length ? <div className="event-wizard-review-conflict">Schedule notice: {conflicts.length} event(s) overlap the selected date range.</div> : null}
         </ReviewSection>
+        {basicOnly ? <p className="event-wizard-review-notice">Add stations and their staffing, logistics, and media after saving the event.</p> : <>
         <ReviewSection title="Projects & Activities" icon="cpu" onEdit={() => goToStep(1)} disabled={submitting}>
           <ReviewItems title="Projects" rows={projects} components={components} project />
           <ReviewItems title="Marketing Materials" rows={marketing} components={components} />
@@ -1131,15 +1140,16 @@ export default function EventRequestFormClient({
           <article><small>Transport Cost</small><strong>{money(transportCost)}</strong><span>{selectedRate ? `${money(selectedRate.transportCost)} × 2 · ${selectedRate.areaName}` : "Select a governorate to calculate transport"}</span></article>
           <article className="events-cost-summary__total is-total"><small>Total Cost</small><strong>{money(totalCost)}</strong><span>Working cost + round-trip transport</span></article>
         </section>
+        </>}
 
         </> : null}
         {error ? <div className="events-form-error next-event-form-error" role="alert">{error}</div> : null}
         <footer className="event-wizard-actions">
           <a href="/next/events-calendar" className="event-wizard-cancel">Cancel</a>
-          <span className="event-wizard-step-count">Step {step + 1} of {EVENT_FORM_STEPS.length}</span>
+          <span className="event-wizard-step-count">Step {stepIndex + 1} of {visibleSteps.length}</span>
           <div className="event-wizard-action-buttons">
-            <button type="button" className="event-wizard-previous" disabled={step === 0 || submitting} onClick={() => goToStep(step - 1)}><EventIcon name="chevron-left" /> Previous</button>
-            <button type="submit" className="event-wizard-next" disabled={submitting || (viewOnly && step === 3)}>{step < 3 ? <>Next <EventIcon name="chevron-right" /></> : submitting ? (editingId ? "Updating…" : "Submitting…") : (editingId ? "Update Event" : createConfirmed ? "Create Confirmed Event" : "Submit Event")}</button>
+            <button type="button" className="event-wizard-previous" disabled={step === 0 || submitting} onClick={() => goToStep(visibleSteps[stepIndex - 1])}><EventIcon name="chevron-left" /> Previous</button>
+            <button type="submit" className="event-wizard-next" disabled={submitting || (viewOnly && step === 3)}>{step < 3 ? <>Next <EventIcon name="chevron-right" /></> : submitting ? (editingId ? "Updating…" : "Submitting…") : (editingId ? "Update Event" : createConfirmed ? "Create Confirmed Event" : "Save Event")}</button>
           </div>
         </footer>
       </form>
@@ -1148,7 +1158,7 @@ export default function EventRequestFormClient({
         <ComponentPicker
           kind={componentPickerKind}
           components={componentPickerKind === "project" ? projectComponents : componentPickerKind === "marketing" ? marketingComponents : venueComponents}
-          alreadySelected={(componentPickerKind === "project" ? projects : componentPickerKind === "marketing" ? marketing : venueRequirements).map((item) => item.componentId)}
+          alreadySelected={(componentPickerKind === "project" ? [...projects, ...(initialEvent?.projects || []).filter(item => item?.plannedStation === true)] : componentPickerKind === "marketing" ? marketing : venueRequirements).map((item) => item.componentId)}
           onClose={() => setComponentPickerKind("")}
           onConfirm={(componentIds) => componentPickerKind === "project" ? addSelectedProjects(componentIds) : addSelectedComponents(componentPickerKind, componentIds)}
         />

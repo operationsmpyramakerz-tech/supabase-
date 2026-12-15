@@ -195,6 +195,7 @@ function normalizeProjects(value) {
       quantity: number(row?.quantity, { min: 0, max: 100000, fallback: 1, integer: true }),
       workingCost: money(row?.workingCost ?? row?.working_cost ?? row?.cost, 0),
       notes: longText(row?.notes, 1500),
+      ...(row?.plannedStation === true ? { plannedStation: true } : {}),
     }))
     .filter((row) => row.title);
 }
@@ -278,6 +279,7 @@ function serializeEvent(row = {}) {
     transportRate: money(row?.transport_rate, 0),
     transportCalculation: text(row?.transport_calculation, 80) || "governorate_x2",
     workingCost: money(row?.working_cost, 0),
+    transportDeferred: row?.transport_calculation === "pending" || (!row?.governorate && !row?.location_url),
     transportCost: money(row?.transport_cost, 0),
     totalCost: money(row?.total_cost, 0),
     operationsNotes: longText(row?.operations_notes, 3000),
@@ -763,7 +765,7 @@ function workingCost(projects = [], marketingMaterials = [], venueRequirements =
   return roundMoney(projectCost + componentCost);
 }
 
-async function eventWriteRow(body = {}, account = {}) {
+async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allowDeferred = false } = {}) {
   const startDate = eventDateTime(body?.eventStartDate || body?.event_start_date);
   const endDate = eventDateTime(body?.eventEndDate || body?.event_end_date);
   if (!startDate) {
@@ -782,24 +784,31 @@ async function eventWriteRow(body = {}, account = {}) {
     error.status = 400;
     throw error;
   }
-  const locationUrl = googleMapsUrl(body?.locationUrl || body?.location_url, 2000);
-  if (!locationUrl) {
+  const rawLocation = basicOnly ? "" : text(body?.locationUrl || body?.location_url, 2000);
+  const governorate = basicOnly ? "" : text(body?.governorate, 120);
+  const deferTransport = (basicOnly || allowDeferred) && !rawLocation && !governorate;
+  const locationUrl = googleMapsUrl(rawLocation, 2000);
+  if (!deferTransport && !locationUrl) {
     const error = new Error("Google Maps / Location URL is required. Paste a Google Maps link such as https://www.google.com/maps/... or https://maps.app.goo.gl/...");
     error.status = 400;
     throw error;
   }
-  const governorate = text(body?.governorate, 120);
-  if (!governorate) {
+  if (!deferTransport && !governorate) {
     const error = new Error("Governorate is required.");
     error.status = 400;
     throw error;
   }
+  if (basicOnly && !text(body?.organizationName || body?.organization_name, 240)) {
+    const error = new Error("School / Organization is required.");
+    error.status = 400;
+    throw error;
+  }
   const eventType = await resolveEventType(body);
-  const projects = normalizeProjects(body?.projects);
-  const marketingMaterials = await resolveComponentRows(body?.marketingMaterials || body?.marketing_materials, "marketing_material");
-  const venueRequirements = await resolveComponentRows(body?.venueRequirements || body?.venue_requirements, "venue_equipment");
+  const projects = normalizeProjects(basicOnly ? [] : body?.projects);
+  const marketingMaterials = await resolveComponentRows(basicOnly ? [] : body?.marketingMaterials || body?.marketing_materials, "marketing_material");
+  const venueRequirements = await resolveComponentRows(basicOnly ? [] : body?.venueRequirements || body?.venue_requirements, "venue_equipment");
   const computedWorkingCost = workingCost(projects, marketingMaterials, venueRequirements);
-  const transport = await governorateTransportQuote(governorate);
+  const transport = deferTransport ? { transportRate: 0, transportCost: 0, calculation: "governorate_x2" } : await governorateTransportQuote(governorate);
   return {
     event_name: eventName,
     event_type: eventType.code,
@@ -818,8 +827,8 @@ async function eventWriteRow(body = {}, account = {}) {
     venue_requirements: venueRequirements,
     venue_name: text(body?.venueName || body?.venue_name, 240) || null,
     venue_type: text(body?.venueType || body?.venue_type, 120) || null,
-    governorate: transport.governorate || governorate,
-    location_url: locationUrl,
+    governorate: transport.governorate || governorate || null,
+    location_url: locationUrl || null,
     venue_setup_time: eventDateTime(body?.venueSetupTime || body?.venue_setup_time) || null,
     requires_power: bool(body?.requiresPower || body?.requires_power),
     requires_internet: bool(body?.requiresInternet || body?.requires_internet),
@@ -837,8 +846,8 @@ async function eventWriteRow(body = {}, account = {}) {
   };
 }
 
-export async function createEventRequest(body = {}, account = {}, initialStatus = "submitted") {
-  const writeRow = await eventWriteRow(body, account);
+export async function createEventRequest(body = {}, account = {}, initialStatus = "submitted", options = {}) {
+  const writeRow = await eventWriteRow(body, account, options);
   // Only the authenticated create endpoint may opt into a confirmed insert.
   // Never accept an arbitrary status from the form payload.
   writeRow.status = initialStatus === "in_progress" ? "in_progress" : "submitted";
@@ -860,7 +869,14 @@ export async function updateEventRequest(id, body = {}, account = {}) {
     error.status = 404;
     throw error;
   }
-  const patch = await eventWriteRow(body, account);
+  // Do not let the older general editor delete or rename linked stations.
+  const currentProjects = Array.isArray(existing?.projects) ? existing.projects : [];
+  const managed = currentProjects.filter(item => item?.plannedStation === true);
+  const requested = Array.isArray(body?.projects) ? body.projects : [];
+  const unmanaged = requested.filter(item => !managed.some(station =>
+    station.componentId === item?.componentId || station.title?.toLowerCase() === String(item?.title || "").trim().toLowerCase()))
+    .map(item => ({ ...item, plannedStation: false }));
+  const patch = await eventWriteRow({ ...body, projects: [...managed, ...unmanaged] }, account, { allowDeferred: existing.transport_calculation === "pending" || (!existing.governorate && !existing.location_url) });
   patch.status = normalizeStatus(existing?.status);
   patch.requester_name = existing?.requester_name || patch.requester_name || null;
   patch.created_by_user_id = existing?.created_by_user_id || patch.created_by_user_id || null;
@@ -1289,9 +1305,9 @@ export async function loadDirectEventsPageData({ mode = "events", editId = "" } 
 
     const [types, components, events, rates, event] = await Promise.all([
       listEventTypes(),
-      listEventComponents({ activeOnly: true }),
+      editId ? listEventComponents({ activeOnly: true }) : Promise.resolve([]),
       listEvents(),
-      listGovernorateRates(),
+      editId ? listGovernorateRates() : Promise.resolve([]),
       editId ? getEvent(editId) : Promise.resolve(null),
     ]);
     if (editId && event) await assertEventRequestScope(gate.account, "events.requests.edit", event);

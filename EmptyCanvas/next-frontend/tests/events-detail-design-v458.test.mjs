@@ -28,7 +28,7 @@ test('summary and fields are compact and accessible without removing restricted 
   assert.match(jsx,/label="Utilities" icon=\{calendarMode \? "zap" : undefined\} wide=\{calendarMode\} highlight=\{calendarMode\}/);
   assert.match(jsx,/label="Phone" icon=\{calendarMode \? "phone" : undefined\}/);
   for(const icon of ['phone','mail','building','zap','"refresh-cw"'])assert.match(icons,new RegExp(`\\n    ${icon}:`));
-  assert.match(jsx,/calendarMode && item.id === "marketing" \? "Media" : item.label/);
+  assert.match(jsx,/calendarMode && item.id === "marketing" \? "Media" : calendarMode && item.id === "projects" \? "Stations" : item.label/);
   assert.match(jsx,/tab === "marketing"[\s\S]*?Marketing Materials/);
 });
 test('Update precedes Close, with existing transition guards and a safe fixed footer',()=>{

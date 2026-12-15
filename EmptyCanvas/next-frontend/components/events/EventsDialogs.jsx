@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
+import EventStationPlanner from "./EventStationPlanner";
 import EventStaffingPanel from "./EventStaffingPanel";
 import EventStaffingPayouts from "./EventStaffingPayouts";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
@@ -192,8 +193,10 @@ export function EventsDetailsModal(props) {
 function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onRequestAction,
   canRequestActions, canEdit = canRequestActions, canCancel = canRequestActions,
   canWorkflow = canRequestActions, canExport = true, calendarMode = false,
-  canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onConfirmEvent }) {
-  const [activeTab, setActiveTab] = useState("overview");
+  canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onConfirmEvent,
+  initialTab = "overview", canPlanStaffing = false, canAddStation = false, stationNeedsPassword = false, canEditLogistics = false, refreshDetails }) {
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [staffingDay, setStaffingDay] = useState("");
   const [statusOpen, setStatusOpen] = useState(false);
   const [viewportStyle, setViewportStyle] = useState(null);
   useEffect(() => {
@@ -278,11 +281,11 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
         </div>
 
         {(full || showStaffing || showPayouts) && <nav className="event-detail-tabs" aria-label="Event detail sections">
-          {tabs.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => setActiveTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
+          {tabs.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => setActiveTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : calendarMode && item.id === "projects" ? "Stations" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
         </nav>}
 
         <div className="event-detail-scroll" key={tab}>
-          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} /> : null}
+          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
             {full && <DetailPanel title="Contact Information" icon="user"><div className="event-detail-fields">
@@ -291,8 +294,9 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
             {venuePanel()}
             {full && <><DetailPanel title="Target Audience" icon="user"><p className="event-detail-note">{text(event.audience) || "—"}</p></DetailPanel><DetailPanel title="Operations Notes" icon="file-text"><p className="event-detail-note">{text(event.operationsNotes) || "—"}</p></DetailPanel></>}
           </div>}
-          {full && tab === "projects" && <div className="event-detail-layout"><DetailPanel title={`Projects (${projects.length})`} icon="box" wide>{calendarMode ? <ProjectResourceCards projects={projects} /> : <ItemList items={projects} showCost={!calendarMode} empty="No projects were added." />}</DetailPanel></div>}
+          {full && tab === "projects" && <div className="event-detail-layout"><DetailPanel title={calendarMode ? `Stations (${projects.length})` : `Projects (${projects.length})`} icon="box" wide>{calendarMode && !event.summaryFormat && canPlanStaffing && !event.isArchived && ["submitted", "in_progress"].includes(status) ? <EventStationPlanner event={event} canAddStation={canAddStation} needsPassword={stationNeedsPassword} refreshDetails={refreshDetails} onStaffing={day => { setStaffingDay(day); setActiveTab("staffing"); }} /> : null}{calendarMode ? <ProjectResourceCards projects={projects} /> : <ItemList items={projects} showCost={!calendarMode} empty="No projects were added." />}</DetailPanel></div>}
           {full && tab === "logistics" && <div className="event-detail-layout">
+            {calendarMode && canEditLogistics && !event.isArchived && confirmation !== "cancelled" ? <button type="button" className="event-logistics-edit" onClick={() => onRequestAction("edit-logistics")}>Edit Logistics & Venue</button> : null}
             {venuePanel()}
             <DetailPanel title="Venue Requirements" icon="tool"><ItemList items={requirements} component showCost={!calendarMode} empty="No venue requirements were added." /></DetailPanel>
             <DetailPanel title="Venue Notes" icon="file-text" wide><p className="event-detail-note">{text(event.venueNotes) || "—"}</p></DetailPanel>

@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getDirectAccountGate } from "../../../../../lib/products-auth";
-import { directPageMutationAccess } from "../../../../../lib/order-action-auth";
+import { directPageMutationAccess, verifySharedAdminPasswordDirect } from "../../../../../lib/order-action-auth";
 import { featureGate } from "../../../../../lib/feature-permissions-server";
-import { getEvent } from "../../../../../lib/events-data";
+import { getEvent, hasEventRequestsAdminAccess, listEventComponents } from "../../../../../lib/events-data";
 import { rpc, select } from "../../../../../lib/supabase-rest";
+import { assertEventRequestScope } from "../../../../../lib/event-request-scope";
+import { readStationPlan } from "../../../../../lib/event-station-planning.mjs";
 import { validStaffingDay } from "../../../../../lib/event-staffing.mjs";
 import { inviteUrl, renderStaffingInviteEmail, validInviteId } from "../../../../../lib/event-staffing-invite.mjs";
 import { sendStaffingInviteMessage } from "../../../../../lib/users-center-email";
@@ -19,6 +21,7 @@ const error = (message, status) => json({ ok: false, error: message }, status);
 const missingSchema = err => ["42P01","42883","PGRST202","PGRST205"].includes(err?.details?.code || err?.code);
 const inviteActions = ["invite-review", "invite-send"];
 const shiftActions = ["shift-target", "shift-replace"];
+const planActions = ["station-plan", "general-team-plan"];
 const portalActions = { "portal-publish": "publish", "portal-unpublish": "unpublish", "portal-accept": "accept", "portal-decline": "decline" };
 async function readPortal(eventId, day, editable) {
   if (!editable) return null;
@@ -107,12 +110,40 @@ async function handle(request, params, write = false) {
     const editable = canManage && !event.isArchived && event.status !== "cancelled";
     if (write) {
       if (!editable) return error("This event is read-only.", 409);
-      if (![...inviteActions, ...shiftActions, ...Object.keys(portalActions), "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
+      if (![...inviteActions, ...shiftActions, ...planActions, ...Object.keys(portalActions), "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
       const actor = String(gate.memberId || gate.account.userSupabaseId || gate.account.teamMemberId || gate.account.id || "").slice(0, 120);
       if (!actor) return error("Your account is missing an identifier.", 403);
-      if ([...inviteActions, ...shiftActions, ...Object.keys(portalActions)].includes(body.action)
+      if ([...inviteActions, ...shiftActions, ...planActions, ...Object.keys(portalActions)].includes(body.action)
         && (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site"))
         return error("Invalid staffing request.", 400);
+      if (planActions.includes(body.action)) {
+        const general = body.action === "general-team-plan";
+        const plan = readStationPlan({ ...body.payload, day }, { general });
+        let project = null;
+        if (!general) {
+          const requests = await getDirectAccountGate(["Event Requests"]);
+          if (!requests.ok) return error(requests.error || "Event Requests access is required.", requests.status || 403);
+          for (const key of ["events.requests.view", "events.requests.edit"]) {
+            if (!featureGate(requests, key).ok) return error("Event Requests edit access is required to add a station.", 403);
+          }
+          if (directPageMutationAccess(requests.account, ["Event Requests"]) !== true) return error("Event Requests edit access is required to add a station.", 403);
+          await assertEventRequestScope(requests.account, "events.requests.view", event);
+          await assertEventRequestScope(requests.account, "events.requests.edit", event);
+          if (!hasEventRequestsAdminAccess(requests.account)) {
+            if (typeof body.authorizationPassword !== "string" || !body.authorizationPassword.trim()) return error("Enter the Admin password to add this station.", 403);
+            const verified = await verifySharedAdminPasswordDirect(body.authorizationPassword.trim());
+            if (verified === null) return error("Admin verification is temporarily unavailable.", 503);
+            if (!verified) return error("Invalid Admin password.", 403);
+          }
+          const component = (await listEventComponents({ activeOnly: true, force: true })).find(row => row.id === body.payload?.componentId && row.isActive && row.category === "project");
+          if (!component) return error("Choose an active Project Resource from Event Components.", 400);
+          project = { plannedStation: true, componentId: component.id, title: component.name, description: "", notes: "", quantity: plan.quantity, workingCost: plan.workingCost };
+        }
+        const saved = await rpc("erp_event_station_plan_v1", {
+          p_event: event.id, p_day: day, p_start: plan.start, p_end: plan.end, p_project: project, p_needs: plan.needs, p_actor: actor,
+        }, { attempts: 1 });
+        return json({ ok: true, projectAdded: saved?.projectAdded === true });
+      }
       if (Object.hasOwn(portalActions, body.action)) {
         await rpc("erp_event_team_portal_write_v1", {
           p_event: event.id, p_day: day, p_action: portalActions[body.action], p_body: body.payload || {}, p_member: null, p_actor: actor,
@@ -137,7 +168,9 @@ async function handle(request, params, write = false) {
     return json({ ok: true, editable, needs, assignments, members, invitations, shifts, portal });
   } catch (err) {
     const code = err?.details?.code || err?.code;
+    if (planActions.includes(body?.action) && Number(err?.status) >= 400 && Number(err?.status) < 500 && !missingSchema(err) && !Object.hasOwn(errorStatus, code)) return error(err.message, err.status);
     if (Object.hasOwn(errorStatus, code)) return error(err.message, errorStatus[code]);
+    if (missingSchema(err) && planActions.includes(body?.action)) return error("Apply the Event Station Planning SQL update first.", 503);
     if (missingSchema(err)) return error(Object.hasOwn(portalActions, body?.action) ? "Run the Event Team Member Portal SQL update first." : inviteActions.includes(body?.action) ? "Run the Staffing Invitations SQL update first." : shiftActions.includes(body?.action) ? "Run the Shift Coverage SQL update first." : "Staffing setup is required. Run the Staffing SQL update first.", 503);
     return error("Staffing could not be loaded or saved. Try again.", 502);
   }

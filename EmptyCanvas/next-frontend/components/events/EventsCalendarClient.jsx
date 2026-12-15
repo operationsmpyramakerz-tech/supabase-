@@ -115,17 +115,17 @@ function EventCardActions({ event, canEdit, canArchive, canExport, busy, onActio
   </>;
 }
 
-function DetailsModal({ event, canOpenRequests, canViewStaffing, canViewPayouts, canCancel, canConfirm, onConfirmEvent, onRequestAction, onClose, busy }) {
+function DetailsModal({ event, canOpenRequests, canViewStaffing, canViewPayouts, canCancel, canConfirm, onConfirmEvent, onRequestAction, onClose, busy, ...planning }) {
   useEffect(() => {
     if (!event) return undefined;
     const onKey = (keyEvent) => { if (keyEvent.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [event, onClose]);
-  return <EventsDetailsModal event={event} calendarMode canOpenRequests={canOpenRequests} canViewStaffing={canViewStaffing} canViewPayouts={canViewPayouts} canCancel={canCancel} canWorkflow={canConfirm} onConfirmEvent={onConfirmEvent} onRequestAction={onRequestAction} onClose={onClose} busy={busy} />;
+  return <EventsDetailsModal {...planning} event={event} calendarMode canOpenRequests={canOpenRequests} canViewStaffing={canViewStaffing} canViewPayouts={canViewPayouts} canCancel={canCancel} canWorkflow={canConfirm} onConfirmEvent={onConfirmEvent} onRequestAction={onRequestAction} onClose={onClose} busy={busy} />;
 }
 
-export default function EventsCalendarClient({ account, initialEvents = [], canMutateRequests = false, canArchiveRequests = false, eventApprovalEnabled = false, initialTodayKey }) {
+export default function EventsCalendarClient({ account, initialEvents = [], canMutateRequests = false, canArchiveRequests = false, canPlanStaffing = false, eventApprovalEnabled = false, initialTodayKey }) {
   const access = useMemo(() => allowedSet(account), [account]);
   const canCreate = canMutateRequests && access.has("event requests") && featureAllowed(account, "events.requests.view") && featureAllowed(account, "events.requests.create");
   const canOpenRequests = access.has("event requests") && featureAllowed(account, "events.requests.view")
@@ -173,6 +173,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   }, []);
   const [activeEvent, setActiveEvent] = useState(null);
   const detailRequest = useRef(0);
+  const [initialDetailTab, setInitialDetailTab] = useState("overview");
   const deepLinkOpened = useRef(false);
   const today = useMemo(() => localDay(todayKey) || startOfDay(), [todayKey]);
   const selectedDate = useMemo(() => localDay(selectedKey) || today, [selectedKey, today]);
@@ -212,11 +213,11 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     const target = shiftCalendarMonth(selectedDate, direction);
     if (target) selectDate(target);
   }
-  async function openEventDetails(event) {
+  async function openEventDetails(event, tab = "overview", { refresh = false, suppressSummary = false } = {}) {
     if (!event?.id) return;
     const requestId = ++detailRequest.current;
     setOpenMenuId(null);
-    setActiveEvent(event);
+    if (!refresh) { setInitialDetailTab(tab === "projects" ? "projects" : "overview"); if (!suppressSummary) setActiveEvent(event); }
     try {
       const body = await requestJson(`/next/api/events/${encodeURIComponent(event.id)}?${canOpenRequests ? "projectCards=1&" : "view=calendar&"}_ts=${Date.now()}`);
       if (body?.event && detailRequest.current === requestId) setActiveEvent(body.event);
@@ -225,9 +226,10 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   useEffect(() => {
     if (deepLinkOpened.current || typeof window === "undefined") return;
     deepLinkOpened.current = true;
-    const eventId = new URLSearchParams(window.location.search).get("event");
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get("event");
     const selected = events.find(item => item.id === eventId);
-    if (selected) void openEventDetails(selected);
+    if (selected || /^[0-9a-f-]{36}$/i.test(eventId || "")) void openEventDetails(selected || { id: eventId }, params.get("tab") === "projects" ? "projects" : "overview", { suppressSummary: !selected });
     // Only run once for legacy bookmark/notification deep links.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -244,6 +246,8 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     setAuthorization({ title: "Confirm Event", eventId: activeEvent.id, password: "" });
   }
   function beginRequestAction(action, event = activeEvent) {
+    const editLogistics = action === "edit-logistics";
+    if (editLogistics) action = "edit";
     if (!event || event.isArchived || busy || !["edit", "cancel", "archive"].includes(action)) return;
     if (action === "edit" && !canEdit || action === "cancel" && (!canCancel || eventConfirmation(event.status) === "cancelled") || action === "archive" && !canArchive) return;
     setActionError("");
@@ -251,7 +255,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
       setConfirmation({ kind: "archive", eventId: event.id, title: "Archive event?", message: "This removes the event from the active calendar and keeps its record in Archived.", label: "Archive Event", danger: true });
       return;
     }
-    setAuthorization({ intent: "request_action", action, eventId: event.id, title: action === "edit" ? "Edit Event" : "Cancel Event", password: "" });
+    setAuthorization({ intent: "request_action", action, editLogistics, eventId: event.id, title: action === "edit" ? "Edit Event" : "Cancel Event", password: "" });
   }
   async function authorizeConfirmation(e) {
     e.preventDefault();
@@ -267,7 +271,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
       });
       if (action === "edit") {
         try { window.sessionStorage.setItem(`erp.events.editAuth.${authorization.eventId}`, text(verified.authorizationToken)); } catch {}
-        navigateWithinApp(`/next/events/new?edit=${encodeURIComponent(authorization.eventId)}`);
+        navigateWithinApp(`/next/events/new?edit=${encodeURIComponent(authorization.eventId)}${authorization.editLogistics ? "&step=logistics" : ""}`);
         setAuthorization(null);
         return;
       }
@@ -345,7 +349,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
           <div className="agenda-rows" id="eventsAgendaRows" role="tabpanel" aria-labelledby={`eventsAgendaRows-tab-${activeList}`} aria-live="polite">{list.length ? list.map(event => <article key={event.id} className={`agenda-row agenda-row--${eventConfirmation(event.status)}`}><button type="button" className="agenda-row-open" onClick={() => openEventDetails(event)}><span className="agenda-row-date"><small>{formatDate(startDate(event),{weekday:"short"})}</small><strong>{formatDate(startDate(event),{day:"2-digit",month:"short"})}</strong></span><span className="agenda-row-main"><strong>{event.eventName || "Untitled Event"}</strong><span><span><EventIcon name="map-pin"/>{event.venueName || event.organizationName || event.governorate || "Venue to be confirmed"}</span>{event.expectedAttendees != null ? <span><EventIcon name="user"/>{event.expectedAttendees} Attendees</span> : null}</span></span><StatusPill status={event.status}/></button><EventCardActions event={event} canEdit={canEdit} canArchive={canArchive} canExport={canExport} busy={busy} open={openMenuId === event.id} onToggle={() => setOpenMenuId(current => current === event.id ? null : event.id)} onClose={() => setOpenMenuId(null)} onAction={beginRequestAction}/></article>) : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{search ? "No matching events" : `No ${activeList} events`}</strong><span>{search ? "Try changing your search." : "Events will appear here when available."}</span></div>}</div>
         </section>
       </div>
-      {!authorization && !confirmation ? <DetailsModal busy={busy} event={activeEvent} canOpenRequests={canOpenRequests} canViewStaffing={featureAllowed(account, "events.team.view")} canViewPayouts={featureAllowed(account, "events.team.payout_view")} canCancel={canCancel} canConfirm={canConfirm} onConfirmEvent={beginConfirmation} onRequestAction={beginRequestAction} onClose={() => {detailRequest.current++;setActiveEvent(null);setActionError("");}} /> : null}
+      {!authorization && !confirmation ? <DetailsModal busy={busy} event={activeEvent} initialTab={initialDetailTab} canPlanStaffing={canPlanStaffing && featureAllowed(account, "events.team.view") && featureAllowed(account, "events.team.attendance_manage")} canAddStation={canEdit} stationNeedsPassword={!canArchiveRequests} canEditLogistics={canEdit} refreshDetails={() => openEventDetails(activeEvent, initialDetailTab, { refresh: true })} canOpenRequests={canOpenRequests} canViewStaffing={featureAllowed(account, "events.team.view")} canViewPayouts={featureAllowed(account, "events.team.payout_view")} canCancel={canCancel} canConfirm={canConfirm} onConfirmEvent={beginConfirmation} onRequestAction={beginRequestAction} onClose={() => {detailRequest.current++;setActiveEvent(null);setActionError("");}} /> : null}
       {authorization ? <AuthorizationModal authorization={authorization} busy={busy} error={actionError} onClose={() => { if (!busy) {setAuthorization(null);setActionError("");} }} onPassword={password=>setAuthorization(current=>({...current,password}))} onSubmit={authorizeConfirmation}/> : null}
       {confirmation ? <ConfirmationModal confirmation={confirmation} busy={busy} onClose={() => {if(!busy)setConfirmation(null);}} onConfirm={confirmEvent}/> : null}
       {actionError && !authorization ? <div className="agenda-action-error" role="alert">{actionError}<button type="button" aria-label="Dismiss error" onClick={()=>setActionError("")}>×</button></div> : null}

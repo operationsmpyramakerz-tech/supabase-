@@ -119,7 +119,7 @@ export async function POST(request) {
         // 403 (not 401): a wrong Admin password is not an expired login session.
         if (!verified) return json({ ok: false, error: "Invalid Admin password." }, { status: 403 });
       }
-      const event = await createEventRequest(body?.payload || body, gate.account || {}, creationStatus === "confirmed" ? "in_progress" : "submitted");
+      const event = await createEventRequest(body?.payload || body, gate.account || {}, creationStatus === "confirmed" ? "in_progress" : "submitted", { basicOnly: body?.basicOnly === true });
       if (creationStatus === "confirmed") dispatchEventAlerts();
       return json({ ok: true, event, source: "supabase-next" }, { status: 201 });
     }

@@ -15,14 +15,14 @@ test('retired Event Requests page redirects to Calendar and preserves event deep
   const route = read('app/events/page.jsx');
   assert.match(route, /redirect\(eventId\s*\?\s*`\/events-calendar\?event=/);
   assert.doesNotMatch(route, /<EventsClient/);
-  assert.match(read('components/events/EventsCalendarClient.jsx'), /new URLSearchParams\(window\.location\.search\)\.get\("event"\)/);
+  assert.match(read('components/events/EventsCalendarClient.jsx'), /new URLSearchParams\(window\.location\.search\);[\s\S]*?params\.get\("event"\)/);
 });
 
 test('Event creation and editing still use the existing guarded event wizard, returning to Calendar', () => {
   const wizard = read('components/events/EventRequestFormClient.jsx');
   const page = read('app/events/new/page.jsx');
   assert.match(page, /mode: "new", editId/);
-  assert.match(wizard, /navigateWithinApp\("\/next\/events-calendar"\)/);
+  assert.match(wizard, /navigateWithinApp\(id \? `\/next\/events-calendar\?event=/);
   assert.doesNotMatch(wizard, /href="\/next\/events"/);
   assert.match(read('components/events/EventsCalendarClient.jsx'), /navigateWithinApp\(`\/next\/events\/new\?/);
 });

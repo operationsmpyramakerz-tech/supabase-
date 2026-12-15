@@ -76,3 +76,22 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-staffing-roles .is-missing {
 .event-payout-rate { display:flex; align-items:end; flex-wrap:wrap; gap:6px; }
 .event-payout-rate label { flex:1 1 130px; }
 .event-payouts .event-staffing-shift-actions:empty { display:none; }
+
+.event-station-planner { display:grid; gap:12px; margin-bottom:16px; }
+.event-station-planner__actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.event-station-planner button,.event-logistics-edit { min-height:40px; padding:8px 13px; border:1px solid #dce1e7; border-radius:11px; background:#fff; color:#161b24; font:inherit; font-size:.82rem; font-weight:800; cursor:pointer; }
+.event-station-planner button svg { width:16px; height:16px; vertical-align:middle; }
+.event-station-planner button.event-station-planner__primary { background:#ff7917; border-color:#ff7917; color:#151515; }
+.event-station-planner button:disabled { opacity:.65; cursor:default; }
+.event-station-planner__form { display:grid; gap:12px; padding:14px; background:#f8f9fa; border:1px solid #e0e4e8; border-radius:14px; min-width:0; }
+.event-station-planner__form h4,.event-station-planner__form p { margin:0; }
+.event-station-planner__form p { font-size:.82rem; }
+.event-station-planner__grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.event-station-planner__form label { display:grid; gap:5px; min-width:0; font-size:.79rem; font-weight:750; }
+.event-station-planner__form :is(input,select) { box-sizing:border-box; width:100%; min-width:0; min-height:42px; padding:7px 8px; border:1px solid #ccd3da; border-radius:9px; font:inherit; background:#fff; color:#171717; }
+.event-station-planner__form fieldset { margin:0; padding:10px; min-width:0; border:1px solid #ccd3da; border-radius:9px; }
+.event-station-planner__form legend { padding-inline:4px; font-size:.79rem; font-weight:800; }
+.event-station-planner__error { color:#a62626; }
+.event-station-planner__notice { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:.84rem; }
+html[data-theme="dark"] .event-station-planner__form { background:#1d2734; border-color:#455165; }
+html[data-theme="dark"] .event-station-planner__error { color:#ffb5b5; }
