@@ -1022,17 +1022,12 @@ export default function EventRequestFormClient({
         <FormSection icon="map-pin" title="Organization & Contacts">
           <div className="events-form-grid next-event-form-grid">
             <Field label="School / Organization" required wide><input value={form.organizationName} onChange={(event) => updateField("organizationName", event.target.value)} maxLength={240} placeholder="Example: Green Valley International School" disabled={viewOnly} /></Field>
+            {basicOnly ? <Field label="Location Link" wide><input type="url" aria-label="Location Link" value={form.locationUrl} onChange={event => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /></Field> : null}
             <Field label="Contact Person"><input value={form.contactPerson} onChange={(event) => updateField("contactPerson", event.target.value)} maxLength={160} placeholder="Full name" disabled={viewOnly} /></Field>
             <Field label="Contact Phone"><input type="tel" value={form.contactPhone} onChange={(event) => updateField("contactPhone", event.target.value)} maxLength={80} placeholder="01xxxxxxxxx" disabled={viewOnly} /></Field>
             <Field label="Contact Email" wide><input type="email" value={form.contactEmail} onChange={(event) => updateField("contactEmail", event.target.value)} maxLength={200} placeholder="name@school.edu.eg" disabled={viewOnly} /></Field>
           </div>
         </FormSection>
-        {basicOnly ? <FormSection icon="map-pin" title="Venue (optional)">
-          <div className="events-form-grid next-event-form-grid">
-            <Field label="Venue Name" wide><input value={form.venueName} onChange={event => updateField("venueName", event.target.value)} maxLength={240} placeholder="Add the venue now or later" disabled={viewOnly} /></Field>
-            <Field label="Location Link" wide><input type="url" aria-label="Location Link" value={form.locationUrl} onChange={event => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /></Field>
-          </div>
-        </FormSection> : null}
         <FormSection icon="user" title="Target Audience">
           <div className="events-form-grid next-event-form-grid">
             <Field label="Audience Profile" wide><textarea value={form.audience} onChange={(event) => updateField("audience", event.target.value)} rows={4} maxLength={1000} placeholder="Grades, parents, teachers, and expected audience profile…" disabled={viewOnly} /></Field>
@@ -1120,8 +1115,8 @@ export default function EventRequestFormClient({
             ["Event Name", form.eventName], ["Event Type", types.find(item => item.code === form.eventType)?.label || form.eventType],
             ["Start Date & Time", reviewDate(form.eventStartDate)], ["End Date & Time", reviewDate(form.eventEndDate)],
             ["Expected Attendees", form.expectedAttendees], ["School / Organization", form.organizationName],
+            ...(basicOnly ? [["Location Link", form.locationUrl]] : []),
             ["Contact Person", form.contactPerson], ["Contact Phone", form.contactPhone], ["Contact Email", form.contactEmail], ["Target Audience", form.audience],
-            ...(basicOnly ? [["Venue Name", form.venueName], ["Location Link", form.locationUrl]] : []),
           ]} />
           {conflicts.length ? <div className="event-wizard-review-conflict">Schedule notice: {conflicts.length} event(s) overlap the selected date range.</div> : null}
         </ReviewSection>
