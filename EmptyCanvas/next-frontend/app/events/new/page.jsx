@@ -67,7 +67,7 @@ export default async function NewEventRequestPage({ searchParams }) {
         eyebrow="Event planning and execution brief"
         activePath="/next/events/new"
         bodyClass="events-page events-new-page"
-        pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/event-request-wizard.css?v=390"]}
+        pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/event-request-wizard.css?v=393"]}
       >
         <main className="standalone-state">
           <section className="state-card">
@@ -88,7 +88,7 @@ export default async function NewEventRequestPage({ searchParams }) {
       eyebrow="Event planning and execution brief"
       activePath="/next/events/new"
       bodyClass="events-page events-new-page"
-      pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/event-request-wizard.css?v=390"]}
+      pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/event-request-wizard.css?v=393"]}
     >
       <EventRequestFormClient
         account={pageData.account}

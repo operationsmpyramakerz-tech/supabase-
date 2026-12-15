@@ -171,3 +171,12 @@ dialog.event-create-sheet {
   .event-create-sheet .event-wizard-intro { padding-bottom: 6px; }
   .event-create-sheet .event-wizard-intro p { display: none; }
 }
+
+.event-wizard.next-event-form-page select.event-wizard-governorate-select {
+  width: 100%; min-height: 42px; box-sizing: border-box; padding: 9px 11px;
+  border: 1px solid var(--wizard-border); border-radius: 10px;
+  color: var(--wizard-ink); background: var(--wizard-field); font: inherit;
+}
+.event-wizard.next-event-form-page select.event-wizard-governorate-select:focus-visible {
+  outline: 2px solid var(--wizard-accent); outline-offset: 2px;
+}

@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { navigateWithinApp } from "../../lib/client-navigation";
 import EventIcon from "./EventIcon";
+import { GOVERNORATES } from "../../lib/event-team-form-fields.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
-const EVENT_FORM_STEPS = ["Event Details", "Projects & Activities", "Logistics & Venue", "Review & Submit"];
+const EVENT_FORM_STEPS = ["Event Details", "Projects & Activities", "Logistics", "Review & Submit"];
 
 const STANDARD_EVENT_TYPES = [
   { code: "tech_day", label: "Tech Day", isCustom: false },
@@ -632,7 +633,7 @@ export default function EventRequestFormClient({
     const venueCost = venueRequirements.reduce((sum, item) => sum + componentTotal(components.find((component) => text(component.id) === text(item.componentId)), item.quantity), 0);
     return projectCost + marketingCost + venueCost;
   }, [projects, marketing, venueRequirements, components, initialEvent]);
-  const transportCost = selectedRate ? number(selectedRate.transportCost) * 2 : 0;
+  const transportCost = selectedRate && isGoogleMapsUrl(form.locationUrl) ? number(selectedRate.transportCost) * 2 : 0;
   const totalCost = workingCost + transportCost;
 
   function notify(type, title, message) {
@@ -773,6 +774,7 @@ export default function EventRequestFormClient({
     if (index === 0) {
       if (!text(form.eventName) || !text(form.organizationName) || !text(form.eventStartDate)) return "Enter the event name, organization and start date.";
       if (!text(form.eventType)) return "Choose an event type.";
+      if (basicOnly && text(form.governorate) && !GOVERNORATES.includes(form.governorate)) return "Select a valid governorate.";
       if (basicOnly && text(form.locationUrl) && (!isGoogleMapsUrl(form.locationUrl) || safeHttpUrl(form.locationUrl).length > 1000)) return "Enter a valid Google Maps location link.";
       const start = new Date(form.eventStartDate);
       const end = form.eventEndDate ? new Date(form.eventEndDate) : null;
@@ -780,10 +782,10 @@ export default function EventRequestFormClient({
       if (end && end.getTime() < start.getTime()) return "End date and time cannot be before the start date and time.";
     }
     if (index === 2) {
-      if (initialEvent?.transportDeferred && !text(form.governorate)) {
+      if (initialEvent?.transportDeferred) {
         return text(form.locationUrl) && !isGoogleMapsUrl(form.locationUrl) ? "Enter a valid Google Maps location link." : "";
       }
-      if (!text(form.venueName) || !text(form.governorate) || !text(form.locationUrl)) return "Enter the venue name, governorate and Google Maps location.";
+      if (!text(form.governorate) || !text(form.locationUrl)) return "Enter the governorate and Google Maps location.";
       if (!isGoogleMapsUrl(form.locationUrl)) return "Google Maps / Location URL must be a valid Google Maps link.";
       if (!selectedRate) return "Transport cost for the selected governorate or area is not configured.";
     }
@@ -1049,6 +1051,7 @@ export default function EventRequestFormClient({
         <FormSection icon="map-pin" title="Organization & Contacts">
           <div className="events-form-grid next-event-form-grid">
             <Field label="School / Organization" required wide><input value={form.organizationName} onChange={(event) => updateField("organizationName", event.target.value)} maxLength={240} placeholder="Example: Green Valley International School" disabled={viewOnly} /></Field>
+            {basicOnly ? <Field label="Governorate" wide><select aria-label="Governorate" className="event-wizard-governorate-select" value={form.governorate} onChange={event => updateField("governorate", event.target.value)} autoComplete="address-level1" disabled={viewOnly}><option value="">Select governorate</option>{GOVERNORATES.map(name => <option key={name} value={name}>{name}</option>)}</select></Field> : null}
             {basicOnly ? <Field label="Location Link" wide><input type="url" aria-label="Location Link" value={form.locationUrl} onChange={event => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /></Field> : null}
             <Field label="Contact Person"><input value={form.contactPerson} onChange={(event) => updateField("contactPerson", event.target.value)} maxLength={160} placeholder="Full name" disabled={viewOnly} /></Field>
             <Field label="Contact Phone"><input type="tel" value={form.contactPhone} onChange={(event) => updateField("contactPhone", event.target.value)} maxLength={80} placeholder="01xxxxxxxxx" disabled={viewOnly} /></Field>
@@ -1101,7 +1104,7 @@ export default function EventRequestFormClient({
         <ComponentSection
           number="4"
           icon="tool"
-          title="Venue Requirements"
+          title="Equipment Requirements"
           kind="venue"
           rows={venueRequirements}
           source={venueComponents}
@@ -1113,24 +1116,22 @@ export default function EventRequestFormClient({
           onRemove={(key) => setVenueRequirements((current) => current.filter((item) => item.key !== key))}
         />
 
-        <FormSection number="5" icon="map-pin" title="Venue & Location Details">
+        <FormSection number="5" icon="map-pin" title="Location & Setup">
           <div className="events-form-grid next-event-form-grid">
-            <Field label="Venue Name" required={!initialEvent?.transportDeferred || !!text(form.governorate)} wide><input value={form.venueName} onChange={(event) => updateField("venueName", event.target.value)} maxLength={240} placeholder="Example: Main Sports Hall" disabled={viewOnly} /></Field>
-            <Field label="Venue Type"><input value={form.venueType} onChange={(event) => updateField("venueType", event.target.value)} maxLength={120} placeholder="School hall, outdoor area…" disabled={viewOnly} /></Field>
-            <Field label="Governorate / Area" required={!initialEvent?.transportDeferred || !!text(form.governorate)}>
+            <Field label="Governorate / Area" required={!initialEvent?.transportDeferred}>
               <div className="next-event-governorate-control">
-                <ModernSelect value={form.governorate} onChange={(value) => updateField("governorate", value)} options={rates.filter((rate) => rate?.isActive !== false && text(rate.areaName)).map((rate) => ({ value: rate.areaName, label: rate.areaName }))} placeholder="Select governorate" searchable disabled={viewOnly} ariaLabel="Governorate or area" />
+                <ModernSelect value={form.governorate} onChange={(value) => updateField("governorate", value)} options={[...new Set([...GOVERNORATES, ...rates.filter(rate => rate?.isActive !== false && text(rate.areaName)).map(rate => rate.areaName), ...(form.governorate ? [form.governorate] : [])])].map(name => ({ value: name, label: name }))} placeholder="Select governorate" searchable disabled={viewOnly} ariaLabel="Governorate or area" />
                 {!viewOnly && featureAllowed(account, "events.requests.governorate_rates") ? <button type="button" onClick={openRateEditor}>Edit rates</button> : null}
               </div>
             </Field>
-            <Field label="Google Maps / Location URL" required={!initialEvent?.transportDeferred || !!text(form.governorate)} wide><input type="url" value={form.locationUrl} onChange={(event) => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /><small className={form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "is-error" : ""}>{form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "Paste a valid Google Maps link." : "Use the exact Google Maps venue link."}</small></Field>
-            <Field label="Venue Setup Time"><input type="datetime-local" value={form.venueSetupTime} onChange={(event) => updateField("venueSetupTime", event.target.value)} disabled={viewOnly} /></Field>
+            <Field label="Location Link" required={!initialEvent?.transportDeferred} wide><input type="url" value={form.locationUrl} onChange={(event) => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /><small className={form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "is-error" : ""}>{form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "Paste a valid Google Maps link." : "Use the exact Google Maps link for the school or organization."}</small></Field>
+            <Field label="Setup Time"><input type="datetime-local" value={form.venueSetupTime} onChange={(event) => updateField("venueSetupTime", event.target.value)} disabled={viewOnly} /></Field>
             <div className="events-checkbox-grid events-field--wide next-event-checkboxes is-wide">
               <label><input type="checkbox" checked={form.requiresPower} onChange={(event) => updateField("requiresPower", event.target.checked)} disabled={viewOnly} /><span>Electricity / power points required</span></label>
               <label><input type="checkbox" checked={form.requiresInternet} onChange={(event) => updateField("requiresInternet", event.target.checked)} disabled={viewOnly} /><span>Internet connection required</span></label>
               <label><input type="checkbox" checked={form.requiresSoundSystem} onChange={(event) => updateField("requiresSoundSystem", event.target.checked)} disabled={viewOnly} /><span>Sound system required</span></label>
             </div>
-            <Field label="Venue Notes" wide><textarea value={form.venueNotes} onChange={(event) => updateField("venueNotes", event.target.value)} rows={5} maxLength={3000} placeholder="Access, setup constraints, parking, security, and special instructions…" disabled={viewOnly} /></Field>
+            <Field label="Logistics Notes" wide><textarea value={form.venueNotes} onChange={(event) => updateField("venueNotes", event.target.value)} rows={5} maxLength={3000} placeholder="Access, setup constraints, parking, security, and special instructions…" disabled={viewOnly} /></Field>
           </div>
         </FormSection>
 
@@ -1143,7 +1144,7 @@ export default function EventRequestFormClient({
             ["Event Name", form.eventName], ["Event Type", types.find(item => item.code === form.eventType)?.label || form.eventType],
             ["Start Date & Time", reviewDate(form.eventStartDate)], ["End Date & Time", reviewDate(form.eventEndDate)],
             ["Expected Attendees", form.expectedAttendees], ["School / Organization", form.organizationName],
-            ...(basicOnly ? [["Location Link", form.locationUrl]] : []),
+            ...(basicOnly ? [["Governorate", form.governorate], ["Location Link", form.locationUrl]] : []),
             ["Contact Person", form.contactPerson], ["Contact Phone", form.contactPhone], ["Contact Email", form.contactEmail], ["Target Audience", form.audience],
           ]} />
           {conflicts.length ? <div className="event-wizard-review-conflict">Schedule notice: {conflicts.length} event(s) overlap the selected date range.</div> : null}
@@ -1153,17 +1154,17 @@ export default function EventRequestFormClient({
           <ReviewItems title="Projects" rows={projects} components={components} project />
           <ReviewItems title="Marketing Materials" rows={marketing} components={components} />
         </ReviewSection>
-        <ReviewSection title="Logistics & Venue" icon="map-pin" onEdit={() => goToStep(2)} disabled={submitting}>
+        <ReviewSection title="Logistics" icon="map-pin" onEdit={() => goToStep(2)} disabled={submitting}>
           <ReviewFields items={[
-            ["Venue Name", form.venueName], ["Venue Type", form.venueType], ["Governorate / Area", form.governorate],
-            ["Google Maps / Location URL", form.locationUrl], ["Venue Setup Time", reviewDate(form.venueSetupTime)],
-            ["Electricity", form.requiresPower ? "Required" : "Not required"], ["Internet", form.requiresInternet ? "Required" : "Not required"], ["Sound System", form.requiresSoundSystem ? "Required" : "Not required"], ["Venue Notes", form.venueNotes],
+            ["Governorate / Area", form.governorate],
+            ["Location Link", form.locationUrl], ["Setup Time", reviewDate(form.venueSetupTime)],
+            ["Electricity", form.requiresPower ? "Required" : "Not required"], ["Internet", form.requiresInternet ? "Required" : "Not required"], ["Sound System", form.requiresSoundSystem ? "Required" : "Not required"], ["Logistics Notes", form.venueNotes],
           ]} />
-          <ReviewItems title="Venue Requirements" rows={venueRequirements} components={components} />
+          <ReviewItems title="Equipment Requirements" rows={venueRequirements} components={components} />
         </ReviewSection>
         <section className="events-cost-summary next-event-cost-summary" aria-label="Event cost summary">
           <article><small>Working Cost</small><strong>{money(workingCost)}</strong><span>Projects, marketing materials, and venue requirements</span></article>
-          <article><small>Transport Cost</small><strong>{money(transportCost)}</strong><span>{selectedRate ? `${money(selectedRate.transportCost)} × 2 · ${selectedRate.areaName}` : "Select a governorate to calculate transport"}</span></article>
+          <article><small>Transport Cost</small><strong>{money(transportCost)}</strong><span>{selectedRate && isGoogleMapsUrl(form.locationUrl) ? `${money(selectedRate.transportCost)} × 2 · ${selectedRate.areaName}` : "Transport not calculated yet"}</span></article>
           <article className="events-cost-summary__total is-total"><small>Total Cost</small><strong>{money(totalCost)}</strong><span>Working cost + round-trip transport</span></article>
         </section>
         </>}

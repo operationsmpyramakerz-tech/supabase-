@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { GOVERNORATES } from "../lib/event-team-form-fields.mjs";
 
 const source = readFileSync(new URL("../lib/events-data.js", import.meta.url), "utf8")
   .replace(/^import .+;\n/gm, "").replace(/^export /gm, "");
@@ -13,16 +14,17 @@ const body = { eventName: "Fixture Tech Day", eventType: "tech_day", eventStartD
 function fixture() {
   let row = null, inserts = 0, quotes = 0;
   const { createEventRequest, updateEventRequest } = vm.runInNewContext(source + `
-    governorateTransportQuote = quote;
     ({ createEventRequest, updateEventRequest })
   `, {
-    URL, process: { env: {} },
+    URL, GOVERNORATES, process: { env: {} },
     insert: async (_table, write) => { inserts++; return (row = { id, ...write }); },
     selectById: async () => row,
     updateById: async (_table, _id, patch) => (row = { ...row, ...patch }),
-    quote: async governorate => {
+    select: async (table, query) => {
+      assert.equal(table, "event_governorate_transport_rates");
+      assert.equal(query.is_active, "eq.true");
       quotes++;
-      return { governorate, transportRate: 150, transportCost: 300, calculation: "governorate_x2" };
+      return [{ id: "rate-a", area_name: "Alexandria", transport_cost: 150, is_active: true }];
     },
   });
   const account = { id: "fixture-member", name: "Fixture Member" };
@@ -62,7 +64,10 @@ test("a map-only event remains editable until its governorate is set; full logis
   assert.equal(partial.locationUrl, fullLink);
   assert.equal(partial.transportDeferred, true);
   assert.deepEqual(counts(), [1, 0]);
-  await assert.rejects(update({ governorate: "Alexandria" }), { status: 400 });
+  const noMap = await update({ governorate: "Alexandria" });
+  assert.equal(noMap.governorate, "Alexandria");
+  assert.equal(noMap.transportDeferred, true);
+  assert.deepEqual(counts(), [1, 0]);
   const planned = await update({ governorate: "Alexandria", locationUrl: fullLink, venueName: "Hall" });
   assert.equal(planned.status, "in_progress");
   assert.equal(planned.transportDeferred, false);
@@ -70,4 +75,34 @@ test("a map-only event remains editable until its governorate is set; full logis
   await assert.rejects(legacy({ locationUrl: shortLink }), { status: 400 });
   await assert.rejects(update({ locationUrl: shortLink }), { status: 400 });
   assert.deepEqual(counts(), [1, 1]);
+});
+
+
+test("all 27 governorates are saved at creation without pricing transport, with or without a map", async () => {
+  const { create, counts } = fixture();
+  assert.equal(GOVERNORATES.length, 27);
+  assert.equal(new Set(GOVERNORATES).size, 27);
+  for (const [i, governorate] of GOVERNORATES.entries()) {
+    const locationUrl = i % 2 ? fullLink : "";
+    const event = await create({ governorate, locationUrl }, i % 2 ? "in_progress" : "submitted");
+    assert.equal(event.governorate, governorate);
+    assert.equal(event.locationUrl, locationUrl);
+    assert.equal(event.transportDeferred, true);
+    assert.equal(event.transportCost, 0);
+  }
+  await assert.rejects(create({ governorate: "Not an Egyptian governorate" }), { status: 400 });
+  assert.deepEqual(counts(), [27, 0]);
+});
+
+test("reopening a new event without a configured rate preserves its location and existing logistics notes", async () => {
+  const { create, update, legacy, counts } = fixture();
+  const event = await create({ governorate: "Luxor", locationUrl: shortLink });
+  assert.equal(event.governorate, "Luxor");
+  const saved = await update({ governorate: "Luxor", locationUrl: shortLink, venueNotes: "Loading access" });
+  assert.equal(saved.governorate, "Luxor");
+  assert.equal(saved.locationUrl, shortLink);
+  assert.equal(saved.venueNotes, "Loading access");
+  assert.equal(saved.transportDeferred, true);
+  assert.deepEqual(counts(), [1, 1]);
+  await assert.rejects(legacy({ governorate: "Luxor", locationUrl: shortLink }), /not configured/);
 });

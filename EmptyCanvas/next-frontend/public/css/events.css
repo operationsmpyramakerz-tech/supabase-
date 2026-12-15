@@ -4603,3 +4603,21 @@ html[data-theme="dark"] .agenda-v2.events-calendar-shell .agenda-calendar .agend
 .agenda-v2.events-calendar-shell .agenda-rows[data-summary-view="true"] > :is(.agenda-row, .agenda-empty) {
   animation: none !important;
 }
+
+/* Calendar details cover the dock. Keep gesture clearance inside the painted
+   surface and do not reserve the old fixed empty strip beneath the buttons. */
+.events-modal-overlay.event-detail-overlay.event-detail-overlay--sheet {
+  --event-sheet-safe-inset: env(safe-area-inset-bottom, 0px);
+  --event-sheet-max-inset: env(safe-area-max-inset-bottom, var(--event-sheet-safe-inset));
+  --event-sheet-extra-inset: max(0px, calc(var(--event-sheet-max-inset) - var(--event-sheet-safe-inset)));
+  height: calc(min(var(--event-sheet-height, 100dvh), 100dvh) + var(--event-sheet-gesture-extension, 0px)) !important;
+  padding: var(--event-sheet-top-gap) 0 0 !important;
+}
+.event-detail-v2--sheet > .event-detail-sheet-footer {
+  padding: 8px 12px calc(8px + var(--event-sheet-safe-inset) + var(--event-sheet-gesture-extension, 0px)) !important;
+}
+body:has(> .event-detail-overlay--sheet) .ops-mobile-dock-quick-open {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.event-detail-v2--sheet .event-detail-map { margin-top: 8px; }

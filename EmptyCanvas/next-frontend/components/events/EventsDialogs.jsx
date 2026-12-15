@@ -205,7 +205,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
     function resize() {
       const top = Math.max(0, viewport?.offsetTop || 0);
       const available = Math.min(viewport?.height || window.innerHeight, Math.max(1, window.innerHeight - top));
-      setViewportStyle({ "--event-sheet-top": `${top}px`, "--event-sheet-height": `${Math.floor(available)}px` });
+      setViewportStyle({ "--event-sheet-top": `${top}px`, "--event-sheet-height": `${Math.floor(available)}px`,
+        "--event-sheet-gesture-extension": top + available >= window.innerHeight - 1 ? "var(--event-sheet-extra-inset)" : "0px" });
     }
     resize();
     window.addEventListener("resize", resize);
@@ -277,29 +278,35 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
         <div className="event-detail-summary">
           <SummaryItem icon="layers" label="Event Type" value={typeLabel(event)} />
           <SummaryItem icon={calendarMode ? "calendar" : "clipboard"} label="Organization" value={event.organizationName} />
-          {full && <><SummaryItem icon="user" label="Expected Attendees" value={event.expectedAttendees ?? "—"} /><SummaryItem icon="box" label="Projects" value={event.summaryFormat ? "—" : projects.length} /></>}
+          {full && <><SummaryItem icon="user" label="Expected Attendees" value={event.expectedAttendees ?? "—"} /><SummaryItem icon="box" label={calendarMode ? "Stations" : "Projects"} value={event.summaryFormat ? "—" : projects.length} /></>}
         </div>
 
         {(full || showStaffing || showPayouts) && <nav className="event-detail-tabs" aria-label="Event detail sections">
-          {tabs.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => setActiveTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : calendarMode && item.id === "projects" ? "Stations" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
+          {tabs.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => setActiveTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : calendarMode && item.id === "projects" ? "Stations" : calendarMode && item.id === "logistics" ? "Logistics" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
         </nav>}
 
         <div className="event-detail-scroll" key={tab}>
           {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
-            {full && <DetailPanel title="Contact Information" icon="user"><div className="event-detail-fields">
+            {(full || calendarMode) && <DetailPanel title={calendarMode ? "Organization & Contacts" : "Contact Information"} icon="user"><div className="event-detail-fields">
+              {calendarMode && <><DetailField label="School / Organization" icon="building" value={event.organizationName} /><DetailField label="Governorate" icon="map-pin" value={event.governorate} /></>}
+              {full && <>
               <DetailField label="Contact person" icon={calendarMode ? "user" : undefined} value={event.contactPerson} /><DetailField label="Phone" icon={calendarMode ? "phone" : undefined} value={event.contactPhone} /><DetailField label="Email" icon={calendarMode ? "mail" : undefined} value={event.contactEmail} /><DetailField label="Requested by" icon={calendarMode ? "user" : undefined} value={event.requesterName} /><DetailField label="Created" icon={calendarMode ? "calendar" : undefined} wide={calendarMode} value={formatDateTime(event.createdAt)} />
-            </div></DetailPanel>}
-            {venuePanel()}
+              </>}
+            </div>{calendarMode && mapUrl && <a className="event-detail-map" href={mapUrl} target="_blank" rel="noreferrer">Open map location <EventIcon name="external-link" /></a>}</DetailPanel>}
+            {!calendarMode && venuePanel()}
             {full && <><DetailPanel title="Target Audience" icon="user"><p className="event-detail-note">{text(event.audience) || "—"}</p></DetailPanel><DetailPanel title="Operations Notes" icon="file-text"><p className="event-detail-note">{text(event.operationsNotes) || "—"}</p></DetailPanel></>}
           </div>}
           {full && tab === "projects" && <div className="event-detail-layout"><DetailPanel title={calendarMode ? `Stations (${projects.length})` : `Projects (${projects.length})`} icon="box" wide>{calendarMode && !event.summaryFormat && canPlanStaffing && !event.isArchived && ["submitted", "in_progress"].includes(status) ? <EventStationPlanner event={event} canAddStation={canAddStation} needsPassword={stationNeedsPassword} refreshDetails={refreshDetails} onStaffing={day => { setStaffingDay(day); setActiveTab("staffing"); }} /> : null}{calendarMode ? <ProjectResourceCards projects={projects} /> : <ItemList items={projects} showCost={!calendarMode} empty="No projects were added." />}</DetailPanel></div>}
           {full && tab === "logistics" && <div className="event-detail-layout">
-            {calendarMode && canEditLogistics && !event.isArchived && confirmation !== "cancelled" ? <button type="button" className="event-logistics-edit" onClick={() => onRequestAction("edit-logistics")}>Edit Logistics & Venue</button> : null}
-            {venuePanel()}
-            <DetailPanel title="Venue Requirements" icon="tool"><ItemList items={requirements} component showCost={!calendarMode} empty="No venue requirements were added." /></DetailPanel>
-            <DetailPanel title="Venue Notes" icon="file-text" wide><p className="event-detail-note">{text(event.venueNotes) || "—"}</p></DetailPanel>
+            {calendarMode && canEditLogistics && !event.isArchived && confirmation !== "cancelled" ? <button type="button" className="event-logistics-edit" onClick={() => onRequestAction("edit-logistics")}>Edit Logistics</button> : null}
+            {calendarMode ? (event.venueSetupTime || event.requiresPower || event.requiresInternet || event.requiresSoundSystem) && <DetailPanel title="Setup" icon="tool"><div className="event-detail-fields">
+              {event.venueSetupTime && <DetailField label="Setup time" icon="calendar" value={formatDateTime(event.venueSetupTime)} />}
+              {(event.requiresPower || event.requiresInternet || event.requiresSoundSystem) && <DetailField label="Utilities" icon="zap" value={utilities} />}
+            </div></DetailPanel> : venuePanel()}
+            <DetailPanel title={calendarMode ? "Equipment Requirements" : "Venue Requirements"} icon="tool"><ItemList items={requirements} component showCost={!calendarMode} empty="No venue requirements were added." /></DetailPanel>
+            {(!calendarMode || text(event.venueNotes)) && <DetailPanel title={calendarMode ? "Logistics Notes" : "Venue Notes"} icon="file-text" wide><p className="event-detail-note">{text(event.venueNotes) || "—"}</p></DetailPanel>}
             {!calendarMode && <DetailPanel title="Cost Summary" icon="clipboard" wide><div className="event-detail-costs"><DetailField label="Working cost" value={formatMoney(event.workingCost)} /><DetailField label="Transport cost" value={formatMoney(event.transportCost)} /><DetailField label="Total cost" value={formatMoney(event.totalCost)} /></div></DetailPanel>}
           </div>}
           {full && tab === "marketing" && <div className="event-detail-layout"><DetailPanel title={`Marketing Materials (${marketing.length})`} icon="image" wide><ItemList items={marketing} component showCost={!calendarMode} empty="No marketing materials were added." /></DetailPanel></div>}

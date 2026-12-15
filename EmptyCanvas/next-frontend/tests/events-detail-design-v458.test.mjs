@@ -24,11 +24,14 @@ test('solid hero includes actual confirmation label and independent status style
 test('summary and fields are compact and accessible without removing restricted details gates',()=>{
   assert.match(css,/\.event-detail-summary \{\s*display: flex; flex-wrap: nowrap/);
   assert.match(css,/\.event-detail-summary-item \{\s*flex: 1 1 0; display: flex; flex-direction: column/);
-  assert.match(jsx,/full && <DetailPanel title="Contact Information"/);
+  assert.match(jsx,/calendarMode \? "Organization & Contacts" : "Contact Information"/);
+  assert.match(jsx,/calendarMode && mapUrl && <a className="event-detail-map"/);
+  assert.match(jsx,/\{!calendarMode && venuePanel\(\)\}/);
+  assert.match(jsx,/const mapUrl = full \? safeUrl\(event.locationUrl\) : ""/);
   assert.match(jsx,/label="Utilities" icon=\{calendarMode \? "zap" : undefined\} wide=\{calendarMode\} highlight=\{calendarMode\}/);
   assert.match(jsx,/label="Phone" icon=\{calendarMode \? "phone" : undefined\}/);
   for(const icon of ['phone','mail','building','zap','"refresh-cw"'])assert.match(icons,new RegExp(`\\n    ${icon}:`));
-  assert.match(jsx,/calendarMode && item.id === "marketing" \? "Media" : calendarMode && item.id === "projects" \? "Stations" : item.label/);
+  assert.match(jsx,/calendarMode && item.id === "marketing" \? "Media" : calendarMode && item.id === "projects" \? "Stations" : calendarMode && item.id === "logistics" \? "Logistics" : item.label/);
   assert.match(jsx,/tab === "marketing"[\s\S]*?Marketing Materials/);
 });
 test('Update precedes Close, with existing transition guards and a safe fixed footer',()=>{
@@ -36,10 +39,10 @@ test('Update precedes Close, with existing transition guards and a safe fixed fo
   assert.match(css,/\.event-detail-sheet-buttons \{\s*direction: ltr/);
   assert.match(css,/\.event-detail-sheet-buttons > \.event-detail-sheet-update \{\s*background: #ed5b00 !important/);
   assert.match(css,/\.event-detail-sheet-buttons > \.event-detail-sheet-close \{\s*background: var\(--ed-soft\)/);
-  assert.match(css,/padding: 8px 12px max\(28px,calc\(env\(safe-area-inset-bottom,0px\) \+ 12px\)\)/);
+  assert.match(css,/padding: 8px 12px calc\(8px \+ var\(--event-sheet-safe-inset\) \+ var\(--event-sheet-gesture-extension, 0px\)\) !important/);
   assert.match(jsx,/canCancelStatus = calendarMode && full && canCancel && !event.isArchived/);
 });
 test('dark variables override the same sheet selector and versioned CSS is refreshed',()=>{
   assert.match(css,/:is\(html\[data-theme="dark"\],body.dark-mode,body\[data-theme="dark"\]\) \.events-modal-overlay\.event-detail-overlay\.event-detail-overlay--sheet > \.events-modal\.event-detail-v2--sheet \{/);
-  assert.match(load('app/events-calendar/page.jsx'),/events\.css\?v=agenda-details-v460/);
+  assert.match(load('app/events-calendar/page.jsx'),/events\.css\?v=agenda-details-school-location-v1/);
 });

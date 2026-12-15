@@ -1,4 +1,5 @@
 import "server-only";
+import { GOVERNORATES } from "./event-team-form-fields.mjs";
 import { isTrustedLegacyAdmin } from "./admin-identity-policy.mjs";
 
 import { getDirectAccountGate } from "./products-auth";
@@ -744,7 +745,7 @@ async function resolveComponentRows(value, expectedCategory = "") {
   });
 }
 
-async function governorateTransportQuote(areaName) {
+async function governorateTransportQuote(areaName, { allowUnconfigured = false } = {}) {
   const governorate = text(areaName, 120);
   if (!governorate) {
     const error = new Error("Governorate is required to calculate transport cost.");
@@ -754,6 +755,7 @@ async function governorateTransportQuote(areaName) {
   const rates = await listGovernorateRates({ force: true });
   const rate = rates.find((item) => governorateKey(item.areaName) === governorateKey(governorate));
   if (!rate) {
+    if (allowUnconfigured) return null;
     const error = new Error(`Transport cost for ${governorate} is not configured. Ask an Events Admin to add this governorate or area.`);
     error.status = 400;
     throw error;
@@ -789,9 +791,14 @@ async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allow
     throw error;
   }
   const rawLocation = text(body?.locationUrl || body?.location_url, 2000);
-  const governorate = basicOnly ? "" : text(body?.governorate, 120);
-  // The map is independent of the area/rate needed to calculate transport.
-  const deferTransport = basicOnly || (allowDeferred && !governorate);
+  const governorate = text(body?.governorate, 120);
+  if (basicOnly && governorate && !GOVERNORATES.includes(governorate)) {
+    const error = new Error("Select a valid governorate.");
+    error.status = 400;
+    throw error;
+  }
+  // Selecting the event's governorate does not quote or commit transport.
+  const deferTransport = basicOnly || allowDeferred;
   const locationUrl = googleMapsUrl(rawLocation, 2000);
   if ((rawLocation || !deferTransport) && (!locationUrl || (basicOnly && locationUrl.length > 1000))) {
     const error = new Error(rawLocation
@@ -815,7 +822,10 @@ async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allow
   const marketingMaterials = await resolveComponentRows(basicOnly ? [] : body?.marketingMaterials || body?.marketing_materials, "marketing_material");
   const venueRequirements = await resolveComponentRows(basicOnly ? [] : body?.venueRequirements || body?.venue_requirements, "venue_equipment");
   const computedWorkingCost = workingCost(projects, marketingMaterials, venueRequirements);
-  const transport = deferTransport ? { transportRate: 0, transportCost: 0, calculation: "governorate_x2" } : await governorateTransportQuote(governorate);
+  const quote = !basicOnly && governorate && locationUrl
+    ? await governorateTransportQuote(governorate, { allowUnconfigured: allowDeferred })
+    : null;
+  const transport = quote || { transportRate: 0, transportCost: 0, calculation: "pending" };
   return {
     event_name: eventName,
     event_type: eventType.code,
