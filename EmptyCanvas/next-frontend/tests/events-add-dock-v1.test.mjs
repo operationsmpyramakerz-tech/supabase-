@@ -14,17 +14,22 @@ const page = read("app/events/new/page.jsx");
 const route = read("app/api/events/mutations-direct/route.js");
 const data = read("lib/events-data.js");
 
-test("the calendar-only add dock preserves creation permission and the selected date", () => {
-  assert.match(calendar, /<EventsAddDock onCreate=\{openNewEvent\} canConfirm=\{canCreateConfirmed\} canCreatePending=\{canCreatePending\}/);
-  assert.match(calendar, /new URLSearchParams\(\{ startDate: selectedKey, creationStatus \}\)/);
-  assert.match(calendar, /creationStatus === "confirmed" \? !canCreateConfirmed : creationStatus !== "pending" \|\| !canCreatePending/);
+test("the Calendar Add button opens a modal directly, with the selected day and no status menu", () => {
+  assert.match(calendar, /<EventsAddDock onCreate=\{openNewEvent\} singleActionLabel="Add Event"/);
+  assert.match(calendar, /if \(!canCreatePending && !canCreateConfirmed\) return;/);
+  assert.match(calendar, /initialStartDate=\{selectedKey\}/);
+  assert.match(calendar, /creationStatus=\{canCreatePending \? "pending" : "confirmed"\}/);
+  assert.match(calendar, /canChooseConfirmed: canCreatePending && canCreateConfirmed/);
+  assert.doesNotMatch(calendar, /startDate: selectedKey, creationStatus/);
+  assert.match(calendar, /openEventDetails\(summary, "projects"\)/);
+  assert.match(form, /dialog\.showModal\(\)/);
+  assert.match(form, /aria-labelledby="event-create-sheet-title"/);
+  assert.match(form, /sheet\?\.canChooseConfirmed/);
+  assert.match(dock, /singleActionLabel \? null :/);
   assert.match(dock, /mobile-dock-home-rail/);
   assert.match(dock, /mobile-dock-pages-clip/);
   assert.match(dock, /return createPortal\(/);
-  assert.match(dock, /disabled=\{!canConfirm\}/);
-  assert.match(dock, /choose\("confirmed"\)/);
-  assert.match(dock, /choose\("pending"\)/);
-  assert.match(read("app/events-calendar/page.jsx"), /events-add-dock-v1.css/);
+  assert.match(read("app/events-calendar/page.jsx"), /event-request-wizard.css/);
 });
 test("mobile dock follows approved task layout and motion", () => {
   assert.match(css, /--events-add-dock-side-w: var\(--mobile-home-block-w/);
@@ -39,7 +44,7 @@ test("mobile dock follows approved task layout and motion", () => {
 test("the selected creation type reaches the wizard and create request, not edits", () => {
   assert.match(page, /!editId && resolvedSearch\?\.creationStatus === "confirmed"/);
   assert.match(page, /creationStatus=\{creationStatus\}/);
-  assert.match(form, /!editingId && creationStatus === "confirmed"/);
+  assert.match(form, /!editingId && selectedCreationStatus === "confirmed"/);
   assert.match(form, /creationStatus: createConfirmed \? "confirmed" : "pending"/);
   assert.doesNotMatch(form, /confirmationPassword|Confirmed after Admin authorization/);
   assert.match(page, /creationStatus === "confirmed" \? "events.requests.create_confirmed"/);

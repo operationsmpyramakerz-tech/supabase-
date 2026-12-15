@@ -518,18 +518,22 @@ export default function EventRequestFormClient({
   initialStep = 0,
   creationStatus = "pending",
   bootstrapWarnings = [],
+  sheet = null,
 }) {
   const accessLevel = useMemo(() => pageAccessLevel(account), [account]);
   const editingId = text(initialEvent?.id);
   const basicOnly = !editingId;
   const visibleSteps = basicOnly ? [0, 3] : [0, 1, 2, 3];
-  const createConfirmed = !editingId && creationStatus === "confirmed";
+  const [selectedCreationStatus, setSelectedCreationStatus] = useState(creationStatus);
+  const createConfirmed = !editingId && selectedCreationStatus === "confirmed";
   const viewOnly = accessLevel === "view" && !(createConfirmed && featureAllowed(account, "events.requests.create_confirmed"));
   const canManageTypes = accessLevel !== "view" && featureAllowed(account, "events.requests.create_type");
   const [form, setForm] = useState(() => initialForm(initialEvent, initialStartDate));
   const [step, setStep] = useState(initialStep);
   const stepIndex = visibleSteps.indexOf(step);
   const wizardHeadingRef = useRef(null);
+  const dialogRef = useRef(null);
+  const scrollRef = useRef(null);
   const [types, setTypes] = useState(() => normalizeTypes(initialTypes));
   const [components, setComponents] = useState(() => (Array.isArray(initialComponents) ? initialComponents : []).filter((item) => item?.isActive !== false));
   const [scheduledEvents, setScheduledEvents] = useState(() => Array.isArray(initialEvents) ? initialEvents : []);
@@ -573,6 +577,26 @@ export default function EventRequestFormClient({
   const [ratesAuthorized, setRatesAuthorized] = useState(!!initialCanEditRates || accessLevel === "admin");
   const [ratesAuthorizationToken, setRatesAuthorizationToken] = useState("");
   const [editAuthorizationToken, setEditAuthorizationToken] = useState("");
+
+  const inSheet = !!sheet;
+  useEffect(() => {
+    if (!inSheet) return;
+    const dialog = dialogRef.current;
+    if (!dialog.open) dialog.showModal();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [inSheet]);
+  useEffect(() => {
+    if (!inSheet) return;
+    const controller = new AbortController();
+    // Standard types are available immediately; add the authorized catalogue
+    // without delaying the sheet or loading components and rates it cannot use.
+    requestJson("/next/api/events/types", { signal: controller.signal })
+      .then(result => {
+        if (!controller.signal.aborted) setTypes(current => normalizeTypes([...current, ...(Array.isArray(result?.types) ? result.types : [])]));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [inSheet]);
 
   useEffect(() => {
     if (!editingId || accessLevel === "admin") return;
@@ -772,7 +796,8 @@ export default function EventRequestFormClient({
     setError(message);
     // Scroll the actual app scroll container, not just the window.
     requestAnimationFrame(() => {
-      wizardHeadingRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (inSheet) scrollRef.current?.scrollTo({ top: 0 });
+      else wizardHeadingRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
       wizardHeadingRef.current?.focus({ preventScroll: true });
     });
   }
@@ -867,7 +892,8 @@ export default function EventRequestFormClient({
       }
       notify("success", "Events", editingId ? "Event request updated successfully." : createConfirmed ? "Confirmed event created successfully." : "Event request submitted successfully.");
       const id = text(saved?.event?.id);
-      navigateWithinApp(id ? `/next/events-calendar?event=${encodeURIComponent(id)}${basicOnly ? "&tab=projects" : ""}` : "/next/events-calendar");
+      if (sheet) sheet.onCreated(saved?.event);
+      else navigateWithinApp(id ? `/next/events-calendar?event=${encodeURIComponent(id)}${basicOnly ? "&tab=projects" : ""}` : "/next/events-calendar");
     } catch (submitError) {
       setError(submitError?.message || "Could not save the event request.");
       setSubmitting(false);
@@ -960,8 +986,8 @@ export default function EventRequestFormClient({
     }
   }
 
-  return (
-    <section className="events-shell events-shell--form next-event-form-page event-wizard">
+  const content = (
+    <section className={`events-shell events-shell--form next-event-form-page event-wizard${inSheet ? " event-create-sheet__surface" : ""}`}>
       <Toast toast={toast} onClose={() => setToast(null)} />
 
       {bootstrapWarnings.length ? <div className="events-stage2k-notice next-event-form-warning">Some optional reference data could not be loaded. Refresh the catalogues before submitting if a list looks incomplete. <button type="button" className="event-wizard-refresh" disabled={refreshing || submitting} onClick={refreshReferenceData}>{refreshing ? "Refreshing…" : "Refresh catalogues"}</button></div> : null}
@@ -969,8 +995,9 @@ export default function EventRequestFormClient({
 
       <header className="event-wizard-intro" ref={wizardHeadingRef} tabIndex={-1}>
         <div className="event-wizard-intro-icon"><EventIcon name="calendar" /></div>
-        <div><h1>{editingId ? "Edit Event Request" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1><p>{editingId ? "Update your event details and resources." : createConfirmed ? "Create an event that is already confirmed." : "Create an event request for confirmation."}</p></div>
-        <a href="/next/events-calendar" className="event-wizard-back" aria-label="Back to Events"><EventIcon name="chevron-left" /> <span>Events</span></a>
+        <div><h1 id={inSheet ? "event-create-sheet-title" : undefined}>{inSheet ? "Add Event" : editingId ? "Edit Event Request" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1><p>{editingId ? "Update your event details and resources." : createConfirmed ? "Create an event that is already confirmed." : "Create an event request for confirmation."}</p></div>
+        {inSheet ? <button type="button" className="event-create-sheet__close" aria-label="Close Add Event" disabled={submitting} onClick={sheet.onClose}><EventIcon name="x" /></button>
+          : <a href="/next/events-calendar" className="event-wizard-back" aria-label="Back to Events"><EventIcon name="chevron-left" /> <span>Events</span></a>}
       </header>
       <nav className="event-wizard-steps" style={basicOnly ? { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } : undefined} aria-label="Event request progress">
         {visibleSteps.map((index, displayIndex) => { const label = basicOnly && index === 3 ? "Review & Save" : EVENT_FORM_STEPS[index]; return (
@@ -979,7 +1006,7 @@ export default function EventRequestFormClient({
           </button>
         ); })}
       </nav>
-      <form className="next-event-form" onSubmit={submit}>
+      <form className="next-event-form" ref={scrollRef} onSubmit={submit}>
         {step === 0 ? <>
         <FormSection icon="clipboard" title="Basic Information">
           <div className="events-form-grid next-event-form-grid">
@@ -1109,6 +1136,7 @@ export default function EventRequestFormClient({
 
         </> : null}
         {step === 3 ? <>
+        {sheet?.canChooseConfirmed ? <label className="event-create-sheet__confirmed"><input type="checkbox" checked={createConfirmed} onChange={event => setSelectedCreationStatus(event.target.checked ? "confirmed" : "pending")} disabled={submitting} /> <span>Create as confirmed</span></label> : null}
         <div className="event-wizard-review-notice"><EventIcon name="clipboard" /><div><strong>{editingId ? "Review your changes" : createConfirmed ? "Ready to create confirmed event" : "Ready for confirmation"}</strong><p>{editingId ? "Check the event details before saving." : createConfirmed ? "The event will appear in the agenda as Confirmed after saving." : "After submission, the event will appear in the agenda as Pending Confirmation."}</p></div></div>
         <ReviewSection title="Event Details" icon="calendar" onEdit={() => goToStep(0)} disabled={submitting}>
           <ReviewFields items={[
@@ -1143,7 +1171,8 @@ export default function EventRequestFormClient({
         </> : null}
         {error ? <div className="events-form-error next-event-form-error" role="alert">{error}</div> : null}
         <footer className="event-wizard-actions">
-          <a href="/next/events-calendar" className="event-wizard-cancel">Cancel</a>
+          {inSheet ? <button type="button" className="event-wizard-cancel" onClick={sheet.onClose} disabled={submitting}>Cancel</button>
+            : <a href="/next/events-calendar" className="event-wizard-cancel">Cancel</a>}
           <span className="event-wizard-step-count">Step {stepIndex + 1} of {visibleSteps.length}</span>
           <div className="event-wizard-action-buttons">
             <button type="button" className="event-wizard-previous" disabled={step === 0 || submitting} onClick={() => goToStep(visibleSteps[stepIndex - 1])}><EventIcon name="chevron-left" /> Previous</button>
@@ -1195,6 +1224,12 @@ export default function EventRequestFormClient({
       ) : null}
     </section>
   );
+
+  if (!inSheet) return content;
+  return <dialog ref={dialogRef} className="event-create-sheet" aria-labelledby="event-create-sheet-title"
+    onCancel={event => { event.preventDefault(); if (!submitting) sheet.onClose(); }}>
+    {content}
+  </dialog>;
 }
 
 function reviewDate(value) {

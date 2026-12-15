@@ -113,3 +113,55 @@ body.dark-mode .event-wizard.next-event-form-page,body[data-theme="dark"] .event
 body.dark-mode .event-wizard .next-event-form-field input,body.dark-mode .event-wizard .next-event-form-field textarea,body[data-theme="dark"] .event-wizard .next-event-form-field input,body[data-theme="dark"] .event-wizard .next-event-form-field textarea{color:var(--wizard-ink);background:var(--wizard-field);border-color:var(--wizard-border)}
 .event-wizard-refresh{margin-left:8px;border:1px solid #f97316;background:var(--wizard-soft);color:var(--wizard-accent-ink);padding:6px 9px;border-radius:8px;font:inherit;font-weight:750;cursor:pointer}
 .event-wizard-step{line-height:1.2}
+
+/* Calendar Add Event: same wizard, presented in a compact bottom sheet. */
+.event-create-sheet {
+  position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 600px);
+  max-width: 100%; max-height: 100dvh; box-sizing: border-box;
+  padding: 24px 0 0; border: 0; background: transparent; overflow: visible;
+}
+.event-create-sheet::backdrop { background: rgb(12 16 23 / .48); }
+.event-create-sheet[open] { animation: event-sheet-rise .2s ease-out both; }
+@keyframes event-sheet-rise { from { transform: translateY(26px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .event-create-sheet[open] { animation: none; } }
+.event-create-sheet .event-create-sheet__surface {
+  position: relative; display: flex; flex-direction: column; gap: 0;
+  box-sizing: border-box; width: 100%; max-height: min(82dvh, 760px);
+  margin: 0; padding: 0 0 env(safe-area-inset-bottom, 0px) !important;
+  color: var(--wizard-ink); background: var(--wizard-surface); border-radius: 24px 24px 0 0;
+  box-shadow: 0 -12px 44px rgb(0 0 0 / .16);
+}
+.event-create-sheet .event-wizard-intro {
+  display: block; flex: none; margin: 0; padding: 33px 16px 12px; text-align: center;
+}
+.event-create-sheet .event-wizard-intro-icon {
+  position: absolute; top: -24px; left: 50%; transform: translateX(-50%);
+  width: 48px; height: 48px; box-sizing: border-box; border: 3px solid var(--wizard-surface);
+  border-radius: 15px; color: white; background: var(--wizard-accent);
+  box-shadow: 0 5px 12px rgb(249 115 22 / .22);
+}
+.event-create-sheet__close {
+  position: absolute; top: 9px; right: 10px; display: grid; place-items: center;
+  width: 40px; height: 40px; border: 0; border-radius: 50%;
+  color: var(--wizard-ink); background: transparent; cursor: pointer;
+}
+.event-create-sheet__close svg { width: 20px; height: 20px; }
+.event-create-sheet .event-wizard-steps { flex: none; margin: 0 12px 8px; padding-block: 5px; }
+.event-create-sheet .next-event-form {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 0;
+  scroll-padding-block-end: 68px;
+}
+.event-create-sheet .event-wizard-actions {
+  position: sticky; bottom: 0; z-index: 3; margin: 0 -12px;
+  padding: 8px 12px; background: var(--wizard-surface);
+}
+.event-create-sheet .event-wizard-step-count { display: none; }
+.event-create-sheet__confirmed {
+  display: flex; align-items: center; gap: 9px; padding: 9px 11px;
+  border: 1px solid var(--wizard-border); border-radius: 12px; font-size: .85rem;
+}
+.event-create-sheet__confirmed input { width: 18px; height: 18px; accent-color: var(--wizard-accent); }
+@media (max-height: 420px) {
+  .event-create-sheet .event-wizard-intro { padding-bottom: 6px; }
+  .event-create-sheet .event-wizard-intro p { display: none; }
+}
