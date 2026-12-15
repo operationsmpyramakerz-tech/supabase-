@@ -6,7 +6,7 @@ import EventIcon from "./EventIcon";
 
 // Keep the existing authorized navigation list intact. The separate creation
 // rail is a portal into the real dock, mounted by the authorized page.
-export default function EventsAddDock({ onCreate, canConfirm, memberOptions, componentOptions, singleActionLabel }) {
+export default function EventsAddDock({ onCreate, canConfirm, canCreatePending = true, memberOptions, componentOptions, singleActionLabel }) {
   const isComponent = Array.isArray(componentOptions);
   const isMember = Array.isArray(memberOptions);
   const noun = isComponent ? "component" : isMember ? "member" : "event";
@@ -95,7 +95,7 @@ export default function EventsAddDock({ onCreate, canConfirm, memberOptions, com
   }, [open, host, isComponent]);
 
   const choose = (status) => {
-    if (!isComponent && !isMember && status === "confirmed" && !canConfirm) return;
+    if (!isComponent && !isMember && ((status === "confirmed" && !canConfirm) || (status === "pending" && !canCreatePending))) return;
     setOpen(false);
     onCreate(status);
   };
@@ -115,12 +115,13 @@ export default function EventsAddDock({ onCreate, canConfirm, memberOptions, com
         </button>
       )) : <>
       <button type="button" className="events-add-menu__choice" disabled={!canConfirm}
-        title={canConfirm ? undefined : "Event confirmation permission is required"}
+        title={canConfirm ? undefined : "Create Event (Confirmed) permission is required"}
         onClick={() => choose("confirmed")}>
         <span className="events-add-menu__icon is-confirmed"><EventIcon name="check-circle" /></span>
         <strong>Confirmed Event</strong>
       </button>
-      <button type="button" className="events-add-menu__choice" onClick={() => choose("pending")}>
+      <button type="button" className="events-add-menu__choice" disabled={!canCreatePending}
+        title={canCreatePending ? undefined : "Create event request permission is required"} onClick={() => choose("pending")}>
         <span className="events-add-menu__icon is-pending"><EventIcon name="clock" /></span>
         <strong>Pending Confirmation</strong>
       </button>

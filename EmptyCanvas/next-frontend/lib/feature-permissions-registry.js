@@ -621,6 +621,11 @@ export const FEATURE_DEFINITIONS = Object.freeze(
   },
   {
     "module": "events.requests",
+    "key": "events.requests.create_confirmed",
+    "label": "Create Event (Confirmed)"
+  },
+  {
+    "module": "events.requests",
     "key": "events.requests.edit",
     "label": "Edit event request"
   },
@@ -1182,6 +1187,8 @@ export function isKnownFeature(key) {
 // explicitly activates their feature profile. Active profiles are deny-by-default.
 export function featureAllowed(account, key, { legacyAllowed = true, scopes = ["all"] } = {}) {
   if (!isKnownFeature(key)) return false;
+  // Password-free creation must not inherit bare Page Access or legacy Workflow.
+  if (key === "events.requests.create_confirmed") legacyAllowed = false;
   // The other modules remain on their previous authorization model until
   // their UI + backend entry points have been audited and switched together.
   const state = account?.featureAccess;
@@ -1421,7 +1428,7 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "tasks.assignment_delete", "tasks.assignment_work", "tasks.section_work",
   "tasks.section_edit", "tasks.attachment_upload",
   "events.calendar.view",
-  "events.requests.view", "events.requests.create", "events.requests.edit",
+  "events.requests.view", "events.requests.create", "events.requests.create_confirmed", "events.requests.edit",
   "events.requests.workflow", "events.requests.cancel", "events.requests.archive",
   "events.requests.create_type", "events.requests.governorate_rates", "events.requests.pdf",
   "events.components.view", "events.components.create", "events.components.edit",

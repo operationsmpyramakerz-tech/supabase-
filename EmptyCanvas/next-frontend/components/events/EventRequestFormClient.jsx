@@ -520,12 +520,12 @@ export default function EventRequestFormClient({
   bootstrapWarnings = [],
 }) {
   const accessLevel = useMemo(() => pageAccessLevel(account), [account]);
-  const viewOnly = accessLevel === "view";
   const editingId = text(initialEvent?.id);
   const basicOnly = !editingId;
   const visibleSteps = basicOnly ? [0, 3] : [0, 1, 2, 3];
   const createConfirmed = !editingId && creationStatus === "confirmed";
-  const [confirmationPassword, setConfirmationPassword] = useState("");
+  const viewOnly = accessLevel === "view" && !(createConfirmed && featureAllowed(account, "events.requests.create_confirmed"));
+  const canManageTypes = accessLevel !== "view" && featureAllowed(account, "events.requests.create_type");
   const [form, setForm] = useState(() => initialForm(initialEvent, initialStartDate));
   const [step, setStep] = useState(initialStep);
   const stepIndex = visibleSteps.indexOf(step);
@@ -701,7 +701,7 @@ export default function EventRequestFormClient({
   }
 
   async function saveCustomType() {
-    if (!featureAllowed(account, "events.requests.create_type")) return;
+    if (!canManageTypes) return;
     const label = text(customTypeName);
     if (!label) return notify("info", "Event Type", "Enter a name for the new event type.");
     setSavingType(true);
@@ -846,7 +846,6 @@ export default function EventRequestFormClient({
       const validationError = validateStep(index);
       if (validationError) { goToStep(index, validationError); return; }
     }
-    if (createConfirmed && !confirmationPassword.trim()) { setError("Enter the Admin password to create a confirmed event."); return; }
     setError("");
     setSubmitting(true);
     try {
@@ -857,14 +856,12 @@ export default function EventRequestFormClient({
           eventId: editingId || "",
           authorizationToken: editingId ? editAuthorizationToken : "",
           ...(!editingId ? { creationStatus: createConfirmed ? "confirmed" : "pending", basicOnly: true } : {}),
-          ...(createConfirmed ? { confirmationPassword } : {}),
           payload: payload(),
         }),
       });
       if (editingId) {
         try { window.sessionStorage.removeItem(`erp.events.editAuth.${editingId}`); } catch {}
       }
-      setConfirmationPassword("");
       notify("success", "Events", editingId ? "Event request updated successfully." : createConfirmed ? "Confirmed event created successfully." : "Event request submitted successfully.");
       const id = text(saved?.event?.id);
       navigateWithinApp(id ? `/next/events-calendar?event=${encodeURIComponent(id)}${basicOnly ? "&tab=projects" : ""}` : "/next/events-calendar");
@@ -1000,7 +997,7 @@ export default function EventRequestFormClient({
                   ariaLabel="Event type"
                   variant="event-type"
                 />
-                {!viewOnly && featureAllowed(account, "events.requests.create_type") ? <button type="button" className={customTypeOpen ? "is-active" : ""} onClick={() => setCustomTypeOpen((current) => !current)}><EventIcon name="plus-circle" /><span>Add Type</span></button> : null}
+                {canManageTypes ? <button type="button" className={customTypeOpen ? "is-active" : ""} onClick={() => setCustomTypeOpen((current) => !current)}><EventIcon name="plus-circle" /><span>Add Type</span></button> : null}
               </div>
             </Field>
             {customTypeOpen ? (
@@ -1109,10 +1106,7 @@ export default function EventRequestFormClient({
 
         </> : null}
         {step === 3 ? <>
-        <div className="event-wizard-review-notice"><EventIcon name="clipboard" /><div><strong>{editingId ? "Review your changes" : createConfirmed ? "Ready to create confirmed event" : "Ready for confirmation"}</strong><p>{editingId ? "Check the event details before saving." : createConfirmed ? "The event will appear in the agenda as Confirmed after Admin authorization." : "After submission, the event will appear in the agenda as Pending Confirmation."}</p></div></div>
-        {createConfirmed && <FormSection title="Confirm event" icon="check-circle">
-          <Field label="Admin Password" required wide><input type="password" aria-label="Admin password" autoComplete="off" value={confirmationPassword} onChange={event => setConfirmationPassword(event.target.value)} placeholder="Enter the Admin password" disabled={viewOnly || submitting} /></Field>
-        </FormSection>}
+        <div className="event-wizard-review-notice"><EventIcon name="clipboard" /><div><strong>{editingId ? "Review your changes" : createConfirmed ? "Ready to create confirmed event" : "Ready for confirmation"}</strong><p>{editingId ? "Check the event details before saving." : createConfirmed ? "The event will appear in the agenda as Confirmed after saving." : "After submission, the event will appear in the agenda as Pending Confirmation."}</p></div></div>
         <ReviewSection title="Event Details" icon="calendar" onEdit={() => goToStep(0)} disabled={submitting}>
           <ReviewFields items={[
             ["Event Name", form.eventName], ["Event Type", types.find(item => item.code === form.eventType)?.label || form.eventType],

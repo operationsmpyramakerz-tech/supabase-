@@ -3,7 +3,6 @@ import AppShell from "../../../components/AppShell";
 import EventRequestFormClient from "../../../components/events/EventRequestFormClient";
 import { loadDirectEventsPageData } from "../../../lib/events-data";
 import { featureAllowed } from "../../../lib/feature-permissions-registry";
-import { eventRequestScopeFor } from "../../../lib/event-request-scope.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +25,9 @@ export default async function NewEventRequestPage({ searchParams }) {
   const pageData = await loadDirectEventsPageData({ mode: "new", editId }).catch(() => null);
 
   if (pageData?.status === 401) redirect(`/login?next=${encodeURIComponent(currentPath)}`);
-  const confirmedAllowed = creationStatus !== "confirmed" || (featureAllowed(pageData?.account, "events.requests.workflow") && !["own", "team", "none"].includes(eventRequestScopeFor(pageData?.account, "events.requests.workflow")));
-  if (pageData?.status === 403 || (pageData?.ok && (!confirmedAllowed || !featureAllowed(pageData.account, "events.requests.view") || !featureAllowed(pageData.account, editId ? "events.requests.edit" : "events.requests.create")))) {
+  const formPermission = editId ? "events.requests.edit"
+    : creationStatus === "confirmed" ? "events.requests.create_confirmed" : "events.requests.create";
+  if (pageData?.status === 403 || (pageData?.ok && (!featureAllowed(pageData.account, "events.requests.view") || !featureAllowed(pageData.account, formPermission)))) {
     return (
       <main className="standalone-state">
         <section className="state-card">

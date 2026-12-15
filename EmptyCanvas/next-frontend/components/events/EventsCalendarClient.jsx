@@ -127,7 +127,9 @@ function DetailsModal({ event, canOpenRequests, canViewStaffing, canViewPayouts,
 
 export default function EventsCalendarClient({ account, initialEvents = [], canMutateRequests = false, canArchiveRequests = false, canPlanStaffing = false, eventApprovalEnabled = false, initialTodayKey }) {
   const access = useMemo(() => allowedSet(account), [account]);
-  const canCreate = canMutateRequests && access.has("event requests") && featureAllowed(account, "events.requests.view") && featureAllowed(account, "events.requests.create");
+  const hasRequestPage = access.has("event requests") && featureAllowed(account, "events.requests.view");
+  const canCreatePending = hasRequestPage && canMutateRequests && featureAllowed(account, "events.requests.create");
+  const canCreateConfirmed = hasRequestPage && featureAllowed(account, "events.requests.create_confirmed");
   const canOpenRequests = access.has("event requests") && featureAllowed(account, "events.requests.view")
     && !["own", "team", "none"].includes(eventRequestScopeFor(account, "events.requests.view"));
   const canEdit = canMutateRequests && canOpenRequests && featureAllowed(account, "events.requests.edit");
@@ -234,7 +236,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   function openNewEvent(creationStatus) {
-    if (!canCreate || (creationStatus === "confirmed" && !canConfirm)) return;
+    if (creationStatus === "confirmed" ? !canCreateConfirmed : creationStatus !== "pending" || !canCreatePending) return;
     const params = new URLSearchParams({ startDate: selectedKey, creationStatus });
     const codes = [...new Set(scheduled.filter(event => eventOnDate(event,selectedDate)).map(event => text(event.eventCode)).filter(Boolean))];
     if (codes.length) params.set("conflictCodes", codes.join(","));
@@ -342,7 +344,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
               })}
             </div>
           </section>
-          {canCreate ? <EventsAddDock onCreate={openNewEvent} canConfirm={canConfirm} /> : null}
+          {canCreatePending || canCreateConfirmed ? <EventsAddDock onCreate={openNewEvent} canConfirm={canCreateConfirmed} canCreatePending={canCreatePending} /> : null}
         </aside>
         <section className="agenda-list event-month-list" aria-label="Event agenda">
           <ConnectedOrderStatusTabs tabs={tabs} active={activeList} onChange={changeList} label="Event history" panelId="eventsAgendaRows" compact />
