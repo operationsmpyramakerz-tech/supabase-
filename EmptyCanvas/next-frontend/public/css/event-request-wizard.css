@@ -115,10 +115,16 @@ body.dark-mode .event-wizard .next-event-form-field input,body.dark-mode .event-
 .event-wizard-step{line-height:1.2}
 
 /* Calendar Add Event: same wizard, presented in a compact bottom sheet. */
-.event-create-sheet {
+dialog.event-create-sheet {
+  --event-sheet-gesture-inset: env(safe-area-inset-bottom, 0px);
+  --event-sheet-gesture-max: env(safe-area-max-inset-bottom, var(--event-sheet-gesture-inset));
   position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 600px);
+  bottom: calc(var(--event-sheet-gesture-inset) - var(--event-sheet-gesture-max));
   max-width: 100%; max-height: 100dvh; box-sizing: border-box;
-  padding: 24px 0 0; border: 0; background: transparent; overflow: visible;
+  /* Keep the shared dock clearance off the transparent layer. The painted
+     surface below provides gesture clearance, as in Event Team. */
+  padding: 24px 0 0 !important;
+  border: 0; background: transparent; overflow: visible;
 }
 .event-create-sheet::backdrop { background: rgb(12 16 23 / .48); }
 .event-create-sheet[open] { animation: event-sheet-rise .2s ease-out both; }
@@ -127,7 +133,7 @@ body.dark-mode .event-wizard .next-event-form-field input,body.dark-mode .event-
 .event-create-sheet .event-create-sheet__surface {
   position: relative; display: flex; flex-direction: column; gap: 0;
   box-sizing: border-box; width: 100%; max-height: min(82dvh, 760px);
-  margin: 0; padding: 0 0 env(safe-area-inset-bottom, 0px) !important;
+  margin: 0; padding: 0 0 var(--event-sheet-gesture-max) !important;
   color: var(--wizard-ink); background: var(--wizard-surface); border-radius: 24px 24px 0 0;
   box-shadow: 0 -12px 44px rgb(0 0 0 / .16);
 }
