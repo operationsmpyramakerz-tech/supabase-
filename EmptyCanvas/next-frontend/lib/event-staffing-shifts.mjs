@@ -16,7 +16,11 @@ export function coverageShifts(targets, assignments, role) {
     return map.get(key);
   }
   for (const target of targets || []) {
-    if (target.role === role) add(target).required = Number(target.needed) || 0;
+    if (target.role === role) {
+      const slot = add(target);
+      slot.required = Number(target.needed) || 0;
+      if (target.agenda_slot_id) slot.agendaSlotId = target.agenda_slot_id;
+    }
   }
   for (const row of assignments || []) {
     if (row.role === role) add(row).rows.push(row);
@@ -36,8 +40,8 @@ export function coverageShifts(targets, assignments, role) {
 export function coverageForDay(targets, assignments, roles) {
   return roles.flatMap(role => coverageShifts(targets, assignments, role)
     .filter(slot => slot.required > 0)
-    .map(({ key, station, start, end, required, confirmed, missing }) => ({
-      key, role, station, start, end, required, confirmed, missing,
+    .map(({ key, station, start, end, required, confirmed, missing, agendaSlotId }) => ({
+      key, role, station, start, end, required, confirmed, missing, ...(agendaSlotId ? { agendaSlotId } : {}),
     })));
 }
 

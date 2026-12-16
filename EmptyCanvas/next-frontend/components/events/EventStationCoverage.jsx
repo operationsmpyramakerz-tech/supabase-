@@ -51,7 +51,7 @@ export function StationShifts({ group, day, canEdit, onEdit }) {
     <h5><EventIcon name="clock" />{shift.start || "—"} – {shift.end || "—"} <small>Cairo time</small></h5>
     <ul>{shift.roles.map(slot => <li key={slot.role}>
       {canEdit
-        ? <button type="button" aria-label={`Edit ${roleLabels.get(slot.role)} target for ${slot.station || "General Team"} at ${slot.start}`}
+        ? <button type="button" aria-label={`Edit ${roleLabels.get(slot.role)} target for ${slot.station || "General Team"} at ${slot.start}${slot.agendaSlotId ? " in Agenda" : ""}`}
             onClick={() => onEdit({ ...slot, day })}>{roleLabels.get(slot.role)} <EventIcon name="edit-3" /></button>
         : <span>{roleLabels.get(slot.role)}</span>}
       <span><strong>{slot.confirmed} / {slot.required}</strong> confirmed</span>

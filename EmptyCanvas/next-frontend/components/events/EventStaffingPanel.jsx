@@ -11,7 +11,7 @@ import { inviteDate, inviteTime } from "../../lib/event-staffing-invite.mjs";
 const nowDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const labels = { pending: "Awaiting reply", confirmed: "Confirmed", declined: "Declined", present: "Present", late: "Late", absent: "Absent", excused: "Excused" };
 
-export default function EventStaffingPanel({ event, initialDay = "", initialTarget = null, onSaved }) {
+export default function EventStaffingPanel({ event, initialDay = "", initialTarget = null, onAgenda, onSaved }) {
   const from = String(event.eventStartDate || "").slice(0, 10);
   const to = String(event.eventEndDate || from).slice(0, 10);
   const endpoint = `/next/api/events/${encodeURIComponent(event.id)}/staffing`;
@@ -216,7 +216,7 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
       </details> : null}
       {!editable ? <p className="event-staffing-note">View only</p> : <>
         <div className="event-staffing-controls">
-          {shiftReady ? <button type="button" disabled={busy} onClick={() => openTarget()}><EventIcon name="plus-circle" /> Add shift target</button> : null}
+          {onAgenda ? <button type="button" disabled={busy} onClick={() => onAgenda(day)}><EventIcon name="clock" /> Plan in Agenda</button> : null}
           <button type="button" className="event-staffing-primary" disabled={busy} aria-expanded={assign} onClick={() => assign ? closeAssign() : openAssign()}>
             <EventIcon name="plus-circle" /> {assign ? "Close form" : "Assign member"}
           </button>
@@ -289,7 +289,8 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
             <div><dt>Missing</dt><dd>{slot.required ? slot.missing : "—"}</dd></div>
           </dl>
           {editable ? <div className="event-staffing-shift-actions">
-            {shiftReady ? <button type="button" disabled={busy} onClick={() => openTarget(slot)}>{slot.required ? "Edit target" : "Set target"}</button> : null}
+            {slot.agendaSlotId && onAgenda ? <button type="button" disabled={busy} onClick={() => onAgenda(day,slot.agendaSlotId)}>Edit in Agenda</button>
+              : shiftReady && slot.required > 0 && !slot.agendaSlotId ? <button type="button" disabled={busy} onClick={() => openTarget(slot)}>Edit target</button> : null}
             <button type="button" className="event-staffing-primary" disabled={busy} onClick={() => openAssign(slot)}>Assign to shift</button>
           </div> : null}
           {slot.rows.length ? <details className="event-staffing-shift-members">

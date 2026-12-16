@@ -22,7 +22,8 @@ const error = (message, status) => json({ ok: false, error: message }, status);
 const missingSchema = err => ["42P01","42883","PGRST202","PGRST205"].includes(err?.details?.code || err?.code);
 const inviteActions = ["invite-review", "invite-send"];
 const shiftActions = ["shift-target", "shift-replace"];
-const planActions = ["station-plan", "general-team-plan"];
+const planActions = ["station-plan", "general-team-plan", "station-add"];
+const agendaActions = ["agenda-save", "agenda-delete"];
 const portalActions = { "portal-unpublish": "unpublish", "portal-accept": "accept", "portal-decline": "decline" };
 const publicationActions = ["portal-preview", "portal-publish"];
 async function readPortal(eventId, day, editable) {
@@ -120,6 +121,7 @@ async function handle(request, params, write = false) {
   const body = write ? await request.json().catch(() => null) : null;
   const search = write ? null : new URL(request.url).searchParams;
   const wholeEvent = search?.get("coverage") === "event";
+  const agenda = search?.get("agenda") === "1";
   const day = write ? body?.day : search.get("day");
   if (!wholeEvent && !validStaffingDay(day)) return error("Choose a valid event date.", 400);
   try {
@@ -138,6 +140,29 @@ async function handle(request, params, write = false) {
     const to = String(event.eventEndDate || event.eventStartDate || "").slice(0, 10);
     if (!from || day < from || day > to) return error("Pick a date within the event.", 400);
     const editable = canManage && !event.isArchived && event.status !== "cancelled";
+    if (agenda || agendaActions.includes(body?.action)) {
+      const requests = await getDirectAccountGate(["Event Requests"]);
+      if (!requests.ok) return error(requests.error || "Event Requests access is required.", requests.status || 403);
+      const view = featureGate(requests, "events.requests.view");
+      if (!view.ok) return error(view.error || "Event Requests access is required.", view.status || 403);
+      await assertEventRequestScope(requests.account, "events.requests.view", event);
+      if (agenda) {
+        const result = await rpc("erp_event_agenda_read_v1", {p_event:event.id,p_day:day}, {attempts:1});
+        return json({ ok:true,...result });
+      }
+      if (!editable) return error("This event is read-only.",409);
+      const edit = featureGate(requests, "events.requests.edit");
+      if (!edit.ok || directPageMutationAccess(requests.account, ["Event Requests"]) !== true)
+        return error("Event Requests edit access is required to plan the Agenda.",403);
+      await assertEventRequestScope(requests.account, "events.requests.edit", event);
+      if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site")
+        return error("Invalid agenda request.",400);
+      const actor = String(gate.memberId || gate.account.userSupabaseId || gate.account.teamMemberId || gate.account.id || "").slice(0,120);
+      if (!actor) return error("Your account is missing an identifier.",403);
+      await rpc("erp_event_agenda_write_v1", {p_event:event.id,p_day:day,
+        p_action:body.action === "agenda-save" ? "save" : "delete",p_body:body.payload || {},p_actor:actor}, {attempts:1});
+      return json({ok:true});
+    }
     if (write) {
       if (!editable) return error("This event is read-only.", 409);
       if (![...inviteActions, ...shiftActions, ...planActions, ...publicationActions, ...Object.keys(portalActions), "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
@@ -148,7 +173,13 @@ async function handle(request, params, write = false) {
         return error("Invalid staffing request.", 400);
       if (planActions.includes(body.action)) {
         const general = body.action === "general-team-plan";
-        const plan = readStationPlan({ ...body.payload, day }, { general });
+        const unscheduled = body.action === "station-add";
+        const { quantity, workingCost } = body.payload || {};
+        if (unscheduled && (!Number.isInteger(quantity) || quantity < 1 || quantity > 100000 ||
+          !Number.isFinite(workingCost) || workingCost < 0 || workingCost > 100000000))
+          return error("Enter a valid project quantity and working cost.", 400);
+        const plan = unscheduled ? { quantity, workingCost: Math.round(workingCost * 100) / 100 }
+          : readStationPlan({ ...body.payload, day }, { general });
         let project = null;
         if (!general) {
           const requests = await getDirectAccountGate(["Event Requests"]);
@@ -168,6 +199,10 @@ async function handle(request, params, write = false) {
           const component = (await listEventComponents({ activeOnly: true, force: true })).find(row => row.id === body.payload?.componentId && row.isActive && row.category === "project");
           if (!component) return error("Choose an active Project Resource from Event Components.", 400);
           project = { plannedStation: true, componentId: component.id, title: component.name, description: "", notes: "", quantity: plan.quantity, workingCost: plan.workingCost };
+        }
+        if (unscheduled) {
+          const saved = await rpc("erp_event_add_unscheduled_station_v1", {p_event:event.id,p_project:project,p_actor:actor}, {attempts:1});
+          return json({ok:true,projectAdded:saved?.projectAdded === true});
         }
         const saved = await rpc("erp_event_station_plan_v1", {
           p_event: event.id, p_day: day, p_start: plan.start, p_end: plan.end, p_project: project, p_needs: plan.needs, p_actor: actor,
@@ -214,6 +249,10 @@ async function handle(request, params, write = false) {
     return json({ ok: true, editable, needs, assignments, members, invitations, shifts, portal });
   } catch (err) {
     const code = err?.details?.code || err?.code;
+    if ((agenda || agendaActions.includes(body?.action) || body?.action === "station-add") && missingSchema(err))
+      return error("Apply the Event Agenda SQL update first.", 503);
+    if ((agenda || agendaActions.includes(body?.action)) && [403,404,503].includes(err?.status))
+      return error(err.message,err.status);
     if (wholeEvent && missingSchema(err)) return error("Apply the Event Staffing Readiness SQL update first.", 503);
     if (wholeEvent && [403, 404, 503].includes(err?.status)) return error(err.message, err.status);
     if (planActions.includes(body?.action) && Number(err?.status) >= 400 && Number(err?.status) < 500 && !missingSchema(err) && !Object.hasOwn(errorStatus, code)) return error(err.message, err.status);

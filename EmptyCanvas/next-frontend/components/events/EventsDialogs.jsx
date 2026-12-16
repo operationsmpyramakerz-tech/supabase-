@@ -6,6 +6,7 @@ import EventIcon from "./EventIcon";
 import { groupStationShifts } from "../../lib/event-staffing-shifts.mjs";
 import { CoverageDay, CoverageFeedback, EventReadiness, StationShifts, useStationCoverage } from "./EventStationCoverage";
 import EventStationPlanner from "./EventStationPlanner";
+import EventAgenda from "./EventAgenda";
 import EventStaffingPanel from "./EventStaffingPanel";
 import EventStaffingPayouts from "./EventStaffingPayouts";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
@@ -139,29 +140,31 @@ function ProjectResourcePhoto({ photoUrl, title }) {
   </div>;
 }
 
-function ProjectResourceCards({ projects, groups, showCoverage, day, canEditTarget, onTarget, onAddShift }) {
+function ProjectResourceCards({ projects, groups, showCoverage, day, canEditTarget, onTarget, onAgenda }) {
   if (!projects.length) return <p className="next-events-empty-copy">No stations added yet.</p>;
-  return <div className={`event-project-grid${showCoverage ? " event-project-grid--staffed" : ""}`}>
-    {projects.map((project, index) => {
-      const resource = project.resource;
-      const title = text(project.title) || "Untitled project";
-      const description = text(project.description) || text(resource?.description);
-      const notes = text(project.notes);
-      const group = groups.get(title.toLowerCase());
-      return <article key={`${project.componentId || title}-${index}`} className="event-project-card">
-        <div className="event-project-top"><span className="event-project-category"><EventIcon name="layers" />Project Resource</span>{resource && <span className={`event-project-active${resource.isActive ? "" : " is-inactive"}`}>{resource.isActive ? "Active" : "Inactive"}</span>}</div>
-        <ProjectResourcePhoto key={resource?.photoUrl || "placeholder"} photoUrl={resource?.photoUrl} title={title} />
-        <div className="event-project-copy"><h4>{title}</h4>{description && <p>{description}</p>}{notes && notes !== description && <p>{notes}</p>}</div>
-        <div className="event-project-meta">
-          <div><small>Source type</small><strong>{resource ? resource.ownershipType === "external_rental" ? "External Rental" : "Company Owned" : "—"}</strong></div>
-          <div><small>Required qty.</small><strong>{number(project.quantity)}</strong></div>
+  return <div className="event-project-grid event-project-grid--compact">
+    {projects.map((project,index) => {
+      const resource=project.resource;
+      const title=text(project.title) || "Untitled project";
+      const description=text(project.description) || text(resource?.description);
+      const notes=text(project.notes);
+      const group=groups.get(title.toLowerCase());
+      return <details key={`${project.componentId || title}-${index}`} className="event-project-card event-station-card">
+        <summary className="event-station-card-summary">
+          <ProjectResourcePhoto key={resource?.photoUrl || "placeholder"} photoUrl={resource?.photoUrl} title="" />
+          <span><strong>{title}</strong><small>Qty: {number(project.quantity)}{showCoverage ? ` · ${group?.shifts.length || 0} time slot(s)` : ""}</small></span>
+          <EventIcon name="chevron-down" />
+        </summary>
+        <div className="event-station-card-details">
+          <div className="event-project-top"><span className="event-project-category"><EventIcon name="layers" />Project Resource</span>{resource && <span className={`event-project-active${resource.isActive ? "" : " is-inactive"}`}>{resource.isActive ? "Active" : "Inactive"}</span>}</div>
+          <ProjectResourcePhoto key={resource?.photoUrl || "placeholder"} photoUrl={resource?.photoUrl} title={title} />
+          <div className="event-project-copy">{description && <p>{description}</p>}{notes && notes !== description && <p>{notes}</p>}</div>
+          <div className="event-project-meta"><div><small>Source type</small><strong>{resource ? resource.ownershipType === "external_rental" ? "External Rental" : "Company Owned" : "—"}</strong></div>
+            <div><small>Required qty.</small><strong>{number(project.quantity)}</strong></div></div>
+          {showCoverage && <StationShifts group={group} day={day} canEdit={canEditTarget} onEdit={onTarget} />}
+          {onAgenda && <button type="button" className="event-station-add-shift" onClick={() => onAgenda(day)}><EventIcon name="clock" /> Open Agenda</button>}
         </div>
-        {showCoverage && <StationShifts group={group} day={day} canEdit={canEditTarget} onEdit={onTarget} />}
-        {onAddShift && project.componentId && resource?.isActive && <button type="button"
-          className="event-station-add-shift" onClick={() => onAddShift(project)}>
-          <EventIcon name="plus-circle" /> Add shift
-        </button>}
-      </article>;
+      </details>;
     })}
   </div>;
 }
@@ -206,8 +209,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const [activeTab, setActiveTab] = useState(initialTab);
   const [staffingDay, setStaffingDay] = useState("");
   const [staffingTarget, setStaffingTarget] = useState(null);
-  const [shiftProject, setShiftProject] = useState(null);
-  const nextShiftId = useRef(0);
+  const [agendaSlot, setAgendaSlot] = useState(null);
   const stationsView = useRef(null);
   const [statusOpen, setStatusOpen] = useState(false);
   const [viewportStyle, setViewportStyle] = useState(null);
@@ -233,7 +235,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const tabs = [defaultTabs[0],
     ...(showStaffing ? [{ id: "staffing", label: "Staffing", icon: "user" }] : []),
     ...(showPayouts ? [{ id: "payouts", label: "Payouts", icon: "file-text" }] : []),
-    ...defaultTabs.slice(1)];
+    ...defaultTabs.slice(1).flatMap(item => item.id === "projects" && calendarMode && showStaffing && !event.summaryFormat
+      ? [item, { id:"agenda",label:"Agenda",icon:"clock" }] : [item])];
   const tab = tabs.some(item => item.id === activeTab) ? activeTab : "overview";
   const mapUrl = full ? safeUrl(event.locationUrl) : "";
   const utilities = [event.requiresPower && "Power points", event.requiresInternet && "Internet", event.requiresSoundSystem && "Sound system"].filter(Boolean).join(" · ") || "No special utilities selected";
@@ -265,7 +268,14 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const canPlan = calendarMode && !event.summaryFormat && canPlanStaffing && !event.isArchived && ["submitted", "in_progress"].includes(status);
   const canEditTarget = canPlan && coverage.data?.editable === true;
 
+  function openAgenda(nextDay, slotId = null) {
+    setSelectedDay(nextDay);
+    changeTab("agenda");
+    setAgendaSlot(slotId);
+  }
+
   function openStaffing(nextDay, target = null) {
+    if (target?.agendaSlotId) return openAgenda(nextDay,target.agendaSlotId);
     setStaffingDay(nextDay);
     setStaffingTarget(target);
     setActiveTab("staffing");
@@ -285,7 +295,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
       setStaffingTarget(null);
       setStaffingDay("");
     }
-    if (next !== "projects") setShiftProject(null);
+    if (next !== "agenda") setAgendaSlot(null);
     setActiveTab(next);
   }
 
@@ -339,7 +349,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
         </nav>}
 
         <div className="event-detail-scroll" key={tab}>
-          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} initialTarget={staffingTarget} onSaved={refreshCoverage} /> : null}
+          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} initialTarget={staffingTarget} onAgenda={full && !event.summaryFormat ? openAgenda : null} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
             {showCoverage && <DetailPanel title="Event Staffing Readiness" icon="user" wide><EventReadiness coverage={overallCoverage}
@@ -360,11 +370,11 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
                 <CoverageFeedback coverage={coverage} />
               </div>}
               {canPlan && <EventStationPlanner event={event} canAddStation={canAddStation} needsPassword={stationNeedsPassword}
-                selectedDay={day} shiftProject={shiftProject} onStaffing={openStaffing}
+                selectedDay={day} onAgenda={openAgenda} onStaffing={openStaffing}
                 refreshDetails={savedDay => { setSelectedDay(savedDay); refreshCoverage(); void refreshDetails?.(); }} />}
               {calendarMode ? <ProjectResourceCards projects={projects} groups={groups} showCoverage={coverage.data?.ready === true}
                 day={day} canEditTarget={canEditTarget} onTarget={slot => openStaffing(day, slot)}
-                onAddShift={canPlan && canAddStation ? project => setShiftProject({ project, day, id: ++nextShiftId.current }) : null}
+                onAgenda={showCoverage ? openAgenda : null}
                 /> : <ItemList items={projects} showCost={!calendarMode} empty="No projects were added." />}
             </DetailPanel>
             {showCoverage && <DetailPanel title="General Team" icon="user" wide>
@@ -378,6 +388,10 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
               </section>)}
             </DetailPanel>}
           </div>}
+          {tab === "agenda" && <div className="event-detail-layout"><DetailPanel title="Agenda" icon="clock" wide>
+            <EventAgenda event={event} {...{from,to,day}} onDay={setSelectedDay} canEdit={canPlan && canAddStation}
+              initialSlot={agendaSlot} onStaffing={openStaffing} onSaved={refreshCoverage} />
+          </DetailPanel></div>}
           {full && tab === "logistics" && <div className="event-detail-layout">
             {calendarMode && canEditLogistics && !event.isArchived && confirmation !== "cancelled" ? <button type="button" className="event-logistics-edit" onClick={() => onRequestAction("edit-logistics")}>Edit Logistics</button> : null}
             {calendarMode ? (event.venueSetupTime || event.requiresPower || event.requiresInternet || event.requiresSoundSystem) && <DetailPanel title="Setup" icon="tool"><div className="event-detail-fields">

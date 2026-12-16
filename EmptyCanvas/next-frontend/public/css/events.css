@@ -4699,3 +4699,54 @@ body:has(> .event-detail-overlay--sheet) .ops-mobile-dock-quick-open {
   gap: 2px 10px; padding: 5px 0; color: var(--ed-muted); border-top: 1px solid var(--ed-border);
   font-size: .75rem; overflow-wrap: anywhere;
 }
+
+/* Event Agenda and compact, expandable station entries. */
+.event-detail-v2--sheet .event-project-grid--compact { grid-template-columns:minmax(0,1fr);gap:8px; }
+.event-detail-v2--sheet .event-station-card { display:block;padding:0; }
+.event-detail-v2--sheet .event-station-card::before { display:none; }
+.event-station-card-summary {
+  cursor:pointer;list-style:none;display:grid;grid-template-columns:48px minmax(0,1fr) 18px;
+  align-items:center;gap:10px;min-height:62px;padding:8px 10px;
+}
+.event-station-card-summary::-webkit-details-marker { display:none; }
+.event-station-card-summary:focus-visible { outline:2px solid #e47618;outline-offset:-3px;border-radius:inherit; }
+.event-station-card-summary .event-project-photo { width:48px!important;height:44px;aspect-ratio:auto!important;border-radius:8px!important; }
+.event-station-card-summary .event-project-photo svg { width:21px!important;height:21px!important; }
+.event-station-card-summary > svg,.event-agenda button svg,.event-agenda-slot-head svg { width:17px;height:17px;flex:none; }
+.event-station-card[open] summary > svg { transform:rotate(180deg); }
+.event-station-card-summary strong,.event-station-card-summary small { display:block;overflow-wrap:anywhere;font-size:.83rem; }
+.event-station-card-summary small { color:var(--ed-muted);font-size:.7rem;margin-top:3px; }
+.event-station-card-details { display:grid;gap:9px;padding:10px;border-top:1px solid var(--ed-border); }
+.event-station-card-details > .event-project-photo { max-width:360px; }
+.event-agenda { display:grid;min-width:0;gap:12px; }
+.event-agenda p { margin:0;font-size:.78rem;color:var(--ed-muted);line-height:1.4; }
+.event-agenda-toolbar,.event-agenda-place,.event-agenda-slot-head,.event-agenda-station > div:first-child { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap; }
+.event-agenda button:not(.event-station-planner__primary) {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;
+  border:1px solid var(--ed-border);border-radius:9px;padding:5px 9px;color:var(--ed-ink);background:var(--ed-soft);
+  font-size:.74rem;font-weight:800;
+}
+.event-agenda button.event-agenda-primary { background:#ff7b18;color:#161616;border-color:#ff7b18; }
+.event-agenda button:disabled { opacity:.55; }
+.event-agenda-note,.event-agenda-slot,.event-agenda-station { padding:10px;border:1px solid var(--ed-border);border-radius:12px;background:var(--ed-soft); }
+.event-agenda-note button { margin:4px; }
+.event-agenda-slots,.event-agenda-slot ul { margin:0;padding:0;list-style:none;display:grid;gap:8px; }
+.event-agenda-slot { display:grid;gap:8px; }
+.event-agenda-slot-head > span { display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--ed-ink);overflow-wrap:anywhere; }
+.event-agenda-slot-head small { color:var(--ed-muted); }
+.event-agenda-slot ul li { display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding-top:8px;border-top:1px solid var(--ed-border);font-size:.75rem;overflow-wrap:anywhere; }
+.event-agenda-slot ul li span { color:var(--ed-muted); }
+.event-agenda-form,.event-agenda-form fieldset { min-width:0; }
+.event-agenda-form fieldset { display:grid;gap:9px;padding:0;border:0;margin:0; }
+.event-agenda-place { align-items:end; }
+.event-agenda-place label { flex:1 1 145px;min-width:0; }
+.event-agenda-place select { width:100%; }
+.event-agenda-station { display:grid;gap:8px; }
+.event-agenda-station strong { overflow-wrap:anywhere; }
+.event-agenda-counts { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px; }
+.event-agenda-counts label { overflow-wrap:anywhere; }
+.event-agenda-counts input { width:100%;min-width:0; }
+.event-agenda-remove { display:flex;gap:6px;flex-wrap:wrap; }
+.event-agenda-remove p { flex-basis:100%; }
+.event-detail-v2--sheet .event-detail-tabs { overflow-x:auto;scrollbar-width:thin; }
+.event-detail-v2--sheet .event-detail-tabs > button { flex-shrink:0; }
