@@ -76,22 +76,36 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
       const result=await body.json();
       if (!body.ok || !result.ok) throw new Error(result.error || "Could not save Agenda.");
       setEntry(null);setDeleting(false);
-      setNotice(action==="agenda-delete" ? "Time slot removed." : "Time slot saved. Staffing updated.");
+      setNotice(action==="agenda-delete" ? "Time slot removed." : "Time slot saved.");
       reload(v => v+1);onSaved?.();
     } catch (error) { setRequestError(error.message || "Could not save Agenda."); }
     finally { setBusy(false); }
   }
 
+  async function closeLegacyRequests() {
+    if(!canEdit || !data?.published || busy) return;
+    setBusy(true); setRequestError(""); setNotice("");
+    try {
+      const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({day,action:"portal-unpublish",payload:{}})});
+      const result=await res.json();
+      if(!res.ok || !result.ok) throw new Error(result.error || "Could not stop legacy requests.");
+      setNotice("Legacy shift requests are closed. Existing replies and assignments are preserved.");
+      reload(v=>v+1); onSaved?.();
+    } catch(error) { setRequestError(error.message); }
+    finally { setBusy(false); }
+  }
+
   return <div className="event-agenda">
-    <p>Set the time once, then place the stations that run in that slot. Role counts update Staffing automatically. All times are Cairo time.</p>
+    <p>Set the time once, then place the stations that run in that slot. Daily headcount is planned separately in Staffing. All times are Cairo time.</p>
     <div className="event-agenda-toolbar">
       {!busy && !entry ? <CoverageDay {...{from,to,day}} onDay={next => {setNotice("");setRequestError("");onDay(next);}} /> : <p>Event day · <time>{day}</time></p>}
       {editable && !entry && <button type="button" className="event-agenda-primary" onClick={() => edit(null)}><EventIcon name="plus-circle" /> Add time slot</button>}
     </div>
     {state?.error ? <p role="alert">{state.error} <button type="button" onClick={() => reload(v => v+1)}>Retry</button></p>
       : !data && <p role="status">Loading Agenda…</p>}
-    {data?.published && <p className="event-agenda-note">This day is published. To change the schedule, stop taking requests from Staffing first. <button type="button" onClick={() => onStaffing(day)}>Open Staffing</button></p>}
-    {data?.legacyTargets > 0 && <p className="event-agenda-note">Earlier staffing targets are still in Staffing. To link one here, use its original station, time and role count.</p>}
+    {data?.published && <p className="event-agenda-note">This day uses the old shift-request publication. Stop legacy requests to edit the schedule. {canEdit && <button type="button" disabled={busy} onClick={closeLegacyRequests}>Stop legacy requests</button>}</p>}
+    {data?.legacyTargets > 0 && <p className="event-agenda-note">Earlier shift targets are still saved. To link one here, use its original station, time and role count.</p>}
     {notice && <p role="status">{notice} <button type="button" onClick={() => onStaffing(day)}>View Staffing</button></p>}
     {entry && <form className="event-station-planner__form event-agenda-form" ref={editRef} onSubmit={e => {e.preventDefault();void save("agenda-save");}}>
       <h4>{entry.id ? "Edit time slot" : "Add time slot"}</h4>

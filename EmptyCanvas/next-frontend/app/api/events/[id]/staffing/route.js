@@ -257,6 +257,7 @@ async function handle(request, params, write = false) {
       await rpc(shiftActions.includes(body.action) ? "erp_event_staffing_shifts_write_v1" : "erp_event_staffing_write_v1", { p_event: event.id, p_date: day, p_action: body.action, p_payload: body.payload || {}, p_actor: actor }, { attempts: 1 });
       return json({ ok: true });
     }
+    if (search.get("daily") === "1") return json({ok:true,editable,...await readDailyPlan(event.id,day)});
     if (search.get("coverage") === "1") {
       return json({ ok: true, editable, ...await readDayCoverage(event.id, day) });
     }

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import EventIcon from "./EventIcon";
 import styles from "./EventStaffingDailyPlan.module.css";
-import { STAFFING_ROLES, staffingCoverage } from "../../lib/event-staffing.mjs";
+import { STAFFING_ROLES } from "../../lib/event-staffing.mjs";
 
 const NEW_ROLE = "add-new-role";
 
@@ -16,10 +16,7 @@ export default function EventStaffingDailyPlan({ data, busy, save }) {
   const [message, setMessage] = useState("");
   const roles = [...STAFFING_ROLES, ...(data.dailyRoles || []).map(row => ({ id: `daily:${row.id}`, label: row.label }))];
   const needs = new Map(data.needs.map(row => [row.role, row.needed]));
-  const rows = roles.filter(item => (needs.get(item.id) || 0) > 0).map(item => {
-    const needed = needs.get(item.id);
-    return { ...item, needed, ...staffingCoverage(data.assignments, item.id, needed) };
-  });
+  const rows = roles.filter(item => (needs.get(item.id) || 0) > 0).map(item => ({ ...item, needed:needs.get(item.id) }));
   const canEdit = data.editable && data.dailyRolesReady;
   const isNew = role === NEW_ROLE;
   const valid = role && number !== "" && Number.isInteger(Number(number)) && Number(number) >= (isNew ? 1 : 0)
@@ -55,7 +52,7 @@ export default function EventStaffingDailyPlan({ data, busy, save }) {
     {rows.length === 0 ? <p className={styles.note}>No requirements for this day yet.</p> :
       <ul className={styles.list}>
         {rows.map(item => <li key={item.id}>
-          <div><strong>{item.label}</strong><p>{item.needed} required · {item.confirmed} confirmed · {item.missing} remaining</p></div>
+          <div><strong>{item.label}</strong><p>{item.needed} required</p></div>
           {canEdit && <button type="button" aria-label={`Edit ${item.label} requirement`} disabled={busy} onClick={() => start(item.id)}>Edit</button>}
         </li>)}
       </ul>}

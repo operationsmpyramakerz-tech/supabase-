@@ -16,10 +16,10 @@ test("publish preview and confirmation both use the existing staffing write auth
   assert.doesNotMatch(route,/"portal-publish": "publish"/);
 });
 
-test("publication review is a separate step; no silent confirmation or retry", () => {
+test("legacy review is no longer in Staffing; Agenda owns stopping legacy requests", () => {
   const jsx = read("components/events/EventStaffingPanel.jsx");
-  assert.match(jsx,/setPublishReviewOpen\(true\); \}\}>Review &amp; publish/);
-  assert.match(jsx,/save\("portal-unpublish", \{\}\)/);
+  assert.doesNotMatch(jsx,/portal-publish|portal-unpublish|EventTeamPublishReview/);
+  assert.match(read("components/events/EventAgenda.jsx"),/action:"portal-unpublish"/);
   const review = read("components/events/EventTeamPublishReview.jsx");
   assert.match(review,/onClick=\{publish\}/);
   assert.match(review,/portal-publish", \{ revision: preview.revision \}/);

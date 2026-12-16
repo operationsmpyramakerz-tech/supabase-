@@ -209,7 +209,6 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   initialTab = "overview", canPlanStaffing = false, canAddStation = false, stationNeedsPassword = false, canEditLogistics = false, refreshDetails }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [staffingDay, setStaffingDay] = useState("");
-  const [staffingTarget, setStaffingTarget] = useState(null);
   const [agendaSlot, setAgendaSlot] = useState(null);
   const [budgetVisited, setBudgetVisited] = useState(initialTab === "budget");
   const stationsView = useRef(null);
@@ -271,7 +270,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const stationKeys = new Set(projects.map(project => text(project.title).toLowerCase()));
   const otherGroups = [...groups].filter(([key]) => key && !stationKeys.has(key)).map(([, group]) => group);
   const canPlan = calendarMode && !event.summaryFormat && canPlanStaffing && !event.isArchived && ["submitted", "in_progress"].includes(status);
-  const canEditTarget = canPlan && coverage.data?.editable === true;
+  const canEditTarget = false;
 
   function openAgenda(nextDay, slotId = null) {
     setSelectedDay(nextDay);
@@ -282,7 +281,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   function openStaffing(nextDay, target = null) {
     if (target?.agendaSlotId) return openAgenda(nextDay,target.agendaSlotId);
     setStaffingDay(nextDay);
-    setStaffingTarget(target);
+
     setActiveTab("staffing");
   }
 
@@ -297,7 +296,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
 
   function changeTab(next) {
     if (next !== "staffing") {
-      setStaffingTarget(null);
+
       setStaffingDay("");
     }
     if (next !== "agenda") setAgendaSlot(null);
@@ -356,7 +355,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
         </nav>}
 
         <div className="event-detail-scroll" ref={detailScroll}>
-          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} initialTarget={staffingTarget} onAgenda={full && !event.summaryFormat ? openAgenda : null} onSaved={refreshCoverage} /> : null}
+          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
             {showCoverage && <DetailPanel title="Event Staffing Readiness" icon="user" wide><EventReadiness coverage={overallCoverage}
