@@ -12,8 +12,9 @@ function cairoTime(value) {
   }).format(date) : "";
 }
 
-export default function EventStationPlanner({ event, canAddStation, needsPassword, refreshDetails, onStaffing }) {
+export default function EventStationPlanner({ event, canAddStation, needsPassword, refreshDetails, onStaffing, selectedDay, shiftProject }) {
   const [mode, setMode] = useState("");
+  const [fixedProject, setFixedProject] = useState(null);
   const [catalogue, setCatalogue] = useState(null);
   const [loadVersion, reload] = useState(0);
   const [loadingError, setLoadingError] = useState("");
@@ -35,20 +36,34 @@ export default function EventStationPlanner({ event, canAddStation, needsPasswor
   const [saved, setSaved] = useState(null);
   const formRef = useRef(null);
   const general = mode === "general";
-  const existing = event.projects?.some(row => row.componentId === selected);
+  const existing = Boolean(fixedProject) || event.projects?.some(row => row.componentId === selected);
 
   useEffect(() => {
-    if (mode !== "station" || catalogue) return;
+    if (mode !== "station" || catalogue || fixedProject) return;
     const controller = new AbortController();
     setLoadingError("");
     fetch("/next/api/events/components?activeOnly=1", { cache: "no-store", signal: controller.signal })
       .then(async res => {const source = await res.json(); if (!res.ok) throw new Error(source.error); if (!controller.signal.aborted) setCatalogue((source.components || []).filter(row => row.category === "project" && row.isActive));})
       .catch(e => {if (!controller.signal.aborted) setLoadingError(e.message || "Could not load Event Components.");});
     return () => controller.abort();
-  }, [mode, catalogue, loadVersion]);
+  }, [mode, catalogue, loadVersion, fixedProject]);
+
+  const handledShift = useRef(null);
+  useEffect(() => {
+    if (!canAddStation || !shiftProject || handledShift.current === shiftProject.id || saving) return;
+    handledShift.current = shiftProject.id;
+    setMode("station");
+    setFixedProject(shiftProject.project);
+    setSelected(shiftProject.project.componentId);
+    setDay(shiftProject.day || from);
+    setStart(initialStart); setEnd(initialEnd); setQuantity("1"); setCost("0"); setCounts({});
+    setPassword(""); setError(""); setSaved(null);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: "nearest" }));
+  }, [canAddStation, shiftProject, saving, from, initialStart, initialEnd]);
 
   function open(next) {
-    setMode(next); setSelected(""); setQuantity("1"); setCost("0"); setCounts({});
+    setMode(next); setFixedProject(null); setSelected(""); setQuantity("1"); setCost("0"); setCounts({});
+    setDay(selectedDay || from); setStart(initialStart); setEnd(initialEnd);
     setPassword(""); setError(""); setSaved(null);
     if (next) requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: "nearest" }));
   }
@@ -71,7 +86,7 @@ export default function EventStationPlanner({ event, canAddStation, needsPasswor
       if (!res.ok || !result.ok) throw new Error(result.error || "Could not save the plan.");
       open("");
       setSaved({ day, label: general ? "General Team shift saved." : "Station staffing saved." });
-      void refreshDetails?.();
+      void refreshDetails?.(day);
     } catch (e) { setError(e.message || "Could not save the plan."); }
     finally { setSaving(false); }
   }
@@ -84,9 +99,9 @@ export default function EventStationPlanner({ event, canAddStation, needsPasswor
     </div>
     {saved && <div className="event-station-planner__notice" role="status">{saved.label} <button type="button" onClick={() => onStaffing(saved.day)}>View Staffing</button></div>}
     {mode && <form ref={formRef} onSubmit={save} className="event-station-planner__form">
-      <h4>{general ? "General Team shift" : "Add Station & Staffing"}</h4>
+      <h4>{general ? "General Team shift" : fixedProject ? `Add shift · ${fixedProject.title}` : "Add Station & Staffing"}</h4>
       <p>{general ? "For people covering the whole event, such as organizers or entrance ushers." : "Choose a Project Resource, then set the roles and number of people needed for this shift."}</p>
-      {!general && <>
+      {!general && !fixedProject && <>
         {loadingError && <p role="alert">{loadingError} <button type="button" onClick={() => reload(v => v + 1)}>Retry</button></p>}
         <label>Project Resource<select value={selected} disabled={saving || !catalogue} required onChange={e => {
           const id = e.target.value; setSelected(id);
@@ -109,7 +124,7 @@ export default function EventStationPlanner({ event, canAddStation, needsPasswor
       {!general && needsPassword && <label>Admin password<input type="password" required autoComplete="off" value={password} onChange={e => setPassword(e.target.value)} /></label>}
       {error && <p className="event-station-planner__error" role="alert">{error}</p>}
       <div className="event-station-planner__actions">
-        <button type="submit" className="event-station-planner__primary" disabled={saving || (!general && !catalogue)}>{saving ? "Saving…" : general ? "Save General Team" : "Save Station"}</button>
+        <button type="submit" className="event-station-planner__primary" disabled={saving || (!general && !catalogue && !fixedProject)}>{saving ? "Saving…" : general ? "Save General Team" : fixedProject ? "Save shift" : "Save Station"}</button>
         <button type="button" disabled={saving} onClick={() => open("")}>Cancel</button>
       </div>
     </form>}

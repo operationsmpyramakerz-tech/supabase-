@@ -7,7 +7,8 @@ import { getEvent, hasEventRequestsAdminAccess, listEventComponents } from "../.
 import { rpc, select } from "../../../../../lib/supabase-rest";
 import { assertEventRequestScope } from "../../../../../lib/event-request-scope";
 import { readStationPlan } from "../../../../../lib/event-station-planning.mjs";
-import { validStaffingDay } from "../../../../../lib/event-staffing.mjs";
+import { coverageForDay } from "../../../../../lib/event-staffing-shifts.mjs";
+import { STAFFING_ROLES, validStaffingDay } from "../../../../../lib/event-staffing.mjs";
 import { inviteUrl, renderStaffingInviteEmail, validInviteId } from "../../../../../lib/event-staffing-invite.mjs";
 import { sendStaffingInviteMessage } from "../../../../../lib/users-center-email";
 
@@ -38,6 +39,23 @@ async function readShifts(eventId, day) {
     if (missingSchema(err)) return { ready: false, targets: [], replacements: [] };
     throw err;
   }
+}
+
+async function readDayCoverage(eventId, day) {
+  const shifts = await readShifts(eventId, day);
+  if (!shifts.ready || !shifts.targets.length) return { ready: shifts.ready, slots: [] };
+  const assignments = [];
+  // Use stable pagination and only confirmed responses; never return member data here.
+  const limit = 500;
+  for (let offset = 0; ; offset += limit) {
+    const rows = await select("erp_event_staffing_assignments", {
+      event_id: `eq.${eventId}`, duty_date: `eq.${day}`, response: "eq.confirmed",
+      select: "member_id,role,station,starts_at,ends_at,response", order: "id.asc", limit, offset,
+    });
+    assignments.push(...rows);
+    if (rows.length < limit) break;
+  }
+  return { ready: true, slots: coverageForDay(shifts.targets, assignments, STAFFING_ROLES.map(role => role.id)) };
 }
 
 async function handleInvite(event, day, action, payload, actor) {
@@ -153,6 +171,9 @@ async function handle(request, params, write = false) {
       if (inviteActions.includes(body.action)) return await handleInvite(event, day, body.action, body.payload, actor);
       await rpc(shiftActions.includes(body.action) ? "erp_event_staffing_shifts_write_v1" : "erp_event_staffing_write_v1", { p_event: event.id, p_date: day, p_action: body.action, p_payload: body.payload || {}, p_actor: actor }, { attempts: 1 });
       return json({ ok: true });
+    }
+    if (new URL(request.url).searchParams.get("coverage") === "1") {
+      return json({ ok: true, editable, ...await readDayCoverage(event.id, day) });
     }
     const scope = { event_id: `eq.${event.id}`, duty_date: `eq.${day}` };
     const [needs, assignments, members, shifts, portal] = await Promise.all([

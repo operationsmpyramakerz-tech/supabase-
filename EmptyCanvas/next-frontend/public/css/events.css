@@ -4621,3 +4621,50 @@ body:has(> .event-detail-overlay--sheet) .ops-mobile-dock-quick-open {
   pointer-events: none !important;
 }
 .event-detail-v2--sheet .event-detail-map { margin-top: 8px; }
+
+/* Calendar Details paints its own gesture-safe footer. The shared dock's
+   white pseudo-element would otherwise paint over the last 42px of buttons. */
+@media (max-width: 768px) {
+  body.ops-small-window-open:has(> .event-detail-overlay--sheet)::after {
+    content: none !important;
+  }
+}
+.event-station-coverage-toolbar:empty { display:none; }
+.event-station-coverage-toolbar, .event-readiness { display:grid; gap:8px; padding:8px 2px; }
+.event-station-day { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:.8rem; font-weight:800; }
+.event-station-day input { font:inherit; color:var(--ed-ink); background:var(--ed-soft); border:1px solid var(--ed-border); padding:6px 8px; border-radius:8px; }
+.event-station-coverage-note, .event-readiness p { margin:5px 0; color:var(--ed-muted); font-size:.76rem; line-height:1.45; }
+.event-readiness strong { color:var(--ed-ink); }
+.event-readiness small { color:var(--ed-muted); }
+.event-readiness button, .event-station-coverage-note button,
+.event-detail-v2--sheet .event-station-add-shift {
+  display:inline-flex; width:fit-content; align-items:center; justify-content:center; gap:5px; min-height:36px;
+  color:var(--ed-ink); background:var(--ed-surface); border:1px solid var(--ed-border);
+  padding:5px 9px; border-radius:9px; font-size:.76rem; font-weight:800; cursor:pointer;
+}
+.event-station-shifts { display:grid; gap:6px; }
+.event-station-shift {
+  padding:6px 8px; border:1px solid var(--ed-border); border-radius:10px; background:var(--ed-surface);
+}
+.event-station-shift h5 { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin:0; font-size:.76rem; }
+.event-station-shift h5 small { color:var(--ed-muted); font-weight:500; }
+.event-station-shift svg, .event-station-add-shift svg { width:14px; height:14px; flex:none; }
+.event-station-shift ul { margin:3px 0 0; padding:0; list-style:none; }
+.event-station-shift li {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 7px;
+  padding:4px 0; border-top:1px solid var(--ed-border); font-size:.7rem; overflow-wrap:anywhere;
+}
+.event-station-shift li > :first-child { grid-row:span 2; justify-self:start; font-weight:800; text-align:left; }
+.event-station-shift li > :not(:first-child) { text-align:right; }
+.event-station-shift li button {
+  display:inline-flex; gap:3px; align-items:center; max-width:100%; min-height:36px;
+  padding:4px 5px; border-radius:7px; border:1px solid var(--ed-border);
+  background:var(--ed-soft); color:var(--ed-ink); font:inherit; cursor:pointer;
+}
+.event-station-shift li .is-missing { color:var(--ed-icon-ink); font-weight:850; }
+.event-station-shift li .is-covered { color:#166534; background:#dcfce7; border-radius:6px; padding:2px 4px; justify-self:end; font-weight:850; }
+.event-station-extra-duty + .event-station-extra-duty { margin-top:10px; }
+.event-station-extra-duty h4 { margin:5px 0; }
+@media (max-width: 430px) {
+  .event-detail-v2--sheet .event-project-grid.event-project-grid--staffed { grid-template-columns: minmax(0, 1fr); }
+}

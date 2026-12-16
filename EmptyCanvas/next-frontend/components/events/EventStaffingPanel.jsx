@@ -10,12 +10,12 @@ import { inviteDate, inviteTime } from "../../lib/event-staffing-invite.mjs";
 const nowDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const labels = { pending: "Awaiting reply", confirmed: "Confirmed", declined: "Declined", present: "Present", late: "Late", absent: "Absent", excused: "Excused" };
 
-export default function EventStaffingPanel({ event, initialDay = "" }) {
+export default function EventStaffingPanel({ event, initialDay = "", initialTarget = null, onSaved }) {
   const from = String(event.eventStartDate || "").slice(0, 10);
   const to = String(event.eventEndDate || from).slice(0, 10);
   const endpoint = `/next/api/events/${encodeURIComponent(event.id)}/staffing`;
   const [day, setDay] = useState(() => initialDay && initialDay >= from && initialDay <= to ? initialDay : nowDay() >= from && nowDay() <= to ? nowDay() : from);
-  const [role, setRole] = useState("instructor");
+  const [role, setRole] = useState(initialTarget?.role || "instructor");
   const [view, setView] = useState(null);
   const [version, refresh] = useState(0);
   const [loadError, setLoadError] = useState("");
@@ -45,6 +45,22 @@ export default function EventStaffingPanel({ event, initialDay = "" }) {
   const slots = coverageShifts(data?.shifts?.targets, list, role);
   const replaced = new Set(data?.shifts?.replacements || []);
   const needFor = key => data?.needs?.find(row => row.role === key)?.needed ?? 0;
+
+  const preselectedTarget = useRef(initialTarget);
+  useEffect(() => {
+    const slot = preselectedTarget.current;
+    if (!data || !slot) return;
+    preselectedTarget.current = null;
+    if (day !== slot.day || role !== slot.role || !editable || !shiftReady) return;
+    const current = coverageShifts(data.shifts.targets, [], role).find(row => row.key === slot.key && row.required > 0);
+    if (!current) {
+      setNotice("This shift target changed. Choose the current target below.");
+      return;
+    }
+    setTarget({ locked: true, station: current.station, start: current.start, end: current.end, needed: current.required });
+    requestAnimationFrame(() => editForm.current?.scrollIntoView({ block: "nearest" }));
+  }, [data, day, role, editable, shiftReady]);
+
 
   useEffect(() => {
     if (!day || day < from || day > to) return undefined;
@@ -107,6 +123,7 @@ export default function EventStaffingPanel({ event, initialDay = "" }) {
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error(body.error || "Could not save staffing.");
       setNeeded(null);
+      onSaved?.();
       if (action === "assign" || action === "shift-replace") closeAssign();
       if (action === "shift-target") setTarget(null);
       refresh(n => n + 1);

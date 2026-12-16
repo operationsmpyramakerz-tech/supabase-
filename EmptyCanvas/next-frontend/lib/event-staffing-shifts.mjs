@@ -31,3 +31,34 @@ export function coverageShifts(targets, assignments, role) {
     return { ...slot, confirmed:confirmed.size, pending:pending.size, missing:Math.max(0,slot.required-confirmed.size) };
   }).sort((a,b) => a.start.localeCompare(b.start) || a.station.localeCompare(b.station) || a.end.localeCompare(b.end));
 }
+
+// Keep each shift/role independent: overstaffing one cannot cover another.
+export function coverageForDay(targets, assignments, roles) {
+  return roles.flatMap(role => coverageShifts(targets, assignments, role)
+    .filter(slot => slot.required > 0)
+    .map(({ key, station, start, end, required, confirmed, missing }) => ({
+      key, role, station, start, end, required, confirmed, missing,
+    })));
+}
+
+export function summarizeCoverage(slots) {
+  return slots.reduce((total, slot) => ({
+    required: total.required + slot.required,
+    covered: total.covered + Math.min(slot.confirmed, slot.required),
+    missing: total.missing + slot.missing,
+  }), { required: 0, covered: 0, missing: 0 });
+}
+
+export function groupStationShifts(slots) {
+  const stations = new Map();
+  for (const slot of slots) {
+    const key = slot.station.trim().toLowerCase();
+    if (!stations.has(key)) stations.set(key, { station: slot.station, shifts: new Map() });
+    const shifts = stations.get(key).shifts;
+    if (!shifts.has(slot.key)) shifts.set(slot.key, { key: slot.key, start: slot.start, end: slot.end, roles: [] });
+    shifts.get(slot.key).roles.push(slot);
+  }
+  return new Map([...stations].map(([key, { station, shifts }]) => [key, {
+    station, shifts: [...shifts.values()].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)),
+  }]));
+}
