@@ -208,6 +208,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const [staffingTarget, setStaffingTarget] = useState(null);
   const [shiftProject, setShiftProject] = useState(null);
   const nextShiftId = useRef(0);
+  const stationsView = useRef(null);
   const [statusOpen, setStatusOpen] = useState(false);
   const [viewportStyle, setViewportStyle] = useState(null);
   useEffect(() => {
@@ -252,7 +253,12 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const [selectedDay, setSelectedDay] = useState(from);
   const day = selectedDay >= from && selectedDay <= to ? selectedDay : from;
   const showCoverage = full && showStaffing && !event.summaryFormat && Boolean(from);
-  const coverage = useStationCoverage({ enabled: showCoverage && ["projects", "overview"].includes(tab), eventId: event.id, day });
+  const coverage = useStationCoverage({ enabled: showCoverage && tab === "projects", eventId: event.id, day });
+  const overallCoverage = useStationCoverage({ enabled: showCoverage && tab === "overview", eventId: event.id, wholeEvent: true });
+  function refreshCoverage() {
+    coverage.refresh();
+    overallCoverage.refresh();
+  }
   const groups = groupStationShifts(coverage.data?.slots || []);
   const stationKeys = new Set(projects.map(project => text(project.title).toLowerCase()));
   const otherGroups = [...groups].filter(([key]) => key && !stationKeys.has(key)).map(([, group]) => group);
@@ -263,6 +269,15 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
     setStaffingDay(nextDay);
     setStaffingTarget(target);
     setActiveTab("staffing");
+  }
+
+  function openStationsDay(nextDay) {
+    setSelectedDay(nextDay);
+    changeTab("projects");
+    requestAnimationFrame(() => {
+      stationsView.current?.focus({ preventScroll: true });
+      stationsView.current?.scrollIntoView({ block: "start" });
+    });
   }
 
   function changeTab(next) {
@@ -324,21 +339,21 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
         </nav>}
 
         <div className="event-detail-scroll" key={tab}>
-          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} initialTarget={staffingTarget} onSaved={coverage.refresh} /> : null}
+          {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} initialTarget={staffingTarget} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
+            {showCoverage && <DetailPanel title="Event Staffing Readiness" icon="user" wide><EventReadiness coverage={overallCoverage}
+              day={day} onStations={openStationsDay} /></DetailPanel>}
             {(full || calendarMode) && <DetailPanel title={calendarMode ? "Organization & Contacts" : "Contact Information"} icon="user"><div className="event-detail-fields">
               {calendarMode && <><DetailField label="School / Organization" icon="building" value={event.organizationName} /><DetailField label="Governorate" icon="map-pin" value={event.governorate} /></>}
               {full && <>
               <DetailField label="Contact person" icon={calendarMode ? "user" : undefined} value={event.contactPerson} /><DetailField label="Phone" icon={calendarMode ? "phone" : undefined} value={event.contactPhone} /><DetailField label="Email" icon={calendarMode ? "mail" : undefined} value={event.contactEmail} /><DetailField label="Requested by" icon={calendarMode ? "user" : undefined} value={event.requesterName} /><DetailField label="Created" icon={calendarMode ? "calendar" : undefined} wide={calendarMode} value={formatDateTime(event.createdAt)} />
               </>}
             </div>{calendarMode && mapUrl && <a className="event-detail-map" href={mapUrl} target="_blank" rel="noreferrer">Open map location <EventIcon name="external-link" /></a>}</DetailPanel>}
-            {showCoverage && <DetailPanel title="Staffing readiness" icon="user"><EventReadiness coverage={coverage}
-              from={from} to={to} day={day} onDay={setSelectedDay} onStations={() => changeTab("projects")} /></DetailPanel>}
             {!calendarMode && venuePanel()}
             {full && <><DetailPanel title="Target Audience" icon="user"><p className="event-detail-note">{text(event.audience) || "—"}</p></DetailPanel><DetailPanel title="Operations Notes" icon="file-text"><p className="event-detail-note">{text(event.operationsNotes) || "—"}</p></DetailPanel></>}
           </div>}
-          {full && tab === "projects" && <div className="event-detail-layout">
+          {full && tab === "projects" && <div className="event-detail-layout" ref={stationsView} tabIndex={calendarMode ? -1 : undefined} aria-label={calendarMode ? "Stations for selected day" : undefined}>
             <DetailPanel title={calendarMode ? `Stations (${projects.length})` : `Projects (${projects.length})`} icon="box" wide>
               {showCoverage && <div className="event-station-coverage-toolbar">
                 <CoverageDay {...{ from, to, day }} onDay={setSelectedDay} />
@@ -346,7 +361,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
               </div>}
               {canPlan && <EventStationPlanner event={event} canAddStation={canAddStation} needsPassword={stationNeedsPassword}
                 selectedDay={day} shiftProject={shiftProject} onStaffing={openStaffing}
-                refreshDetails={savedDay => { setSelectedDay(savedDay); coverage.refresh(); void refreshDetails?.(); }} />}
+                refreshDetails={savedDay => { setSelectedDay(savedDay); refreshCoverage(); void refreshDetails?.(); }} />}
               {calendarMode ? <ProjectResourceCards projects={projects} groups={groups} showCoverage={coverage.data?.ready === true}
                 day={day} canEditTarget={canEditTarget} onTarget={slot => openStaffing(day, slot)}
                 onAddShift={canPlan && canAddStation ? project => setShiftProject({ project, day, id: ++nextShiftId.current }) : null}

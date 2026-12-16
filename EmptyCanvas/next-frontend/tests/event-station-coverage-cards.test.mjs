@@ -39,7 +39,7 @@ test("calendar detail suppresses white navigation paint only while its own foote
 
 test("compact staffing read sits after staffing gates and within the event date check", () => {
   const js = readFileSync(new URL("../app/api/events/[id]/staffing/route.js", import.meta.url), "utf8");
-  const endpoint = js.indexOf('searchParams.get("coverage")');
+  const endpoint = js.indexOf('search.get("coverage")');
   for (const check of ['"events.calendar.view", "events.team.view"', 'day < from || day > to']) {
     assert.ok(js.indexOf(check) >= 0 && js.indexOf(check) < endpoint);
   }

@@ -2,19 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { STAFFING_ROLES } from "../../lib/event-staffing.mjs";
-import { summarizeCoverage } from "../../lib/event-staffing-shifts.mjs";
+import { eventStaffingReadiness } from "../../lib/event-staffing-readiness.mjs";
 import EventIcon from "./EventIcon";
 
 const roleLabels = new Map(STAFFING_ROLES.map(role => [role.id, role.label]));
 
-export function useStationCoverage({ enabled, eventId, day }) {
+export function useStationCoverage({ enabled, eventId, day, wholeEvent = false }) {
   const [state, setState] = useState(null);
   const [version, setVersion] = useState(0);
-  const key = JSON.stringify([eventId, day, version]);
+  const query = wholeEvent ? "coverage=event" : day ? `day=${encodeURIComponent(day)}&coverage=1` : "";
+  const key = JSON.stringify([eventId, query, version]);
   useEffect(() => {
-    if (!enabled || !day) return;
+    if (!enabled || !query) return;
     const controller = new AbortController();
-    fetch(`/next/api/events/${encodeURIComponent(eventId)}/staffing?day=${encodeURIComponent(day)}&coverage=1`,
+    fetch(`/next/api/events/${encodeURIComponent(eventId)}/staffing?${query}`,
       { cache: "no-store", signal: controller.signal })
       .then(async response => {
         const result = await response.json();
@@ -23,7 +24,7 @@ export function useStationCoverage({ enabled, eventId, day }) {
       })
       .catch(error => { if (!controller.signal.aborted) setState({ key, error: error.message || "Could not load staffing coverage." }); });
     return () => controller.abort();
-  }, [enabled, eventId, day, key]);
+  }, [enabled, eventId, query, key]);
   return { ...(state?.key === key ? state : {}), refresh: () => setVersion(value => value + 1) };
 }
 
@@ -59,15 +60,48 @@ export function StationShifts({ group, day, canEdit, onEdit }) {
   </section>)}</div>;
 }
 
-export function EventReadiness({ coverage, from, to, day, onDay, onStations }) {
-  const totals = summarizeCoverage(coverage.data?.slots || []);
-  return <div className="event-readiness">
-    <CoverageDay {...{ from, to, day, onDay }} />
+const dayFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const formatDay = day => dayFormatter.format(new Date(`${day}T00:00:00Z`));
+
+export function EventReadiness({ coverage, day, onStations }) {
+  const summary = coverage.data?.ready ? eventStaffingReadiness(coverage.data) : null;
+  const unplanned = summary ? summary.dayCount - summary.plannedDays : 0;
+  return <div className="event-readiness event-readiness--whole">
     <CoverageFeedback coverage={coverage} />
-    {coverage.data?.ready && <>
-      <p>{totals.required ? <><strong>{totals.covered} / {totals.required}</strong> positions covered · <strong>{totals.missing} missing</strong></> : "No staffing targets for this day."}</p>
-      <small>Only confirmed members count. This doesn’t change the event status.</small>
+    {summary && <>
+      <div className="event-readiness-metrics">
+        <div><strong>{summary.covered} / {summary.required}</strong><small>Positions covered</small></div>
+        <div className={summary.missing ? "is-missing" : ""}><strong>{summary.missing}</strong><small>Positions missing</small></div>
+        <div><strong>{summary.plannedDays} / {summary.dayCount}</strong><small>Days with targets</small></div>
+      </div>
+      {unplanned > 0 && <p className="event-readiness-warning">{unplanned === 1 ? "1 day has" : `${unplanned} days have`} no staffing targets yet. Those days aren’t counted as covered.</p>}
+      <div className="event-readiness-days">
+        {summary.timeline.map(entry => entry.unplanned
+          ? <article className="event-readiness-day" key={entry.from}>
+            <div className="event-readiness-day-heading">
+              <strong><time dateTime={entry.from}>{formatDay(entry.from)}</time>{entry.count > 1 && <> to <time dateTime={entry.to}>{formatDay(entry.to)}</time></>}</strong>
+              <span className="event-readiness-badge">Not planned</span>
+            </div>
+            <button type="button" onClick={() => onStations(entry.from)} aria-label={`Open Stations for ${formatDay(entry.from)}`}>Open Stations</button>
+          </article>
+          : <article className="event-readiness-day" key={entry.day}>
+            <div className="event-readiness-day-heading">
+              <strong><time dateTime={entry.day}>{formatDay(entry.day)}</time></strong>
+              <span className={`event-readiness-badge ${entry.missing ? "is-missing" : "is-covered"}`}>{entry.missing ? `${entry.missing} missing` : "Targets covered"}</span>
+            </div>
+            {entry.missing > 0 && <ul className="event-readiness-shortages" aria-label="Staffing shortages">
+              {entry.stations.filter(station => station.missing).map(station => <li key={station.key}>
+                <strong>{station.name || "General Team"}</strong>
+                <span>{station.roles.filter(role => role.missing).map(role => `${roleLabels.get(role.role) || role.role}: ${role.missing} missing`).join(" · ")}</span>
+              </li>)}
+            </ul>}
+            <button type="button" onClick={() => onStations(entry.day)} aria-label={`Open Stations for ${formatDay(entry.day)}`}>Open Stations</button>
+          </article>)}
+      </div>
+      <small>Only confirmed members count. Staffing coverage is separate from event confirmation.</small>
+      <button type="button" onClick={coverage.refresh}>Refresh coverage</button>
     </>}
-    <button type="button" onClick={onStations}>View Stations</button>
+    {!summary && !coverage.error && coverage.data?.ready && <p>No valid event dates for this summary.</p>}
+    {!summary && day && <button type="button" onClick={() => onStations(day)}>View Stations</button>}
   </div>;
 }

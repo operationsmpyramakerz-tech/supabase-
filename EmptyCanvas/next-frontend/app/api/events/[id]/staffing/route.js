@@ -117,11 +117,22 @@ async function handle(request, params, write = false) {
   if (write && !canManage) return error("Event Calendar edit access is required.", 403);
   const id = (await params)?.id;
   const body = write ? await request.json().catch(() => null) : null;
-  const day = write ? body?.day : new URL(request.url).searchParams.get("day");
-  if (!validStaffingDay(day)) return error("Choose a valid event date.", 400);
+  const search = write ? null : new URL(request.url).searchParams;
+  const wholeEvent = search?.get("coverage") === "event";
+  const day = write ? body?.day : search.get("day");
+  if (!wholeEvent && !validStaffingDay(day)) return error("Choose a valid event date.", 400);
   try {
     const event = await getEvent(id);
     if (!event) return error("Event not found.", 404);
+    if (wholeEvent) {
+      const requests = await getDirectAccountGate(["Event Requests"]);
+      if (!requests.ok) return error(requests.error || "Event Requests access is required.", requests.status || 403);
+      const access = featureGate(requests, "events.requests.view");
+      if (!access.ok) return error(access.error || "Event Requests access is required.", access.status || 403);
+      await assertEventRequestScope(requests.account, "events.requests.view", event);
+      const coverage = await rpc("erp_event_staffing_readiness_v1", { p_event: event.id }, { attempts: 1 });
+      return coverage ? json({ ...coverage, ok: true, ready: true }) : error("Event not found.", 404);
+    }
     const from = String(event.eventStartDate || "").slice(0, 10);
     const to = String(event.eventEndDate || event.eventStartDate || "").slice(0, 10);
     if (!from || day < from || day > to) return error("Pick a date within the event.", 400);
@@ -172,7 +183,7 @@ async function handle(request, params, write = false) {
       await rpc(shiftActions.includes(body.action) ? "erp_event_staffing_shifts_write_v1" : "erp_event_staffing_write_v1", { p_event: event.id, p_date: day, p_action: body.action, p_payload: body.payload || {}, p_actor: actor }, { attempts: 1 });
       return json({ ok: true });
     }
-    if (new URL(request.url).searchParams.get("coverage") === "1") {
+    if (search.get("coverage") === "1") {
       return json({ ok: true, editable, ...await readDayCoverage(event.id, day) });
     }
     const scope = { event_id: `eq.${event.id}`, duty_date: `eq.${day}` };
@@ -189,6 +200,8 @@ async function handle(request, params, write = false) {
     return json({ ok: true, editable, needs, assignments, members, invitations, shifts, portal });
   } catch (err) {
     const code = err?.details?.code || err?.code;
+    if (wholeEvent && missingSchema(err)) return error("Apply the Event Staffing Readiness SQL update first.", 503);
+    if (wholeEvent && [403, 404, 503].includes(err?.status)) return error(err.message, err.status);
     if (planActions.includes(body?.action) && Number(err?.status) >= 400 && Number(err?.status) < 500 && !missingSchema(err) && !Object.hasOwn(errorStatus, code)) return error(err.message, err.status);
     if (Object.hasOwn(errorStatus, code)) return error(err.message, errorStatus[code]);
     if (missingSchema(err) && planActions.includes(body?.action)) return error("Apply the Event Station Planning SQL update first.", 503);
