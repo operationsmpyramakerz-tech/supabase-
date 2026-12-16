@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
 import EventTeamPublishReview from "./EventTeamPublishReview";
-import { STAFFING_ROLES, STAFFING_ATTENDANCE, staffingCoverage } from "../../lib/event-staffing.mjs";
+import EventStaffingDailyPlan from "./EventStaffingDailyPlan";
+import { STAFFING_ROLES, STAFFING_ATTENDANCE } from "../../lib/event-staffing.mjs";
 
 import { coverageShifts } from "../../lib/event-staffing-shifts.mjs";
 import { inviteDate, inviteTime } from "../../lib/event-staffing-invite.mjs";
@@ -27,7 +28,6 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
   const [notice, setNotice] = useState("");
   const [publishReviewOpen, setPublishReviewOpen] = useState(false);
   const dialog = useRef(null);
-  const [needed, setNeeded] = useState(null);
   const [assign, setAssign] = useState(false);
   const [assignmentMode, setAssignmentMode] = useState(null);
   const [target, setTarget] = useState(null);
@@ -46,7 +46,6 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
   const shiftReady = data?.shifts?.ready === true;
   const slots = coverageShifts(data?.shifts?.targets, list, role);
   const replaced = new Set(data?.shifts?.replacements || []);
-  const needFor = key => data?.needs?.find(row => row.role === key)?.needed ?? 0;
 
   const preselectedTarget = useRef(initialTarget);
   useEffect(() => {
@@ -78,12 +77,12 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
   }, [endpoint, day, version, assign, from, to]);
 
   useEffect(() => {
-    if (!watchReplies || assign || busy || invitation || target || publishReviewOpen || needed !== null) return undefined;
+    if (!watchReplies || assign || busy || invitation || target || publishReviewOpen) return undefined;
     const check = () => { if (!document.hidden) refresh(n => n + 1); };
     const timer = setInterval(check, 30000);
     window.addEventListener("focus", check);
     return () => { clearInterval(timer); window.removeEventListener("focus", check); };
-  }, [watchReplies, assign, busy, invitation, target, publishReviewOpen, needed]);
+  }, [watchReplies, assign, busy, invitation, target, publishReviewOpen]);
 
   useEffect(() => {
     if (invitation && dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -124,12 +123,17 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
         body: JSON.stringify({ action, day, payload }) });
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error(body.error || "Could not save staffing.");
-      setNeeded(null);
       onSaved?.();
       if (action === "assign" || action === "shift-replace") closeAssign();
       if (action === "shift-target") setTarget(null);
+      if (action === "daily-plan") {
+        setView(current => current?.day === day ? {
+          ...current, data: { ...current.data, needs: body.needs, dailyRoles: body.dailyRoles },
+        } : current);
+      }
       refresh(n => n + 1);
-    } catch (err) { setSaveError(err.message || "Could not save staffing."); }
+      return true;
+    } catch (err) { setSaveError(err.message || "Could not save staffing."); return false; }
     finally { setBusy(false); }
   }
 
@@ -160,7 +164,7 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
     scrollToForm();
   }
   function changeRole(key) {
-    setRole(key); setNeeded(null); closeAssign(); setTarget(null); setSaveError(""); setNotice("");
+    setRole(key); closeAssign(); setTarget(null); setSaveError(""); setNotice("");
   }
   const needle = search.trim().toLowerCase();
   const candidates = (data?.members || []).filter(member => member.id !== assignmentMode?.declined?.member_id
@@ -176,7 +180,7 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
     <div className="event-staffing-top">
       <div><h3>Team coverage</h3><p>Only confirmed members count toward the target.</p></div>
       <label>Event day<input type="date" min={from} max={to} value={day} disabled={busy}
-        onChange={e => { const value = e.target.value; if (value && value >= from && value <= to) { setDay(value); setNeeded(null); closeAssign(); setTarget(null); setSaveError(""); setNotice(""); } }} /></label>
+        onChange={e => { const value = e.target.value; if (value && value >= from && value <= to) { setDay(value); closeAssign(); setTarget(null); setSaveError(""); setNotice(""); } }} /></label>
     </div>
 
     {loadError ? <div className="event-staffing-error" role="alert">{loadError} <button type="button" onClick={() => refresh(n => n + 1)}>Retry</button></div> : null}
@@ -184,17 +188,7 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
     {saveError ? <div className="event-staffing-error" role="alert">{saveError} <button type="button" onClick={() => { setSaveError(""); refresh(n => n + 1); }}>Refresh</button></div> : null}
     {!data && !loadError ? <p className="event-staffing-empty" role="status">Loading staffing…</p> : null}
     {data ? <>
-      <div className="event-staffing-roles" role="group" aria-label="Staffing roles">
-        {STAFFING_ROLES.map(item => {
-          const target = needFor(item.id);
-          const counts = staffingCoverage(list, item.id, target);
-          return <button type="button" key={item.id} aria-pressed={role === item.id} disabled={busy} onClick={() => changeRole(item.id)}>
-            <span>{item.label}</span>
-            <strong>{counts.confirmed}{target ? <small> / {target}</small> : null}</strong>
-            <span>{target ? "Day target" : "Confirmed"}</span>
-          </button>;
-        })}
-      </div>
+      <EventStaffingDailyPlan key={day} data={data} busy={busy} save={save} />
       {editable && data.portal ? <details className="event-staffing-day-target">
         <summary>Member portal · Join requests ({data.portal.requests.filter(row => row.status === "pending").length})</summary>
         <div className="event-staffing-assign">
@@ -214,6 +208,12 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
           {!data.portal.requests.length ? <small>No join requests yet.</small> : null}
         </div>
       </details> : null}
+      <div className="event-staffing-top">
+        <div><h3>Shift staffing</h3><p>Existing shift assignments and attendance.</p></div>
+        <label>Shift role<select value={role} disabled={busy} onChange={e => changeRole(e.target.value)}>
+          {STAFFING_ROLES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select></label>
+      </div>
       {!editable ? <p className="event-staffing-note">View only</p> : <>
         <div className="event-staffing-controls">
           {onAgenda ? <button type="button" disabled={busy} onClick={() => onAgenda(day)}><EventIcon name="clock" /> Plan in Agenda</button> : null}
@@ -222,13 +222,6 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
           </button>
         </div>
         {!shiftReady ? <p className="event-staffing-note">Apply the Shift Coverage SQL update to manage shift targets.</p> : null}
-        <details className="event-staffing-day-target"><summary>Optional day target</summary>
-          <form onSubmit={e => { e.preventDefault(); save("need", { role, needed: Number(needed ?? needFor(role)) }); }}>
-            <label>Required for the day<input aria-label="Required count" type="number" min="0" max="100" required disabled={busy}
-              value={needed ?? needFor(role)} onChange={e => setNeeded(e.target.value)} /></label>
-            <button type="submit" disabled={busy || needed === null || needed === ""}>Save day target</button>
-          </form>
-        </details>
       </>}
       {editable && target ? <form ref={editForm} className="event-staffing-assign"
         onSubmit={e => { e.preventDefault(); save("shift-target", { role, station: target.station, start: target.start, end: target.end, needed: Number(target.needed) }); }}>

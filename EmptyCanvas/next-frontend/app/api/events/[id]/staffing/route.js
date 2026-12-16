@@ -26,6 +26,17 @@ const planActions = ["station-plan", "general-team-plan", "station-add"];
 const agendaActions = ["agenda-save", "agenda-delete"];
 const portalActions = { "portal-unpublish": "unpublish", "portal-accept": "accept", "portal-decline": "decline" };
 const publicationActions = ["portal-preview", "portal-publish"];
+const dailyPlanAction = "daily-plan";
+
+async function readDailyPlan(eventId, day) {
+  const [needs, roles] = await Promise.all([
+    select("erp_event_staffing_needs", { event_id: `eq.${eventId}`, duty_date: `eq.${day}`, select: "role,needed" }),
+    select("erp_event_staffing_daily_roles", { event_id: `eq.${eventId}`, select: "id,label", order: "label.asc,id.asc", limit: "50" })
+      .catch(err => { if (missingSchema(err)) return null; throw err; }),
+  ]);
+  return { needs, dailyRoles: roles || [], dailyRolesReady: roles !== null };
+}
+
 async function readPortal(eventId, day, editable) {
   if (!editable) return null;
   try { return await rpc("erp_event_team_portal_admin_read_v1", { p_event: eventId, p_day: day }, { attempts: 1 }); }
@@ -165,12 +176,26 @@ async function handle(request, params, write = false) {
     }
     if (write) {
       if (!editable) return error("This event is read-only.", 409);
-      if (![...inviteActions, ...shiftActions, ...planActions, ...publicationActions, ...Object.keys(portalActions), "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
+      if (![...inviteActions, ...shiftActions, ...planActions, ...publicationActions, ...Object.keys(portalActions), dailyPlanAction, "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
       const actor = String(gate.memberId || gate.account.userSupabaseId || gate.account.teamMemberId || gate.account.id || "").slice(0, 120);
       if (!actor) return error("Your account is missing an identifier.", 403);
-      if ([...inviteActions, ...shiftActions, ...planActions, ...publicationActions, ...Object.keys(portalActions)].includes(body.action)
+      if ([...inviteActions, ...shiftActions, ...planActions, ...publicationActions, ...Object.keys(portalActions), dailyPlanAction].includes(body.action)
         && (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site"))
         return error("Invalid staffing request.", 400);
+      if (body.action === dailyPlanAction) {
+        const { role, label, needed, expected } = body.payload || {};
+        if (!Number.isInteger(needed) || needed < 0 || needed > 100 ||
+          (expected !== null && (!Number.isInteger(expected) || expected < 0 || expected > 100)) ||
+          !(typeof role === "string" && role.length <= 42 && label === null ||
+            role === null && typeof label === "string" && label.length <= 48)) {
+          return error("Pick a role and enter a whole number from 0 to 100.", 400);
+        }
+        await rpc("erp_event_staffing_daily_plan_v1", {
+          p_event: event.id, p_day: day, p_role: role, p_label: label,
+          p_needed: needed, p_expected: expected, p_actor: actor,
+        }, { attempts: 1 });
+        return json({ ok: true, ...await readDailyPlan(event.id, day) });
+      }
       if (planActions.includes(body.action)) {
         const general = body.action === "general-team-plan";
         const unscheduled = body.action === "station-add";
@@ -236,8 +261,8 @@ async function handle(request, params, write = false) {
       return json({ ok: true, editable, ...await readDayCoverage(event.id, day) });
     }
     const scope = { event_id: `eq.${event.id}`, duty_date: `eq.${day}` };
-    const [needs, assignments, members, shifts, portal] = await Promise.all([
-      select("erp_event_staffing_needs", { ...scope, select: "role,needed" }),
+    const [plan, assignments, members, shifts, portal] = await Promise.all([
+      readDailyPlan(event.id, day),
       select("erp_event_staffing_assignments", { ...scope, select: "id,member_id,member_name,role,station,starts_at,ends_at,response,attendance", order: "starts_at.asc,member_name.asc,id.asc", limit: "1000" }),
       editable && new URL(request.url).searchParams.get("directory") === "1"
         ? select(String(process.env.SUPABASE_EVENT_TEAM_TABLE || "event_team_members").trim(), { select: "id,name,governorate,station", is_active: "eq.true", order: "name.asc", limit: "5000" })
@@ -246,7 +271,7 @@ async function handle(request, params, write = false) {
       readPortal(event.id, day, editable),
     ]);
     const invitations = editable ? await inviteSummaries(assignments) : [];
-    return json({ ok: true, editable, needs, assignments, members, invitations, shifts, portal });
+    return json({ ok: true, editable, ...plan, assignments, members, invitations, shifts, portal });
   } catch (err) {
     const code = err?.details?.code || err?.code;
     if ((agenda || agendaActions.includes(body?.action) || body?.action === "station-add") && missingSchema(err))
@@ -257,6 +282,7 @@ async function handle(request, params, write = false) {
     if (wholeEvent && [403, 404, 503].includes(err?.status)) return error(err.message, err.status);
     if (planActions.includes(body?.action) && Number(err?.status) >= 400 && Number(err?.status) < 500 && !missingSchema(err) && !Object.hasOwn(errorStatus, code)) return error(err.message, err.status);
     if (Object.hasOwn(errorStatus, code)) return error(err.message, errorStatus[code]);
+    if (missingSchema(err) && body?.action === dailyPlanAction) return error("Apply the Daily Staffing SQL update first.", 503);
     if (missingSchema(err) && planActions.includes(body?.action)) return error("Apply the Event Station Planning SQL update first.", 503);
     if (missingSchema(err) && publicationActions.includes(body?.action)) return error("Apply the Event Team Publication Review SQL update first.", 503);
     if (missingSchema(err)) return error(Object.hasOwn(portalActions, body?.action) ? "Run the Event Team Member Portal SQL update first." : inviteActions.includes(body?.action) ? "Run the Staffing Invitations SQL update first." : shiftActions.includes(body?.action) ? "Run the Shift Coverage SQL update first." : "Staffing setup is required. Run the Staffing SQL update first.", 503);
