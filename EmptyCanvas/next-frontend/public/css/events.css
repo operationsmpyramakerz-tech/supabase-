@@ -4750,3 +4750,39 @@ body:has(> .event-detail-overlay--sheet) .ops-mobile-dock-quick-open {
 .event-agenda-remove p { flex-basis:100%; }
 .event-detail-v2--sheet .event-detail-tabs { overflow-x:auto;scrollbar-width:thin; }
 .event-detail-v2--sheet .event-detail-tabs > button { flex-shrink:0; }
+
+/* Event Budget: same visual language as the mobile Event Details sheet. */
+.event-budget { display:grid; gap:14px; min-width:0; }
+.event-budget-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.event-budget-summary > div,.event-budget-form,.event-budget-list > li {
+  min-width:0; border:1px solid #e2e5ec; border-radius:14px; padding:12px; background:#f7f8fa;
+}
+.event-budget-summary > div { display:grid; align-content:start; gap:4px; }
+.event-budget-summary strong,.event-budget-list strong,.event-budget-amounts b { color:#151515; overflow-wrap:anywhere; }
+.event-budget-summary strong { font-size:clamp(12px,3vw,17px); }
+.event-budget-summary .event-budget-over,.event-budget-error { color:#a01d1d; }
+.event-budget-summary span,.event-budget-summary small,.event-budget-list small,.event-budget-amounts span,.event-budget-note {
+  font-size:12px; color:#475569;
+}
+.event-budget-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.event-budget button { display:inline-flex; gap:5px; align-items:center; justify-content:center; min-height:40px; padding:7px 11px; border:1px solid #d7dae2; border-radius:10px; font-size:13px; font-weight:700; background:#fff; color:#151515; }
+.event-budget button svg { width:16px;height:16px; flex:none; }
+.event-budget button:disabled { opacity:.55; cursor:not-allowed; }
+.event-budget .event-budget-primary { background:#151515; color:#fff; border-color:#151515; }
+.event-budget .event-budget-danger { color:#a01d1d; border-color:#edc8c8; }
+.event-budget-form { display:grid; gap:10px; scroll-margin:8px; }
+.event-budget-form label { display:grid; gap:4px; min-width:0; font-size:13px; font-weight:700; color:#151515; }
+.event-budget-form input,.event-budget-form select {
+  min-width:0; width:100%; box-sizing:border-box; height:43px; padding:6px 8px; border:1px solid #cfd4df;
+  border-radius:9px; background:#fff; color:#171717; font-size:16px;
+}
+.event-budget-amounts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.event-budget-amounts > div { display:grid; gap:3px; }
+.event-budget-list { list-style:none; padding:0; margin:0; display:grid; gap:8px; }
+.event-budget-list > li { display:grid; gap:6px; border-inline-start:3px solid #ea7615; background:#fff; }
+.event-budget-list small { font-weight:700; }
+.event-budget-list b { font-size:13px; }
+.event-budget-note,.event-budget-empty { margin:0; }
+.event-budget-empty { text-align:center; padding:18px 8px; border:1px dashed #d7dae2; border-radius:12px; }
+.event-budget-error { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px; border:1px solid #edc8c8; border-radius:10px; background:#fff8f8; }
+@media (max-width:360px) { .event-budget-summary { gap:4px; } .event-budget-summary > div { padding:7px; } }

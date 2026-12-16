@@ -7,6 +7,7 @@ import { groupStationShifts } from "../../lib/event-staffing-shifts.mjs";
 import { CoverageDay, CoverageFeedback, EventReadiness, StationShifts, useStationCoverage } from "./EventStationCoverage";
 import EventStationPlanner from "./EventStationPlanner";
 import EventAgenda from "./EventAgenda";
+import EventBudget from "./EventBudget";
 import EventStaffingPanel from "./EventStaffingPanel";
 import EventStaffingPayouts from "./EventStaffingPayouts";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
@@ -210,7 +211,9 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const [staffingDay, setStaffingDay] = useState("");
   const [staffingTarget, setStaffingTarget] = useState(null);
   const [agendaSlot, setAgendaSlot] = useState(null);
+  const [budgetVisited, setBudgetVisited] = useState(initialTab === "budget");
   const stationsView = useRef(null);
+  const detailScroll = useRef(null);
   const [statusOpen, setStatusOpen] = useState(false);
   const [viewportStyle, setViewportStyle] = useState(null);
   useEffect(() => {
@@ -232,11 +235,13 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const showStaffing = calendarMode && canViewStaffing;
   const showPayouts = calendarMode && canViewPayouts;
   const defaultTabs = full ? DETAIL_TABS : DETAIL_TABS.filter(item => item.id === "overview");
+  const hasBudget = calendarMode && full && !event.summaryFormat;
   const tabs = [defaultTabs[0],
     ...(showStaffing ? [{ id: "staffing", label: "Staffing", icon: "user" }] : []),
     ...(showPayouts ? [{ id: "payouts", label: "Payouts", icon: "file-text" }] : []),
-    ...defaultTabs.slice(1).flatMap(item => item.id === "projects" && calendarMode && showStaffing && !event.summaryFormat
-      ? [item, { id:"agenda",label:"Agenda",icon:"clock" }] : [item])];
+    ...defaultTabs.slice(1).flatMap(item => item.id === "projects" && hasBudget
+      ? [item, ...(showStaffing ? [{ id:"agenda",label:"Agenda",icon:"clock" }] : []),
+        {id:"budget",label:"Budget",icon:"credit-card"}] : [item])];
   const tab = tabs.some(item => item.id === activeTab) ? activeTab : "overview";
   const mapUrl = full ? safeUrl(event.locationUrl) : "";
   const utilities = [event.requiresPower && "Power points", event.requiresInternet && "Internet", event.requiresSoundSystem && "Sound system"].filter(Boolean).join(" · ") || "No special utilities selected";
@@ -296,6 +301,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
       setStaffingDay("");
     }
     if (next !== "agenda") setAgendaSlot(null);
+    if (next === "budget") setBudgetVisited(true);
+    if (next !== tab && detailScroll.current) detailScroll.current.scrollTop = 0;
     setActiveTab(next);
   }
 
@@ -348,7 +355,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {tabs.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => changeTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : calendarMode && item.id === "projects" ? "Stations" : calendarMode && item.id === "logistics" ? "Logistics" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
         </nav>}
 
-        <div className="event-detail-scroll" key={tab}>
+        <div className="event-detail-scroll" ref={detailScroll}>
           {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} initialTarget={staffingTarget} onAgenda={full && !event.summaryFormat ? openAgenda : null} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
@@ -388,6 +395,9 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
               </section>)}
             </DetailPanel>}
           </div>}
+          {hasBudget && budgetVisited && <div className="event-detail-layout" style={tab === "budget" ? undefined : {display:"none"}}><DetailPanel title="Event Budget" icon="credit-card" wide>
+            <EventBudget event={event} />
+          </DetailPanel></div>}
           {tab === "agenda" && <div className="event-detail-layout"><DetailPanel title="Agenda" icon="clock" wide>
             <EventAgenda event={event} {...{from,to,day}} onDay={setSelectedDay} canEdit={canPlan && canAddStation}
               initialSlot={agendaSlot} onStaffing={openStaffing} onSaved={refreshCoverage} />
