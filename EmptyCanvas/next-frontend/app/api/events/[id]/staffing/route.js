@@ -23,7 +23,8 @@ const missingSchema = err => ["42P01","42883","PGRST202","PGRST205"].includes(er
 const inviteActions = ["invite-review", "invite-send"];
 const shiftActions = ["shift-target", "shift-replace"];
 const planActions = ["station-plan", "general-team-plan"];
-const portalActions = { "portal-publish": "publish", "portal-unpublish": "unpublish", "portal-accept": "accept", "portal-decline": "decline" };
+const portalActions = { "portal-unpublish": "unpublish", "portal-accept": "accept", "portal-decline": "decline" };
+const publicationActions = ["portal-preview", "portal-publish"];
 async function readPortal(eventId, day, editable) {
   if (!editable) return null;
   try { return await rpc("erp_event_team_portal_admin_read_v1", { p_event: eventId, p_day: day }, { attempts: 1 }); }
@@ -139,10 +140,10 @@ async function handle(request, params, write = false) {
     const editable = canManage && !event.isArchived && event.status !== "cancelled";
     if (write) {
       if (!editable) return error("This event is read-only.", 409);
-      if (![...inviteActions, ...shiftActions, ...planActions, ...Object.keys(portalActions), "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
+      if (![...inviteActions, ...shiftActions, ...planActions, ...publicationActions, ...Object.keys(portalActions), "need", "assign", "response", "attendance"].includes(body?.action)) return error("Invalid staffing action.", 400);
       const actor = String(gate.memberId || gate.account.userSupabaseId || gate.account.teamMemberId || gate.account.id || "").slice(0, 120);
       if (!actor) return error("Your account is missing an identifier.", 403);
-      if ([...inviteActions, ...shiftActions, ...planActions, ...Object.keys(portalActions)].includes(body.action)
+      if ([...inviteActions, ...shiftActions, ...planActions, ...publicationActions, ...Object.keys(portalActions)].includes(body.action)
         && (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site"))
         return error("Invalid staffing request.", 400);
       if (planActions.includes(body.action)) {
@@ -172,6 +173,19 @@ async function handle(request, params, write = false) {
           p_event: event.id, p_day: day, p_start: plan.start, p_end: plan.end, p_project: project, p_needs: plan.needs, p_actor: actor,
         }, { attempts: 1 });
         return json({ ok: true, projectAdded: saved?.projectAdded === true });
+      }
+      if (body.action === "portal-preview") {
+        const preview = await rpc("erp_event_team_publish_preview_v1", { p_event: event.id, p_day: day }, { attempts: 1 });
+        return preview ? json({ ok: true, preview }) : error("This event day is closed.", 409);
+      }
+      if (body.action === "portal-publish") {
+        const revision = body.payload?.revision;
+        if (typeof revision !== "string" || !/^[0-9a-f]{64}$/.test(revision)) return error("Review the openings before publishing.", 400);
+        const result = await rpc("erp_event_team_publish_reviewed_v1", {
+          p_event: event.id, p_day: day, p_revision: revision, p_actor: actor,
+        }, { attempts: 1 });
+        if (result?.saved !== true) return error("Could not confirm publication. Refresh before trying again.", 502);
+        return json({ ok: true, alreadyPublished: result.alreadyPublished === true });
       }
       if (Object.hasOwn(portalActions, body.action)) {
         await rpc("erp_event_team_portal_write_v1", {
@@ -205,6 +219,7 @@ async function handle(request, params, write = false) {
     if (planActions.includes(body?.action) && Number(err?.status) >= 400 && Number(err?.status) < 500 && !missingSchema(err) && !Object.hasOwn(errorStatus, code)) return error(err.message, err.status);
     if (Object.hasOwn(errorStatus, code)) return error(err.message, errorStatus[code]);
     if (missingSchema(err) && planActions.includes(body?.action)) return error("Apply the Event Station Planning SQL update first.", 503);
+    if (missingSchema(err) && publicationActions.includes(body?.action)) return error("Apply the Event Team Publication Review SQL update first.", 503);
     if (missingSchema(err)) return error(Object.hasOwn(portalActions, body?.action) ? "Run the Event Team Member Portal SQL update first." : inviteActions.includes(body?.action) ? "Run the Staffing Invitations SQL update first." : shiftActions.includes(body?.action) ? "Run the Shift Coverage SQL update first." : "Staffing setup is required. Run the Staffing SQL update first.", 503);
     return error("Staffing could not be loaded or saved. Try again.", 502);
   }

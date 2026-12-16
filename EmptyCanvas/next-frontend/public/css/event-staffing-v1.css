@@ -95,3 +95,31 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-staffing-roles .is-missing {
 .event-station-planner__notice { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:.84rem; }
 html[data-theme="dark"] .event-station-planner__form { background:#1d2734; border-color:#455165; }
 html[data-theme="dark"] .event-station-planner__error { color:#ffb5b5; }
+
+.event-publication-review[open] {
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:10px;
+  width:min(calc(100% - 22px),465px); max-height:min(76dvh,590px);
+  overflow:hidden; border-radius:18px; padding:12px;
+}
+.event-publication-review__header { display:flex; gap:9px; align-items:center; }
+.event-publication-review__header > div { min-width:0; overflow-wrap:anywhere; }
+.event-publication-review__icon {
+  display:grid; place-items:center; flex:none; width:36px; height:36px;
+  border-radius:12px; color:#fff; background:#161616;
+}
+.event-publication-review__icon svg { width:19px; height:19px; }
+.event-publication-review__body { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.event-publication-review__total {
+  display:flex; flex-wrap:wrap; gap:4px 10px; justify-content:space-between;
+  padding:8px; background:var(--staff-soft,#f3f4f6); border-radius:8px; font-size:.8rem;
+}
+.event-publication-review__body ul { list-style:none; display:grid; gap:5px; margin:6px 0 0; padding:0; }
+.event-publication-review__body li {
+  display:flex; align-items:center; justify-content:space-between; gap:7px; min-width:0;
+  border:1px solid var(--staff-line); padding:7px 8px; border-radius:9px; font-size:.8rem;
+}
+.event-publication-review__body li > div { min-width:0; overflow-wrap:anywhere; }
+.event-publication-review__body li > span { flex:none; border-radius:8px; padding:3px 6px; background:#fff0df; color:#8e3900; font-weight:800; }
+.event-publication-review > footer { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin:0; }
+.event-publication-review > footer button { min-height:42px; }
+.event-publication-review > footer button:only-child { grid-column:1/-1; }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
+import EventTeamPublishReview from "./EventTeamPublishReview";
 import { STAFFING_ROLES, STAFFING_ATTENDANCE, staffingCoverage } from "../../lib/event-staffing.mjs";
 
 import { coverageShifts } from "../../lib/event-staffing-shifts.mjs";
@@ -24,6 +25,7 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
   const [invitation, setInvitation] = useState(null);
   const [inviteError, setInviteError] = useState("");
   const [notice, setNotice] = useState("");
+  const [publishReviewOpen, setPublishReviewOpen] = useState(false);
   const dialog = useRef(null);
   const [needed, setNeeded] = useState(null);
   const [assign, setAssign] = useState(false);
@@ -76,12 +78,12 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
   }, [endpoint, day, version, assign, from, to]);
 
   useEffect(() => {
-    if (!watchReplies || assign || busy || invitation || target || needed !== null) return undefined;
+    if (!watchReplies || assign || busy || invitation || target || publishReviewOpen || needed !== null) return undefined;
     const check = () => { if (!document.hidden) refresh(n => n + 1); };
     const timer = setInterval(check, 30000);
     window.addEventListener("focus", check);
     return () => { clearInterval(timer); window.removeEventListener("focus", check); };
-  }, [watchReplies, assign, busy, invitation, target, needed]);
+  }, [watchReplies, assign, busy, invitation, target, publishReviewOpen, needed]);
 
   useEffect(() => {
     if (invitation && dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -129,6 +131,18 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
       refresh(n => n + 1);
     } catch (err) { setSaveError(err.message || "Could not save staffing."); }
     finally { setBusy(false); }
+  }
+
+  function closePublication(published = false, message = "") {
+    setPublishReviewOpen(false);
+    if (published) {
+      setView(current => current?.day === day && current.data?.portal ? {
+        ...current, data: { ...current.data, portal: { ...current.data.portal, published: true } },
+      } : current);
+      setNotice(message);
+      onSaved?.();
+      refresh(n => n + 1);
+    }
   }
 
   function closeAssign() { setAssign(false); setAssignmentMode(null); setSearch(""); setPerson(""); setPlace(""); }
@@ -185,10 +199,10 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
         <summary>Member portal · Join requests ({data.portal.requests.filter(row => row.status === "pending").length})</summary>
         <div className="event-staffing-assign">
           <strong>{data.portal.published ? "Published to Event Team members" : "Not published"}</strong>
-          <p>Publishing shares the event name, venue and available shifts for this day with signed-in members. Set how many people you need for each role and shift before publishing.</p>
-          <button type="button" disabled={busy} onClick={() => save(data.portal.published ? "portal-unpublish" : "portal-publish", {})}>
-            {data.portal.published ? "Stop taking requests" : "Publish this day"}
-          </button>
+          <p>Review the shifts and open spots for this day before sharing them with signed-in members.</p>
+          {data.portal.published
+            ? <button type="button" disabled={busy} onClick={() => save("portal-unpublish", {})}>Stop taking requests</button>
+            : <button type="button" disabled={busy} onClick={() => { setNotice(""); setSaveError(""); setPublishReviewOpen(true); }}>Review &amp; publish</button>}
           {data.portal.requests.map(row => <article key={row.id} className="event-staffing-person">
             <strong>{row.name}</strong>
             <p>{STAFFING_ROLES.find(item => item.id === row.role)?.label} · {row.station || "General duty"} · {inviteTime(row.start)}–{inviteTime(row.end)}</p>
@@ -310,6 +324,8 @@ export default function EventStaffingPanel({ event, initialDay = "", initialTarg
         </section>)}
       </div>
     </> : null}
+    {publishReviewOpen && <EventTeamPublishReview endpoint={endpoint} day={day} eventName={event.eventName}
+      onClose={closePublication} onPublished={already => closePublication(true, already ? "This day was already published." : "This day is published to Event Team members.")} />}
     {invitation ? <dialog ref={dialog} className="event-staffing-invite-dialog" aria-labelledby="event-staffing-invite-title"
       onKeyDown={e => { if (e.key === "Escape") e.stopPropagation(); }}
       onCancel={e => { e.preventDefault(); closeInvite(); }}>
