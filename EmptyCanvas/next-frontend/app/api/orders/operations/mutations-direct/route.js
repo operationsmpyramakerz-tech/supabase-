@@ -202,7 +202,7 @@ export async function POST(request) {
     }
 
     if (result) {
-      if (!result.alreadyCommitted) await recordOperationsHistory(gate.account, historyTargets, historyAction, result);
+      if (!result.alreadyCommitted && !result.amendmentQueued) await recordOperationsHistory(gate.account, historyTargets, historyAction, result);
       if (["approval", "mark-shipped", "receive-remaining", "mark-arrived"].includes(historyAction) && !result.alreadyCommitted && result?.ok !== false && result?.success !== false) {
         after(() => dispatchQueuedNotifications({ limit: 6 }).catch((error) =>
           console.warn("[notifications] Order event delivery deferred:", error?.message)));

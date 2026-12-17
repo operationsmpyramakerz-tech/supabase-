@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { featureGate } from "../../lib/feature-permissions-server";
 import AppShell from "../../components/AppShell";
+import OrderAmendmentsQueue from "./OrderAmendmentsQueue";
 import OrdersReviewClient from "../../components/orders/OrdersReviewClient";
 import { getLegacyAccountGate } from "../../lib/products-auth";
 import { getDirectAccountGateFromSessionContext } from "../../lib/direct-session-account";
@@ -77,6 +78,7 @@ export default async function OrdersReviewPage({ workspace, searchParams } = {})
       activePath={activePath}
       bodyClass="order-modal-fit-screen orders-review-page"
     >
+      {String(type).toLowerCase().replace(/[^a-z]/g,"")==="requestproducts" && <OrderAmendmentsQueue mode="review" />}
       <OrdersReviewClient
         key={`${type}:${reviewLinkKey}`}
         workspaceType={type}

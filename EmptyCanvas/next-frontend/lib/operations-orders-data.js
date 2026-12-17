@@ -2038,6 +2038,7 @@ export async function performOperationsProtectedAction({
     source: "supabase-direct",
     count: items.length,
     items,
+    postReceiptAmendment: postReceiptRequest(loaded.rows),
     products,
     statusOptions,
     orderCreator: {
@@ -2053,6 +2054,53 @@ function directOperationsCommittedError(message, status = 500, cause = null) {
   error.noFallback = true;
   if (cause) error.cause = cause;
   return error;
+}
+
+function postReceiptRequest(rows = []) {
+  return rows.length > 0 && rows.every(row => opsOrderTypeKey(row.order_type) === "requestproducts")
+    && rows.some(row => Math.abs(Number(row.quantity_received_by_operations) || 0) > 0
+      || /^(shipped|shipping|arrived|delivered|received)$/i.test(text(row.status)));
+}
+
+async function stagePostReceiptAmendment(account, loaded, updates, additions, deletions, quantities) {
+  if (tableName() !== "orders" || deletions.length || Object.keys(quantities || {}).length) {
+    throw directOperationsMutationError("Use a signed amendment for requested quantities and new components. Receipt records cannot be edited here.", 409);
+  }
+  if (updates.some(entry => entry?.sourceSpecific || Number(entry?.sourceCount || 0) > 1
+    || Object.keys(entry).some(key => !["id","requestedQty","expectedRequestedQty"].includes(key)))) {
+    throw directOperationsMutationError("Reopen Edit mode. After pickup, use Requested Qty or Add component; received fields stay unchanged.", 409);
+  }
+  const catalog = additions.length ? await getProductsCatalog({ fresh: true }) : null;
+  const products = new Map((Array.isArray(catalog?.products) ? catalog.products : []).map(p => [text(p.id),p]));
+  const validQty = raw => {
+    const value=Number(raw);
+    if (raw === null || raw === "" || !Number.isFinite(value) || value<0 || value>1e9)
+      throw directOperationsMutationError("Enter a valid requested quantity.",400);
+    return roundQty(value);
+  };
+  const lines = updates.map(entry => {
+    const id=text(entry.id);
+    if (!loaded.byId.has(id)) throw directOperationsMutationError("The selected component no longer belongs to this order.",409);
+    return { id, qty:validQty(entry.requestedQty), expected:validQty(entry.expectedRequestedQty) };
+  }).concat(additions.map(entry => {
+    const product=products.get(text(entry.productId));
+    if (!product || product.unitPrice == null || text(product.unitPrice)==="" || !Number.isFinite(Number(product.unitPrice))) {
+      throw directOperationsMutationError("Select a catalog component with a valid unit cost.",400);
+    }
+    return {productId:text(product.id),name:text(product.name),url:text(product.url)||null,
+      tag:opsEditProductFirstTag(product),unitPrice:Number(product.unitPrice),qty:validQty(entry.requestedQty)};
+  }));
+  const p_number=text(loaded.rows[0]?.order_number);
+  try {
+    const result=await rpc("erp_stage_order_amendment_v1",{
+      p_number,p_ids:loaded.clean,p_actor:text(account?.teamMemberId || account?.userSupabaseId),p_lines:lines,
+    });
+    if (result?.ok !== true) throw directOperationsMutationError("The amendment could not be confirmed. Refresh before retrying.",409);
+    return { success:true, amendmentQueued:true, amendment:result.amendment, orderNumber:p_number };
+  } catch (error) {
+    if (error?.details?.code === "PGRST202") throw directOperationsMutationError("Install the Operations Order Amendments SQL before saving this change.",503);
+    throw error;
+  }
 }
 
 function opsEditMissingColumn(error) {
@@ -3167,6 +3215,23 @@ export async function saveOperationsEditDetails({
       items: [], stocktakingSyncedCount: 0, stocktakingSkippedCount: 0,
       source: "supabase-direct",
     };
+  }
+  if (loaded.rows.some(row => opsOrderTypeKey(row.order_type) === "requestproducts")) {
+    const numbers = [...new Set(loaded.rows.map(row => text(row.order_number)))];
+    if (numbers.length !== 1 || !/^[1-9]\d{0,9}$/.test(numbers[0])) {
+      throw directOperationsMutationError("Open one Request Products order before editing components.",409);
+    }
+    const whole = await select(tableName(), {select:"id,order_type,status,quantity_received_by_operations",
+      order_number:`eq.${numbers[0]}`,limit:"501"});
+    if (!Array.isArray(whole) || !whole.length || whole.length>500) {
+      throw directOperationsMutationError("Could not verify every component. Reopen the full order before editing.",409);
+    }
+    if (postReceiptRequest(whole)) {
+      if (whole.length !== loaded.clean.length || whole.some(row => !loaded.byId.has(text(row.id)))) {
+        throw directOperationsMutationError("Reopen the full order before editing.",409);
+      }
+      return stagePostReceiptAmendment(account,loaded,updates,additions,deletions,quantities);
+    }
   }
   // An edited component must still belong to this order. Reject stale edits
   // before *any* database write, rather than silently claiming success for an

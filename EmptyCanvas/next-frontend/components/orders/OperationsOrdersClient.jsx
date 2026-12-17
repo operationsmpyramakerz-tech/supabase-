@@ -987,6 +987,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       const itemsById = Object.fromEntries(items.map((item) => [text(item?.id), item]).filter(([id]) => id));
       setEditMode({
         groupKey: group.key,
+        postReceiptAmendment: data?.postReceiptAmendment === true,
         itemsById,
         products: Array.isArray(data?.products) ? data.products : [],
         statusOptions: Array.isArray(data?.statusOptions) ? data.statusOptions : ["In Progress", "Shipped", "Arrived"],
@@ -1373,7 +1374,10 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
 
   async function saveOperationsEdit(changes) {
     if (!editMode || !selected) return;
-    const itemUpdates = Object.values(changes || {}).filter((entry) => entry && text(entry?.id));
+    const itemUpdates = Object.values(changes || {}).filter((entry) => entry && text(entry?.id)).map(entry => editMode.postReceiptAmendment
+      ? { id: entry.id, requestedQty: entry.requestedQty,
+          expectedRequestedQty: editMode.itemsById?.[entry.id]?.quantity ?? editMode.itemsById?.[entry.id]?.requestedQty }
+      : entry);
     const itemAdds = (Array.isArray(editMode?.additions) ? editMode.additions : [])
       .map((entry) => {
         if (!entry || !text(entry?.productId)) return null;
@@ -1412,7 +1416,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       if (creatorChanged && text(result?.transferredCreator?.id) !== selectedCreatorId) {
         throw new Error("The transfer was not confirmed. Reopen the order to check its owner before retrying.");
       }
-      await finishActionLoading("done", creatorChanged ? "Order reassigned successfully." : "Operations order changes were saved.");
+      await finishActionLoading("done", result?.amendmentQueued ? "Amendment sent to Orders Review." : creatorChanged ? "Order reassigned successfully." : "Operations order changes were saved.");
       // Save is committed at this point. Treat list refresh as best-effort so
       // a temporary network error cannot make the operator repeat the edit.
       setEditMode(null);
@@ -1422,7 +1426,7 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
       } catch (refreshError) {
         console.warn("[operations-orders] Edit saved; list refresh deferred:", refreshError?.message || refreshError);
       }
-      setNotice(creatorChanged ? "Order Creator updated. The order now belongs to the selected user." : "Operations order changes saved.");
+      setNotice(result?.amendmentQueued ? "Amendment sent to Orders Review under the same order number." : creatorChanged ? "Order Creator updated. The order now belongs to the selected user." : "Operations order changes saved.");
       window.setTimeout(() => setNotice(""), 3500);
     } catch (error) {
       const message = error?.message || "Failed to save Operations order changes.";

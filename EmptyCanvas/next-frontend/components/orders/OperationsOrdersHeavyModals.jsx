@@ -644,6 +644,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
   const canCreateDelivery = completedDelivery && orderTypeKey(group.orderType) === "withdrawproducts";
   const showDownload = !(maintenance && tab === "approved");
   const isEditing = Boolean(editMode && editMode.groupKey === group.key);
+  const postReceiptAmendment = isEditing && editMode?.postReceiptAmendment === true;
   const editItemsById = editMode?.itemsById || {};
   const editChanges = editMode?.changes || {};
   const editDeletions = editMode?.deletions || {};
@@ -670,7 +671,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
     // quantities instead of being replaced by the aggregate quantity returned by
     // edit/init for the shared database row.
     const splitDisplay = Number(item?._displaySourceCount || 0) > 1;
-    const requestedQty = patch.requestedQty ?? (splitDisplay ? item?.quantityRequested : (serverItem.requestedQty ?? item?.quantityRequested));
+    const requestedQty = patch.requestedQty ?? (postReceiptAmendment && !splitDisplay ? (serverItem.quantity ?? serverItem.requestedQty ?? item?.quantityRequested) : (splitDisplay ? item?.quantityRequested : (serverItem.requestedQty ?? item?.quantityRequested)));
     const receivedQty = patch.receivedQty ?? (splitDisplay ? item?.quantityReceived : (serverItem.receivedQty ?? item?.quantityReceived));
     const remainingQty = patch.remainingQty ?? (splitDisplay ? item?.quantityRemaining : (serverItem.remainingQty ?? item?.quantityRemaining));
     const effectiveStatus = patch.status ?? serverItem.status ?? item?.status;
@@ -727,7 +728,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
   const { tabItems, displayTabItems, groupedItems } = useMemo(() => {
     // Maintenance orders do not use stock receiving quantities. Keep their
     // complete logs visible in Received/Shipping instead of filtering to zero.
-    const baseTabItems = (maintenance ? group.items : itemsForOperationsTab(group.items, tab)).map(applyEditDraft);
+    const baseTabItems = (maintenance || postReceiptAmendment ? group.items : itemsForOperationsTab(group.items, tab)).map(applyEditDraft);
   const editAdditions = isEditing
     ? (Array.isArray(editMode?.additions) ? editMode.additions : []).map((addition, index) => {
         const draftKey = text(addition?.draftKey) || `new-${index + 1}`;
@@ -755,14 +756,15 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
       })
     : [];
   const tabItems = isEditing ? [...baseTabItems, ...editAdditions] : baseTabItems;
-  const displayTabItems = itemsForOperationsTab(expandOrderItemsForDisplay(tabItems).map(applyEditDraft), tab)
+  const expandedItems = (postReceiptAmendment ? tabItems : expandOrderItemsForDisplay(tabItems)).map(applyEditDraft);
+  const displayTabItems = (postReceiptAmendment ? expandedItems : itemsForOperationsTab(expandedItems, tab))
     .filter((item) => !isEditItemDeleted(item));
   const searchedDisplayItems = componentSearch.trim()
     ? displayTabItems.filter((item) => matchesOrderComponentSearch(item, componentSearch))
     : displayTabItems;
   const groupedItems = groupOrderItems(searchedDisplayItems, effectiveSortMode);
     return { tabItems, displayTabItems, groupedItems };
-  }, [group.key, group.items, tab, editMode, isEditing, componentSearch, sortMode, maintenance]);
+  }, [group.key, group.items, tab, editMode, isEditing, componentSearch, sortMode, maintenance, postReceiptAmendment]);
 
   // Totals cover the complete tab, including unrendered and search-hidden
   // components, and reflect the same quantity/cost as each displayed row.
@@ -880,12 +882,13 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
           draftKey: text(item?._draftKey),
           item,
           defaultStatus: text(item?.status),
+          postReceiptAmendment,
           defaultReason: text(item?.reason || group?.reason),
           version: Date.now(),
         });
         return;
       }
-      setEditItemState({ mode: "edit", item: applyEditDraft(item), version: Date.now() });
+      setEditItemState({ mode: "edit", item: applyEditDraft(item), postReceiptAmendment, version: Date.now() });
     };
     return <div
       className={`co-item next-operations-order-item ${maintenance ? layout.maintenanceItem : ""} ${isEditing ? "next-operations-editable-item" : ""}`}
@@ -1017,9 +1020,9 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
               originalName={editMode?.creatorOriginalName || group?.createdByName || ""}
               selectedId={editMode?.creatorMemberId || ""}
               onChange={onSelectEditCreator}
-              disabled={busy}
+              disabled={busy || postReceiptAmendment}
             />
-            <div className="next-operations-edit-mode-note"><ClassicOrderIcon name="info" /><span>Tap any component to edit its product, status and quantities.</span></div>
+            <div className="next-operations-edit-mode-note"><ClassicOrderIcon name="info" /><span>{postReceiptAmendment ? "Edit requested quantities or add components. Changes go to Orders Review then Accounts under this order number. Existing receipts remain unchanged." : "Tap any component to edit its product, status and quantities."}</span></div>
           </> : null}
 
           {!maintenance ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{group.reason}</strong></div> : null}
@@ -1048,7 +1051,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
                 type="button"
                 className="next-operations-add-component-btn"
                 onClick={() => {
-                  const defaultStatus = text(displayTabItems.find((item) => !item?._isNew)?.status)
+                  const defaultStatus = postReceiptAmendment ? "In Progress" : text(displayTabItems.find((item) => !item?._isNew)?.status)
                     || text(group?.items?.[0]?.status)
                     || (group.stage >= 4 ? "Arrived" : group.stage === 3 ? "Shipped" : "In Progress");
                   setEditItemState({
@@ -1056,6 +1059,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
                     draftKey: "",
                     item: null,
                     defaultStatus,
+                    postReceiptAmendment,
                     defaultReason: text(group?.reason),
                     version: Date.now(),
                   });
@@ -1479,6 +1483,7 @@ function OperationsModernDropdown({
 
 function OperationsComponentEditModal({ state, products = [], statusOptions = [], busy, onCancel, onApply, onDelete }) {
   const isAddMode = state?.mode === "add";
+  const amendment = state?.postReceiptAmendment === true;
   const item = state?.item || null;
   const [form, setForm] = useState(null);
   const [validationError, setValidationError] = useState("");
@@ -1545,7 +1550,7 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
 
   if ((!item && !isAddMode) || !form) return null;
 
-  const isFinalStatus = /(arrived|delivered|received)/i.test(form.status);
+  const isFinalStatus = /^(arrived|delivered|received)$/i.test(form.status);
   const num = (value) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : 0;
@@ -1625,7 +1630,11 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
   function submit(event) {
     event.preventDefault();
     const numericKeys = ["requestedQty", "receivedQty", "remainingQty", "deliveredQty"];
-    if (!form.productId) {
+    if (amendment && (num(form.requestedQty) < num(form.receivedQty) || (isAddMode && num(form.requestedQty) <= 0))) {
+      setValidationError("Requested quantity must cover received units. New components need a positive quantity.");
+      return;
+    }
+    if (!form.productId && (!amendment || isAddMode)) {
       setValidationError("Please select a component.");
       return;
     }
@@ -1720,7 +1729,7 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
               placeholder="Select component"
               searchable
               searchPlaceholder="Search by component name or ID code…"
-              disabled={busy}
+              disabled={busy || (amendment && !isAddMode)}
             />
             <OperationsModernDropdown
               label="Status"
@@ -1728,7 +1737,7 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
               options={statusDropdownOptions}
               onChange={selectStatus}
               placeholder="Select status"
-              disabled={busy}
+              disabled={busy || amendment}
             />
           </div>
 
@@ -1753,7 +1762,7 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
                   return next;
                 });
               }}
-              disabled={busy}
+              disabled={busy || amendment}
             >
               <ClassicOrderIcon name="edit-2" />
               <span>Customize ID</span>
@@ -1778,25 +1787,25 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
           <div className="next-operations-edit-section">
             <div className="next-operations-edit-section__title">Quantities</div>
             <div className="next-operations-edit-qty-grid">
-              <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Requested Qty</span><input className="co-submodal-input" type="number" step="any" value={form.requestedQty} onChange={(event) => syncRequested(event.target.value)} disabled={busy} /></label>
-              <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Received Qty</span><input className="co-submodal-input" type="number" step="any" value={form.receivedQty} onChange={(event) => syncReceived(event.target.value)} disabled={busy} /></label>
-              <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Remaining Qty</span><input className="co-submodal-input" type="number" step="any" value={form.remainingQty} onChange={(event) => syncRemaining(event.target.value)} disabled={busy} /></label>
-              <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Delivered Qty</span><input className="co-submodal-input" type="number" step="any" value={form.deliveredQty} onChange={(event) => syncDelivered(event.target.value)} disabled={busy || !isFinalStatus} /><span className="next-operations-edit-hint">Available when status is Arrived/Delivered.</span></label>
+              <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Requested Qty</span><input className="co-submodal-input" type="number" step="any" value={form.requestedQty} onChange={(event) => syncRequested(event.target.value)} disabled={busy || (amendment && !isAddMode && isFinalStatus)} /></label>
+              <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Received Qty</span><input className="co-submodal-input" type="number" step="any" value={form.receivedQty} onChange={(event) => syncReceived(event.target.value)} disabled={busy || amendment} /></label>
+              <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Remaining Qty</span><input className="co-submodal-input" type="number" step="any" value={form.remainingQty} onChange={(event) => syncRemaining(event.target.value)} disabled={busy || amendment} /></label>
+              <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Delivered Qty</span><input className="co-submodal-input" type="number" step="any" value={form.deliveredQty} onChange={(event) => syncDelivered(event.target.value)} disabled={busy || amendment || !isFinalStatus} /><span className="next-operations-edit-hint">Available when status is Arrived/Delivered.</span></label>
             </div>
           </div>
 
           <div className="next-operations-edit-grid">
-            <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Product tag</span><input className="co-submodal-input" value={form.productTag} onChange={(event) => setForm((current) => ({ ...current, productTag: event.target.value }))} disabled={busy} /></label>
-            <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Kit tag</span><input className="co-submodal-input" value={form.kitTag} onChange={(event) => setForm((current) => ({ ...current, kitTag: event.target.value }))} disabled={busy} /></label>
+            <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Product tag</span><input className="co-submodal-input" value={form.productTag} onChange={(event) => setForm((current) => ({ ...current, productTag: event.target.value }))} disabled={busy || amendment} /></label>
+            <label className="co-submodal-field next-operations-edit-field"><span className="co-submodal-label">Kit tag</span><input className="co-submodal-input" value={form.kitTag} onChange={(event) => setForm((current) => ({ ...current, kitTag: event.target.value }))} disabled={busy || amendment} /></label>
           </div>
-          <label className="co-submodal-field next-operations-edit-field next-operations-edit-field--wide"><span className="co-submodal-label">Reason</span><input className="co-submodal-input" value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))} disabled={busy} /></label>
-          <label className="co-submodal-field next-operations-edit-field next-operations-edit-field--wide"><span className="co-submodal-label">Issue description</span><textarea className="co-submodal-textarea" rows={3} value={form.issueDescription} onChange={(event) => setForm((current) => ({ ...current, issueDescription: event.target.value }))} disabled={busy} /></label>
+          <label className="co-submodal-field next-operations-edit-field next-operations-edit-field--wide"><span className="co-submodal-label">Reason</span><input className="co-submodal-input" value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))} disabled={busy || amendment} /></label>
+          <label className="co-submodal-field next-operations-edit-field next-operations-edit-field--wide"><span className="co-submodal-label">Issue description</span><textarea className="co-submodal-textarea" rows={3} value={form.issueDescription} onChange={(event) => setForm((current) => ({ ...current, issueDescription: event.target.value }))} disabled={busy || amendment} /></label>
           {validationError ? <div className="co-submodal-error next-operations-component-edit-error" role="alert">{validationError}</div> : null}
         </div>
         <div className="co-submodal-actions next-operations-component-edit-actions">
-          {!isAddMode ? <button type="button" className="ro-action-btn next-operations-component-delete-btn" onClick={deleteComponent} disabled={busy}><ClassicOrderIcon name="trash-2" /><span>Delete</span></button> : null}
+          {!isAddMode && !amendment ? <button type="button" className="ro-action-btn next-operations-component-delete-btn" onClick={deleteComponent} disabled={busy}><ClassicOrderIcon name="trash-2" /><span>Delete</span></button> : null}
           <button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancel} disabled={busy}>Cancel</button>
-          <button type="submit" className="ro-action-btn ro-action-btn--dark" disabled={busy || !form.productId || !form.status}>{busy ? "Saving…" : isAddMode ? "Add component" : "Save component"}</button>
+          <button type="submit" className="ro-action-btn ro-action-btn--dark" disabled={busy || ((!amendment || isAddMode) && !form.productId) || !form.status || (amendment && !isAddMode && isFinalStatus)}>{busy ? "Saving…" : isAddMode ? "Add component" : "Save component"}</button>
         </div>
       </form>
     </div>
