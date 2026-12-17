@@ -1,5 +1,6 @@
 "use client";
 
+import { syncBrowserThemeColor } from "../../lib/browser-theme-color.mjs";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import SignatureProfile from "../signatures/SignatureProfile";
@@ -275,8 +276,7 @@ function applyTheme(theme) {
   root.dataset.theme = next;
   root.classList.toggle("ops-theme-dark", next === "dark");
   root.style.colorScheme = next;
-  const themeColor = document.getElementById("ops-theme-color");
-  if (themeColor) themeColor.setAttribute("content", next === "dark" ? "#080b11" : "#ffffff");
+  syncBrowserThemeColor(window.location.pathname, root);
   try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch {}
   try {
     document.cookie = `${THEME_STORAGE_KEY}=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;

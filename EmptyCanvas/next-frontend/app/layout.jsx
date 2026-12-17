@@ -3,6 +3,7 @@ import InternalNavigationBridge from "../components/InternalNavigationBridge";
 import SystemNotificationIsland from "../components/SystemNotificationIsland";
 import PersistentAppShell from "../components/PersistentAppShell";
 import { cookies } from "next/headers";
+import { browserThemeColors, eventsBrowserThemePaths } from "../lib/browser-theme-color.mjs";
 import "./globals.css";
 import "./system-ui.css";
 
@@ -82,7 +83,32 @@ export default async function RootLayout({ children }) {
     ...(profileUrl ? { "--ops-profile-image": imageCssValue(profileUrl) } : {}),
     colorScheme: theme,
   };
-  const themeBootstrap = `(function(){try{var key=${JSON.stringify(THEME_COOKIE)};var fallback=${JSON.stringify(theme)};var apply=function(value){var next=value==='dark'?'dark':'light';var root=document.documentElement;root.dataset.theme=next;root.classList.toggle('ops-theme-dark',next==='dark');root.style.colorScheme=next;var meta=document.getElementById('ops-theme-color');if(meta){meta.setAttribute('content',next==='dark'?'#080b11':'#ffffff');}return next;};var stored=localStorage.getItem(key);apply(stored==='dark'||stored==='light'?stored:fallback);window.addEventListener('storage',function(event){if(event&&event.key===key){apply(event.newValue);}});}catch(e){}})();`;
+  // Let the bootstrap own this tag. Rendering it through React as well can
+  // create a duplicate at hydration if the initial route changes its color.
+  const themeBootstrap = `(function(){
+    var key=${JSON.stringify(THEME_COOKIE)}, fallback=${JSON.stringify(theme)};
+    var colors=${JSON.stringify(browserThemeColors)}, eventPaths=${JSON.stringify(eventsBrowserThemePaths)};
+    var meta=document.getElementById('ops-theme-color');
+    if(!meta) {
+      meta=document.createElement('meta');
+      meta.id='ops-theme-color';
+      meta.name='theme-color';
+      document.head.appendChild(meta);
+    }
+    function apply(value) {
+      var next=value==='dark'?'dark':'light';
+      var root=document.documentElement;
+      root.dataset.theme=next;
+      root.classList.toggle('ops-theme-dark',next==='dark');
+      root.style.colorScheme=next;
+      var path=window.location.pathname.replace(/\\/+$/, '');
+      meta.content=next==='dark'?colors.dark:(eventPaths.indexOf(path)>=0?colors.events:colors.light);
+    }
+    var stored;
+    try { stored=localStorage.getItem(key); } catch(e) {}
+    apply(stored==='dark'||stored==='light'?stored:fallback);
+    window.addEventListener('storage',function(event){if(event&&event.key===key) apply(event.newValue);});
+  })();`;
 
   // Only for login/logout document navigations: restore the transition cover
   // before the new document can paint its loading UI. Expire stale transitions
@@ -219,7 +245,6 @@ export default async function RootLayout({ children }) {
     >
       <head>
         <meta name="color-scheme" content="light dark" />
-        <meta id="ops-theme-color" name="theme-color" content={theme === "dark" ? "#080b11" : "#ffffff"} />
         {/* The Classic shell must have its CSS in the initial HTML head.
             Previously these links came only from client-rendered AppShell,
             allowing the PWA/Hard Refresh to paint the raw shell first. */}

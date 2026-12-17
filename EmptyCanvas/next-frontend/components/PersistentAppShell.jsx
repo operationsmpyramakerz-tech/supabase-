@@ -9,6 +9,7 @@ import { operationsPageForPath } from "../lib/operations-order-pages.mjs";
 import { reviewPageForPath } from "../lib/review-order-pages.mjs";
 import { warehousePageForPath } from "../lib/warehouse-order-pages.mjs";
 import { myOrderPageForPath } from "../lib/my-order-pages.mjs";
+import { syncBrowserThemeColor } from "../lib/browser-theme-color.mjs";
 
 function localPathname(value) {
   let pathname = String(value || "/").trim() || "/";
@@ -195,6 +196,19 @@ export default function PersistentAppShell({ initialAccount = null, children }) 
   const performanceStyles = useMemo(() => routePerformanceStyles(localPath), [localPath]);
   const [registered, setRegistered] = useState(null);
   const [cachedAccount, setCachedAccount] = useState(null);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const sync = () => syncBrowserThemeColor(localPath, root);
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    window.addEventListener("pageshow", sync);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("pageshow", sync);
+    };
+  }, [localPath]);
 
   useEffect(() => {
     try {
