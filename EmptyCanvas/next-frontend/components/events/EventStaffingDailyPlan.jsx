@@ -43,13 +43,13 @@ export default function EventStaffingDailyPlan({ data, busy, save }) {
 
   return <section className={styles.plan} aria-label="Daily staffing requirements">
     <header className={styles.heading}>
-      <div><h4>Daily requirements</h4><p>Whole-day headcount, separate from station assignments.</p></div>
-      {canEdit && !editing && <button type="button" className="event-staffing-primary" disabled={busy} onClick={() => start()}>
+      <h4 className="event-staffing-row-title"><EventIcon name="user" />Daily requirements</h4>
+      {canEdit && !editing && <button type="button" className="event-staffing-outline" disabled={busy} onClick={() => start()}>
         <EventIcon name="plus-circle" /> Add requirement
       </button>}
     </header>
     {!data.dailyRolesReady && <p className={styles.note}>Apply the Daily Staffing SQL update to edit this plan.</p>}
-    {rows.length === 0 ? <p className={styles.note}>No requirements for this day yet.</p> :
+    {rows.length > 0 &&
       <ul className={styles.list}>
         {rows.map(item => <li key={item.id}>
           <div><strong>{item.label}</strong><p>{item.needed} required</p></div>
@@ -66,10 +66,9 @@ export default function EventStaffingDailyPlan({ data, busy, save }) {
         placeholder="e.g. Photographer" onChange={e => setLabel(e.target.value)} /></label>}
       <label>Required for the day<input type="number" inputMode="numeric" min={isNew ? 1 : 0} max={100} step={1}
         required value={number} disabled={busy} onChange={e => setNumber(e.target.value)} /></label>
-      {expected > 0 && <small>Set to 0 to remove this requirement for the selected day.</small>}
       <div className="event-staffing-shift-actions">
         <button type="button" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
-        <button type="submit" className="event-staffing-primary" disabled={busy || !valid}>Save requirement</button>
+        <button type="submit" className="event-staffing-primary" disabled={busy || !valid}>{expected > 0 && number !== "" && Number(number) === 0 ? "Remove requirement" : "Save requirement"}</button>
       </div>
     </form>}
     {message && <p role="status" className={styles.note}>{message}</p>}

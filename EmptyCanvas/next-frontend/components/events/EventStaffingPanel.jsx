@@ -43,12 +43,13 @@ export default function EventStaffingPanel({event,initialDay="",onSaved}) {
     finally { setBusy(false); }
   }
   if(!from) return <p className="event-staffing-empty">Set the event dates before planning staffing.</p>;
-  return <section className="event-staffing" aria-label="Event staffing">
-    <div className="event-staffing-top"><div><h3>Daily staffing</h3><p>Plan headcount and ask the team who is available.</p></div>
-      <label>Event day<input type="date" min={from} max={to} value={day} disabled={busy || sending}
-        onChange={e=>{const next=e.target.value;if(next && next>=from && next<=to){setError("");setDay(next);}}}/></label></div>
+  return <section className="event-staffing event-staffing--daily" aria-label="Event staffing">
+    <div className="event-staffing-top"><h3>Daily staffing</h3>
+      <input type="date" aria-label="Event day" min={from} max={to} value={day} disabled={busy || sending}
+        onChange={e=>{const next=e.target.value;if(next && next>=from && next<=to){setError("");setDay(next);}}}/></div>
     {error && <div className="event-staffing-error" role="alert">{error} <button type="button" onClick={()=>{setError("");refresh(n=>n+1);}}>Refresh</button></div>}
-    {data ? <EventStaffingDailyPlan key={"plan:"+day} data={data} busy={busy || sending} save={save} /> : !error && <p role="status">Loading daily requirements…</p>}
-    <EventDayInvitations key={"invites:"+day} endpoint={`${route}/day-invitations`} day={day} onSending={setSending}/>
+    <EventDayInvitations key={"invites:"+day} endpoint={`${route}/day-invitations`} day={day} onSending={setSending}
+      dailyPlan={data ? <EventStaffingDailyPlan data={data} busy={busy || sending} save={save} />
+        : !error && <p className="event-staffing-loading" role="status">Loading daily requirements…</p>} />
   </section>;
 }
