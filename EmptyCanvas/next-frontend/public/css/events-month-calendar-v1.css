@@ -280,8 +280,29 @@ html:is([data-theme="dark"], .ops-theme-dark) .agenda-v2.events-calendar-shell .
   border: 0; background: transparent;
 }
 .agenda-v2.events-calendar-shell .event-week-strip .event-month-nav > .event-month-control {
-  width: 38px; height: 34px; background: var(--week-tile); border: 1px solid var(--ag-border);
-  border-radius: 11px;
+  width: 44px; min-height: 34px; height: 34px;
+  background: transparent; border: 0; box-shadow: none;
+}
+/* Emphasize only the day in the date heading; date tiles are unchanged. */
+.agenda-v2.events-calendar-shell .event-week-today > .event-week-heading-day {
+  margin: 0; font-size: 1.29em; line-height: 1; font-weight: inherit;
+  color: #ba4907; font-variant-numeric: tabular-nums;
+}
+html:is([data-theme="dark"], .ops-theme-dark) .agenda-v2.events-calendar-shell .event-week-today > .event-week-heading-day,
+body:is(.dark-mode, [data-theme="dark"]) .agenda-v2.events-calendar-shell .event-week-today > .event-week-heading-day {
+  color: #ff9a55;
+}
+@media (max-width: 768px) {
+  /* Tighten the gap after the header without moving the shared header or dock. */
+  body.events-calendar-page.next-classic-shell-active .classic-app-shell > .main-content > main.next-classic-page-content {
+    padding-block-start: 0 !important;
+  }
+  body.events-calendar-page .agenda-v2.events-calendar-shell { padding-top: 0 !important; }
+  .agenda-v2.events-calendar-shell .event-week-strip { padding-block-start: 0; }
+  .agenda-v2.events-calendar-shell .event-ticket {
+    grid-template-columns: clamp(40px, 11vw, 51px) minmax(0, 1fr);
+    column-gap: 6px;
+  }
 }
 .event-week-swipe {
   position: relative; min-width: 0; overflow: hidden; overflow: clip; touch-action: pan-y pinch-zoom;
