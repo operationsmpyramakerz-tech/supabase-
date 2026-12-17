@@ -52,9 +52,29 @@ export function eventOnDate(event, day) {
 // Cancelled events have calendar frames, but do not become scheduled or upcoming.
 export function calendarFrameForDay(events, day) {
   const matches = events.filter(event => event && !event.isArchived && eventOnDate(event, day));
+  return describeDay(matches);
+}
+
+function describeDay(matches) {
   const present = new Set(matches.map(event => eventConfirmation(event.status)));
   const states = ["confirmed","pending","cancelled"].filter(state => present.has(state));
   return { count: matches.length, states, frame: states.join("-") || undefined };
+}
+
+// A joined outline is safe only when both cells refer to the same exclusive
+// event. Split at a Sunday boundary or where several events share a day.
+export function calendarMonthCells(events, days) {
+  const rows = days.map(day => {
+    const inBounds = day.getFullYear() >= CALENDAR_FIRST_YEAR && day.getFullYear() <= CALENDAR_LAST_YEAR;
+    const matches = inBounds ? events.filter(event => event && !event.isArchived && eventOnDate(event, day)) : [];
+    return { day, ...describeDay(matches), eventId: matches.length === 1 ? matches[0].id : null };
+  });
+  return rows.map(({ day, count, states, frame, eventId }, index) => {
+    const joins = neighbor => Boolean(eventId && rows[neighbor]?.eventId === eventId && rows[neighbor]?.frame === frame);
+    const left = index % 7 > 0 && joins(index - 1);
+    const right = index % 7 < 6 && joins(index + 1);
+    return { day, count, states, frame, range: left && right ? "middle" : left ? "end" : right ? "start" : undefined };
+  });
 }
 
 // Only events that can still take place affect the upcoming list and next-period hints.

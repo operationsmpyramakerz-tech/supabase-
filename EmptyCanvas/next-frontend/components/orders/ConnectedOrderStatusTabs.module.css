@@ -119,3 +119,10 @@
   }
   :global(body.events-components-page) .group { padding-inline: 4px; }
 }
+
+/* Events opts in: stretch only the active lobe; keep the existing curves. */
+.fill { padding-inline: 0; margin-bottom: 0; }
+.fill .rail { width: 100%; }
+.fill .group { flex: 0 0 auto; }
+.fill .activeGroup { flex: 1 0 auto; }
+.fill .activeTab { flex: 1 0 auto; }

@@ -5,16 +5,18 @@ const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const calendar = read('components/events/EventsCalendarClient.jsx');
 const details = read('components/events/EventsDialogs.jsx');
 const css = read('public/css/events.css');
-test('row and three-dot trigger are separate interactive controls', () => {
-  assert.match(calendar, /<article key=\{event.id\} className=\{`agenda-row[\s\S]*?<button type="button" className="agenda-row-open" onClick=\{\(\) => openEventDetails\(event\)\}[\s\S]*?<\/button><EventCardActions/);
-  assert.match(calendar, /className="agenda-row-more"[\s\S]*?onClick=\{onToggle\}/);
-  assert.match(calendar, /createPortal\(<div ref=\{menuRef\}/);
-  assert.match(calendar, /!triggerRef.current\?\.contains\(e.target\) && !menuRef.current\?\.contains\(e.target\)/);
+test('ticket is one interactive control without a secondary opener', () => {
+  const ticket = calendar.slice(calendar.indexOf('function EventTicket'), calendar.indexOf('function DetailsModal'));
+  assert.match(ticket, /<button type="button" className="event-ticket-open" onClick=\{onOpen\}/);
+  assert.equal([...ticket.matchAll(/<button\b/g)].length, 1);
+  assert.match(calendar, /<EventTicket key=\{event.id\} event=\{event\} onOpen=\{\(\) => openEventDetails\(event\)\}/);
+  assert.doesNotMatch(ticket, /StatusPill|chevron-right|agenda-row-more/);
 });
-test('edit, PDF and archive are card actions with existing permission gates', () => {
-  assert.match(calendar, /canEdit && !event.isArchived \? \[\{ key: "edit"/);
-  assert.match(calendar, /canExport \? \[\{ key: "pdf"/);
-  assert.match(calendar, /canArchive && !event.isArchived \? \[\{ key: "archive"/);
+test('edit, PDF and archive remain in the detail sheet behind the original gates', () => {
+  assert.match(calendar, /canEdit=\{canEdit\} canExport=\{canExport\} canArchive=\{canArchive\}/);
+  assert.match(details, /canEdit && !event.isArchived && <button.*onRequestAction\("edit"\)/);
+  assert.match(details, /canExport && <a href=\{`\/next\/api\/events\/pdf-direct\?id=/);
+  assert.match(details, /canArchive && !event.isArchived && <button.*onRequestAction\("archive"\)/);
   assert.match(calendar, /canArchiveRequests && canOpenRequests && featureAllowed\(account, "events.requests.archive"\)/);
   assert.match(calendar, /archive-event", eventId: confirmation.eventId/);
   assert.match(calendar, /isArchived: body.event.isArchived/);

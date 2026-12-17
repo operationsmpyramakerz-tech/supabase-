@@ -6,7 +6,7 @@ import styles from "./ConnectedOrderStatusTabs.module.css";
 
 // Only the selected status displays a label. Keep every status and its original
 // handler; the rail scrolls horizontally rather than truncating long labels.
-export default function ConnectedOrderStatusTabs({ tabs, active, onChange, label, panelId, compact = false }) {
+export default function ConnectedOrderStatusTabs({ tabs, active, onChange, label, panelId, compact = false, fill = false }) {
   const railRef = useRef(null);
   const focusNext = useRef(false);
   const selectedIndex = Math.max(0, tabs.findIndex(item => item.key === active));
@@ -53,7 +53,7 @@ export default function ConnectedOrderStatusTabs({ tabs, active, onChange, label
   const before = tabs.slice(0, selectedIndex);
   const after = tabs.slice(selectedIndex + 1);
   return (
-    <div className={compact ? `${styles.viewport} ${styles.compact}` : styles.viewport} ref={railRef}>
+    <div className={[styles.viewport, compact && styles.compact, fill && styles.fill].filter(Boolean).join(" ")} ref={railRef}>
       <div className={styles.rail} role="tablist" aria-label={label} aria-orientation="horizontal" onKeyDown={onKeyDown}>
         {before.length ? <div className={styles.group} role="presentation"><div className={styles.inactiveRail}>{before.map(item => renderTab(item))}</div></div> : null}
         <div className={`${styles.group} ${styles.activeGroup}`} role="presentation">{renderTab(selected, true)}</div>

@@ -204,7 +204,7 @@ export function EventsDetailsModal(props) {
 
 function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onRequestAction,
   canRequestActions, canEdit = canRequestActions, canCancel = canRequestActions,
-  canWorkflow = canRequestActions, canExport = true, calendarMode = false,
+  canWorkflow = canRequestActions, canExport = true, canArchive = false, calendarMode = false,
   canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onConfirmEvent,
   initialTab = "overview", canPlanStaffing = false, canAddStation = false, stationNeedsPassword = false, canEditLogistics = false, refreshDetails }) {
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -358,6 +358,12 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
+            {calendarMode && (canExport || (!event.isArchived && (canEdit || canArchive))) &&
+              <div className="event-detail-actions event-ticket-detail-actions" role="group" aria-label="Event actions">
+                {canEdit && !event.isArchived && <button type="button" disabled={busy} onClick={() => onRequestAction("edit")}><EventIcon name="edit-3" />Edit Event</button>}
+                {canExport && <a href={`/next/api/events/pdf-direct?id=${encodeURIComponent(event.id)}`} target="_blank" rel="noreferrer"><EventIcon name="download" />Download PDF</a>}
+                {canArchive && !event.isArchived && <button type="button" className="event-detail-danger" disabled={busy} onClick={() => onRequestAction("archive")}><EventIcon name="trash-2" />Delete / Archive</button>}
+              </div>}
             {showCoverage && <DetailPanel title="Event Staffing Readiness" icon="user" wide><EventReadiness coverage={overallCoverage}
               day={day} onStations={openStationsDay} /></DetailPanel>}
             {(full || calendarMode) && <DetailPanel title={calendarMode ? "Organization & Contacts" : "Contact Information"} icon="user"><div className="event-detail-fields">

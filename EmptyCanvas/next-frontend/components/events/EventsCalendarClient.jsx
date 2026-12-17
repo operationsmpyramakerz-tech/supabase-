@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { navigateWithinApp } from "../../lib/client-navigation";
 import EventIcon from "./EventIcon";
 import EventsAddDock from "./EventsAddDock";
@@ -13,7 +12,9 @@ import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { eventRequestScopeFor } from "../../lib/event-request-scope.mjs";
 import { eventCalendarSummary } from "../../lib/events-read-policy";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
-import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, calendarFrameForDay, isScheduledEvent, calendarMonthDays, shiftCalendarMonth, hasEventsNextMonth, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
+import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, calendarMonthCells, isScheduledEvent, calendarMonthDays, shiftCalendarMonth, hasEventsNextMonth, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
+
+import { eventTicketDates, eventTicketState } from "../../lib/event-ticket.mjs";
 
 const TYPE_LABELS = {
   tech_day: "Tech Day",
@@ -59,62 +60,31 @@ async function requestJson(url, options = {}) {
   return body;
 }
 
-function StatusPill({ status }) {
-  const key = eventConfirmation(status);
-  return <span className={`agenda-status agenda-status--${key}`}><EventIcon name={key === "confirmed" ? "check-circle" : key === "cancelled" ? "x-circle" : "clock"} />{eventConfirmationLabel(status)}</span>;
-}
-
-// Independent action trigger: never nest buttons inside the card button.
-function EventCardActions({ event, canEdit, canArchive, canExport, busy, onAction, open, onToggle, onClose }) {
-  const triggerRef = useRef(null);
-  const menuRef = useRef(null);
-  const [position, setPosition] = useState(null);
-  const options = [
-    ...(canEdit && !event.isArchived ? [{ key: "edit", label: "Edit Event", icon: "edit-3" }] : []),
-    ...(canExport ? [{ key: "pdf", label: "Download PDF", icon: "download" }] : []),
-    ...(canArchive && !event.isArchived ? [{ key: "archive", label: "Delete / Archive", icon: "trash-2" }] : []),
-  ];
-  useEffect(() => {
-    if (!open) { setPosition(null); return; }
-    function place() {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const vv = window.visualViewport;
-      const left = vv?.offsetLeft || 0, top = vv?.offsetTop || 0;
-      const width = vv?.width || window.innerWidth, height = vv?.height || window.innerHeight;
-      const menuWidth = Math.min(224, width - 16);
-      const below = top + height - rect.bottom - 12;
-      const above = rect.top - top - 12;
-      const showAbove = below < options.length * 48 + 16 && above > below;
-      setPosition({ left: Math.max(left + 8, Math.min(rect.right - menuWidth, left + width - menuWidth - 8)), width: menuWidth,
-        top: showAbove ? undefined : rect.bottom + 6, bottom: showAbove ? window.innerHeight - rect.top + 6 : undefined,
-        maxHeight: Math.max(48, showAbove ? above : below) });
-    }
-    function outside(e) { if (!triggerRef.current?.contains(e.target) && !menuRef.current?.contains(e.target)) onClose(); }
-    function key(e) { if (e.key === "Escape") { e.preventDefault(); onClose(); triggerRef.current?.focus(); } }
-    place();
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", key);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    window.visualViewport?.addEventListener("resize", place);
-    window.visualViewport?.addEventListener("scroll", place);
-    return () => {
-      document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", key);
-      window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true);
-      window.visualViewport?.removeEventListener("resize", place); window.visualViewport?.removeEventListener("scroll", place);
-    };
-  }, [open, options.length, onClose]);
-  useEffect(() => { if (open && position) menuRef.current?.querySelector("button, a")?.focus({ preventScroll: true }); }, [open, Boolean(position)]);
-  if (!options.length) return null;
-  return <>
-    <button ref={triggerRef} type="button" className="agenda-row-more" aria-label={`Actions for ${event.eventName || event.eventCode || "event"}`} aria-expanded={open} disabled={busy} onClick={onToggle}><EventIcon name="more-horizontal"/></button>
-    {open && position && createPortal(<div ref={menuRef} className="agenda-event-actions-menu" style={position} role="group" aria-label="Event actions" onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !triggerRef.current?.contains(e.relatedTarget)) onClose(); }}>
-      {options.map(option => option.key === "pdf"
-        ? <a key={option.key} href={`/next/api/events/pdf-direct?id=${encodeURIComponent(event.id)}`} target="_blank" rel="noreferrer" onClick={onClose}><span><EventIcon name={option.icon}/></span>{option.label}</a>
-        : <button key={option.key} type="button" className={option.key === "archive" ? "is-danger" : ""} onClick={() => { onClose(); onAction(option.key, event); }}><span><EventIcon name={option.icon}/></span>{option.label}</button>)}
-    </div>, document.body)}
-  </>;
+function EventTicket({ event, onOpen }) {
+  const date = eventTicketDates(event);
+  const status = eventTicketState(event.status);
+  const location = [event.organizationName, event.governorate].filter(Boolean).join(" · ") || "Location to be confirmed";
+  return <article className="event-ticket" data-ticket-tone={status.tone}>
+    <button type="button" className="event-ticket-open" onClick={onOpen}>
+      <span className="event-ticket-date">
+        <small>{date.period}</small>
+        <strong className={date.wide ? "is-wide" : undefined}>{date.dates}</strong>
+        {date.days && <small>{date.days}</small>}
+      </span>
+      <span className="event-ticket-body">
+        <strong>{event.eventName || "Untitled Event"}</strong>
+        <span className="event-ticket-place"><EventIcon name="map-pin" />{location}</span>
+        {(date.time || event.expectedAttendees != null) && <span className="event-ticket-meta">
+          {date.time && <span><EventIcon name="clock" />{date.time}</span>}
+          {event.expectedAttendees != null && <span><EventIcon name="user" />{event.expectedAttendees} attendees</span>}
+        </span>}
+        <span className="event-ticket-sr">{status.label}</span>
+      </span>
+      <span className="event-ticket-seam" aria-hidden="true" />
+      <span className="event-ticket-notch event-ticket-notch--top" aria-hidden="true" />
+      <span className="event-ticket-notch event-ticket-notch--bottom" aria-hidden="true" />
+    </button>
+  </article>;
 }
 
 function DetailsModal({ event, canOpenRequests, canViewStaffing, canViewPayouts, canCancel, canConfirm, onConfirmEvent, onRequestAction, onClose, busy, ...planning }) {
@@ -142,7 +112,6 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     && !["own", "team", "none"].includes(eventRequestScopeFor(account, "events.requests.workflow"));
   const canArchive = canMutateRequests && canArchiveRequests && canOpenRequests && featureAllowed(account, "events.requests.archive")
     && !["own", "team", "none"].includes(eventRequestScopeFor(account, "events.requests.archive"));
-  const [openMenuId, setOpenMenuId] = useState(null);
   const [createEventOpen, setCreateEventOpen] = useState(false);
   const [events, setEvents] = useState(initialEvents);
   const [authorization, setAuthorization] = useState(null);
@@ -187,7 +156,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   const archived = useMemo(() => events.filter(event => event.isArchived), [events]);
   const upcoming = useMemo(() => scheduled.filter(event => endDate(event) && endDate(event) >= today).sort((a,b) => startDate(a) - startDate(b)), [scheduled,today]);
   const past = useMemo(() => events.filter(event => !event.isArchived && (eventConfirmation(event.status) === "cancelled" || (endDate(event) && endDate(event) < today))).sort((a,b) => (startDate(b)?.getTime() || 0) - (startDate(a)?.getTime() || 0)), [events,today]);
-  const calendarDays = useMemo(() => calendarMonthDays(selectedDate), [selectedDate]);
+  const calendarDays = useMemo(() => calendarMonthCells(events, calendarMonthDays(selectedDate)), [events, selectedDate]);
   const lists = { upcoming, past, archived };
   const tabs = [
     { key: "upcoming", label: "Upcoming", icon: "calendar" },
@@ -199,18 +168,15 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     return [event.eventName,event.eventCode,event.organizationName,event.venueName,event.governorate,typeLabel(event)].map(lower).join(" ").includes(lower(search));
   });
   function selectDate(day) {
-    setOpenMenuId(null);
     setChosenKey(dateKey(day));
     setActiveList(day < today ? "past" : "upcoming");
   }
   function goToToday() {
-    setOpenMenuId(null);
     setTodayKey(dateKey(new Date()));
     setChosenKey(null);
     setActiveList("upcoming");
   }
   function changeList(key) {
-    setOpenMenuId(null);
     setActiveList(key);
     if (key === "upcoming" && selectedDate < today) setChosenKey(null);
   }
@@ -221,7 +187,6 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   async function openEventDetails(event, tab = "overview", { refresh = false, suppressSummary = false } = {}) {
     if (!event?.id) return;
     const requestId = ++detailRequest.current;
-    setOpenMenuId(null);
     if (!refresh) { setInitialDetailTab(tab === "projects" ? "projects" : "overview"); if (!suppressSummary) setActiveEvent(event); }
     try {
       const body = await requestJson(`/next/api/events/${encodeURIComponent(event.id)}?${canOpenRequests ? "projectCards=1&" : "view=calendar&"}_ts=${Date.now()}`);
@@ -240,7 +205,6 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   }, []);
   function openNewEvent() {
     if (!canCreatePending && !canCreateConfirmed) return;
-    setOpenMenuId(null);
     setCreateEventOpen(true);
   }
   function afterEventCreated(event) {
@@ -324,11 +288,12 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
           <section className="event-month-card" aria-label="Monthly event calendar">
             <header className="event-month-heading">
               <div className="event-month-title">
+                <h2 aria-live="polite" aria-label={formatDate(selectedDate, { month: "long", year: "numeric" })}>
+                  {formatDate(selectedDate, { month: "long" })} <span>{selectedDate.getFullYear()}</span>
+                </h2>
                 <div className="event-month-today">
-                  <button type="button" onClick={goToToday}>Today</button>
-                  <span>{formatDate(today, { weekday: "short", day: "numeric", month: "short" })}</span>
+                  <button type="button" aria-label={`Today, ${formatDate(today, { weekday: "long", day: "numeric", month: "long" })}`} onClick={goToToday}>Today</button>
                 </div>
-                <h2 aria-live="polite">{formatDate(selectedDate, { month: "long", year: "numeric" })}</h2>
               </div>
               <div className="event-month-nav">
                 <button type="button" className="event-month-control" aria-label="Previous month" onClick={() => shiftMonth(-1)}
@@ -342,12 +307,12 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
             <div className="event-month-grid" aria-hidden="true">
               {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(label => <span className="event-month-weekday" key={label}>{label}</span>)}
             </div>
-            <div className="event-month-grid">
-              {calendarDays.map(day => {
-                const { count, states, frame } = calendarFrameForDay(events, day);
+            <div className="event-month-grid event-month-dates">
+              {calendarDays.map(({ day, count, states, frame, range }) => {
                 const selected = sameDay(day, selectedDate);
                 return <button type="button" key={dateKey(day)} className={`event-month-day${day.getMonth() === selectedDate.getMonth() ? "" : " is-outside"}`}
                   disabled={day.getFullYear() < CALENDAR_FIRST_YEAR || day.getFullYear() > CALENDAR_LAST_YEAR}
+                  data-range={range} data-range-frame={range ? frame : undefined}
                   aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined}
                   aria-label={`${formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${count} ${count === 1 ? "event" : "events"}${states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : ""}`}
                   onClick={() => selectDate(day)}>
@@ -359,8 +324,11 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
           {canCreatePending || canCreateConfirmed ? <EventsAddDock onCreate={openNewEvent} singleActionLabel="Add Event" /> : null}
         </aside>
         <section className="agenda-list event-month-list" aria-label="Event agenda">
-          <ConnectedOrderStatusTabs tabs={tabs} active={activeList} onChange={changeList} label="Event history" panelId="eventsAgendaRows" compact />
-          <div className="agenda-rows" id="eventsAgendaRows" role="tabpanel" aria-labelledby={`eventsAgendaRows-tab-${activeList}`} aria-live="polite">{list.length ? list.map(event => <article key={event.id} className={`agenda-row agenda-row--${eventConfirmation(event.status)}`}><button type="button" className="agenda-row-open" onClick={() => openEventDetails(event)}><span className="agenda-row-date"><small>{formatDate(startDate(event),{weekday:"short"})}</small><strong>{formatDate(startDate(event),{day:"2-digit",month:"short"})}</strong></span><span className="agenda-row-main"><strong>{event.eventName || "Untitled Event"}</strong><span><span><EventIcon name="map-pin"/>{[event.organizationName, event.governorate].filter(Boolean).join(" · ") || "Location to be confirmed"}</span>{event.expectedAttendees != null ? <span><EventIcon name="user"/>{event.expectedAttendees} Attendees</span> : null}</span></span><StatusPill status={event.status}/></button><EventCardActions event={event} canEdit={canEdit} canArchive={canArchive} canExport={canExport} busy={busy} open={openMenuId === event.id} onToggle={() => setOpenMenuId(current => current === event.id ? null : event.id)} onClose={() => setOpenMenuId(null)} onAction={beginRequestAction}/></article>) : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{search ? "No matching events" : `No ${activeList} events`}</strong><span>{search ? "Try changing your search." : "Events will appear here when available."}</span></div>}</div>
+          <ConnectedOrderStatusTabs tabs={tabs} active={activeList} onChange={changeList} label="Event history" panelId="eventsAgendaRows" fill />
+          <div className="agenda-rows" id="eventsAgendaRows" role="tabpanel" aria-labelledby={`eventsAgendaRows-tab-${activeList}`} aria-live="polite">
+            {list.length ? list.map(event => <EventTicket key={event.id} event={event} onOpen={() => openEventDetails(event)} />)
+              : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{search ? "No matching events" : `No ${activeList} events`}</strong><span>{search ? "Try changing your search." : "Events will appear here when available."}</span></div>}
+          </div>
         </section>
       </div>
       {createEventOpen && (canCreatePending || canCreateConfirmed) ? <EventRequestFormClient
@@ -368,7 +336,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
         creationStatus={canCreatePending ? "pending" : "confirmed"}
         sheet={{ canChooseConfirmed: canCreatePending && canCreateConfirmed, onClose: () => setCreateEventOpen(false), onCreated: afterEventCreated }}
       /> : null}
-      {!createEventOpen && !authorization && !confirmation ? <DetailsModal busy={busy} event={activeEvent} initialTab={initialDetailTab} canPlanStaffing={canPlanStaffing && featureAllowed(account, "events.team.view") && featureAllowed(account, "events.team.attendance_manage")} canAddStation={canEdit} stationNeedsPassword={!canArchiveRequests} canEditLogistics={canEdit} refreshDetails={() => openEventDetails(activeEvent, initialDetailTab, { refresh: true })} canOpenRequests={canOpenRequests} canViewStaffing={featureAllowed(account, "events.team.view")} canViewPayouts={featureAllowed(account, "events.team.payout_view")} canCancel={canCancel} canConfirm={canConfirm} onConfirmEvent={beginConfirmation} onRequestAction={beginRequestAction} onClose={() => {detailRequest.current++;setActiveEvent(null);setActionError("");}} /> : null}
+      {!createEventOpen && !authorization && !confirmation ? <DetailsModal busy={busy} event={activeEvent} initialTab={initialDetailTab} canPlanStaffing={canPlanStaffing && featureAllowed(account, "events.team.view") && featureAllowed(account, "events.team.attendance_manage")} canAddStation={canEdit} stationNeedsPassword={!canArchiveRequests} canEditLogistics={canEdit} canEdit={canEdit} canExport={canExport} canArchive={canArchive} refreshDetails={() => openEventDetails(activeEvent, initialDetailTab, { refresh: true })} canOpenRequests={canOpenRequests} canViewStaffing={featureAllowed(account, "events.team.view")} canViewPayouts={featureAllowed(account, "events.team.payout_view")} canCancel={canCancel} canConfirm={canConfirm} onConfirmEvent={beginConfirmation} onRequestAction={beginRequestAction} onClose={() => {detailRequest.current++;setActiveEvent(null);setActionError("");}} /> : null}
       {authorization ? <AuthorizationModal authorization={authorization} busy={busy} error={actionError} onClose={() => { if (!busy) {setAuthorization(null);setActionError("");} }} onPassword={password=>setAuthorization(current=>({...current,password}))} onSubmit={authorizeConfirmation}/> : null}
       {confirmation ? <ConfirmationModal confirmation={confirmation} busy={busy} onClose={() => {if(!busy)setConfirmation(null);}} onConfirm={confirmEvent}/> : null}
       {actionError && !authorization ? <div className="agenda-action-error" role="alert">{actionError}<button type="button" aria-label="Dismiss error" onClick={()=>setActionError("")}>×</button></div> : null}

@@ -7,7 +7,7 @@ const file = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8"
 test("date number uses yellow, green and red status frames with no visible legend", () => {
   const client = file("components/events/EventsCalendarClient.jsx");
   const css = file("public/css/events-month-calendar-v1.css");
-  assert.match(client, /calendarFrameForDay\(events, day\)/);
+  assert.match(client, /calendarMonthCells\(events, calendarMonthDays\(selectedDate\)\)/);
   assert.match(client, /className="event-month-number" data-event-frame=\{frame\}/);
   assert.match(client, /states.map\(eventConfirmationLabel\)/);
   assert.doesNotMatch(client, /event-month-legend|agenda-legend|event-month-dots|agenda-dot--/);
