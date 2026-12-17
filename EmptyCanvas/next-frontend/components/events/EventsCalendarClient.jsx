@@ -157,7 +157,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   const scheduled = useMemo(() => events.filter(isScheduledEvent), [events]);
   const week = useMemo(() => calendarWeekDays(selectedDate), [selectedDate]);
   const weekStart = week[0], weekEnd = week[6];
-  const todayLabel = `${today.getDate()} ${formatDate(today, { month: "short" })} ${today.getFullYear()}`;
+  const selectedDateLabel = `${selectedDate.getDate()} ${formatDate(selectedDate, { month: "short" })} ${selectedDate.getFullYear()}`;
   const archived = useMemo(() => events.filter(event => event.isArchived), [events]);
   const upcoming = useMemo(() => scheduled.filter(event => endDate(event) && endDate(event) >= today)
     .sort((a,b) => startDate(a) - startDate(b) || eventTicketDates(a).time.localeCompare(eventTicketDates(b).time)), [scheduled,today]);
@@ -307,8 +307,8 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
           <section className="event-month-card event-week-strip" aria-label="Weekly event calendar">
             <header className="event-month-heading">
               <div className="event-month-title">
-                <h2><button type="button" className="event-week-today" onClick={goToToday}
-                  aria-label={`Return to today, ${todayLabel}`} title="Return to today">{todayLabel}</button></h2>
+                <h2 aria-live="polite" aria-atomic="true"><button type="button" className="event-week-today" onClick={goToToday}
+                  aria-label={`${selectedDateLabel}. Return to today`} title="Return to today">{selectedDateLabel}</button></h2>
               </div>
               <div className="event-month-nav">
                 <EventDateJump selectedDate={selectedDate} today={today} events={events} onJump={selectDate} />
