@@ -6,13 +6,14 @@ import EventIcon from "./EventIcon";
 import EventsAddDock from "./EventsAddDock";
 import EventRequestFormClient from "./EventRequestFormClient";
 import EventDateJump from "./EventDateJump";
+import EventWeekSwipe from "./EventWeekSwipe";
 import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { AuthorizationModal, ConfirmationModal, EventsDetailsModal } from "./EventsDialogs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { eventRequestScopeFor } from "../../lib/event-request-scope.mjs";
 import { eventCalendarSummary } from "../../lib/events-read-policy";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
-import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, calendarMonthCells, isScheduledEvent, calendarWeekDays, shiftCalendarWeek, hasEventsNextWeek, eventOverlapsDays, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
+import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, calendarMonthCells, isScheduledEvent, calendarWeekDays, shiftCalendarWeek, eventOverlapsDays, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
 
 import { eventTicketDates, eventTicketState } from "../../lib/event-ticket.mjs";
 
@@ -154,19 +155,28 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   const today = useMemo(() => localDay(todayKey) || startOfDay(), [todayKey]);
   const selectedDate = useMemo(() => localDay(selectedKey) || today, [selectedKey, today]);
   const scheduled = useMemo(() => events.filter(isScheduledEvent), [events]);
-  const nextWeekHasEvents = useMemo(() => hasEventsNextWeek(selectedDate, scheduled), [selectedDate, scheduled]);
   const week = useMemo(() => calendarWeekDays(selectedDate), [selectedDate]);
   const weekStart = week[0], weekEnd = week[6];
-  const sameYear = weekStart.getFullYear() === weekEnd.getFullYear();
-  const sameMonth = sameYear && weekStart.getMonth() === weekEnd.getMonth();
-  const weekStartLabel = sameMonth ? String(weekStart.getDate())
-    : `${weekStart.getDate()} ${formatDate(weekStart, { month: "short" })}${sameYear ? "" : ` ${weekStart.getFullYear()}`}`;
-  const weekLabel = `${weekStartLabel}–${weekEnd.getDate()} ${formatDate(weekEnd, { month: "short" })} ${weekEnd.getFullYear()}`;
+  const todayLabel = `${today.getDate()} ${formatDate(today, { month: "short" })} ${today.getFullYear()}`;
   const archived = useMemo(() => events.filter(event => event.isArchived), [events]);
   const upcoming = useMemo(() => scheduled.filter(event => endDate(event) && endDate(event) >= today)
     .sort((a,b) => startDate(a) - startDate(b) || eventTicketDates(a).time.localeCompare(eventTicketDates(b).time)), [scheduled,today]);
   const past = useMemo(() => events.filter(event => !event.isArchived && (eventConfirmation(event.status) === "cancelled" || (endDate(event) && endDate(event) < today))).sort((a,b) => (startDate(b)?.getTime() || 0) - (startDate(a)?.getTime() || 0)), [events,today]);
   const calendarDays = useMemo(() => calendarMonthCells(events, week), [events, week]);
+  const adjacentWeeks = useMemo(() => [-1, 1].map(direction => {
+    const selected = shiftCalendarWeek(selectedDate, direction);
+    return selected ? { selected, days: calendarMonthCells(events, calendarWeekDays(selected)) } : null;
+  }), [events, selectedDate]);
+  function renderWeekPreview(preview) {
+    if (!preview) return null;
+    return <div className="event-month-grid event-month-dates">
+      {preview.days.map(({ day, frame }) => <div key={dateKey(day)} className="event-month-day"
+        data-preview-selected={sameDay(day, preview.selected) ? "true" : undefined}>
+        <span className="event-month-weekday">{formatDate(day, { weekday: "short" })}</span>
+        <span className="event-month-number" data-event-frame={frame}>{day.getDate()}</span>
+      </div>)}
+    </div>;
+  }
   const inWeek = event => eventOverlapsDays(event, weekStart, weekEnd);
   const lists = { upcoming: upcoming.filter(inWeek), past: past.filter(inWeek), archived };
   const tabs = [
@@ -297,33 +307,29 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
           <section className="event-month-card event-week-strip" aria-label="Weekly event calendar">
             <header className="event-month-heading">
               <div className="event-month-title">
-                <h2 aria-live="polite">{weekLabel}</h2>
-                <div className="event-month-today">
-                  <button type="button" aria-label={`Today, ${formatDate(today, { weekday: "long", day: "numeric", month: "long" })}`} onClick={goToToday}>Today</button>
-                </div>
+                <h2><button type="button" className="event-week-today" onClick={goToToday}
+                  aria-label={`Return to today, ${todayLabel}`} title="Return to today">{todayLabel}</button></h2>
               </div>
               <div className="event-month-nav">
-                <button type="button" className="event-month-control" aria-label="Previous week" onClick={() => shiftWeek(-1)}
-                  disabled={!shiftCalendarWeek(selectedDate, -1)}><EventIcon name="chevron-left" /></button>
                 <EventDateJump selectedDate={selectedDate} today={today} events={events} onJump={selectDate} />
-                <button type="button" className={`event-month-control${nextWeekHasEvents ? " has-next-week-events" : ""}`}
-                  aria-label="Next week" title={nextWeekHasEvents ? "Events scheduled next week" : "Next week"} onClick={() => shiftWeek(1)}
-                  disabled={!shiftCalendarWeek(selectedDate, 1)}><EventIcon name="chevron-right" /></button>
               </div>
             </header>
-            <div className="event-month-grid event-month-dates">
-              {calendarDays.map(({ day, count, states, frame }) => {
-                const selected = sameDay(day, selectedDate);
-                return <button type="button" key={dateKey(day)} className="event-month-day"
-                  disabled={day.getFullYear() < CALENDAR_FIRST_YEAR || day.getFullYear() > CALENDAR_LAST_YEAR}
-                  aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined}
-                  aria-label={`${formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${count} ${count === 1 ? "event" : "events"}${states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : ""}`}
-                  onClick={() => selectDate(day)}>
-                  <span className="event-month-weekday" aria-hidden="true">{formatDate(day, { weekday: "short" })}</span>
-                  <span className="event-month-number" data-event-frame={frame}>{day.getDate()}</span>
-                </button>;
-              })}
-            </div>
+            <EventWeekSwipe weekKey={dateKey(weekStart)} onShift={shiftWeek}
+              previous={renderWeekPreview(adjacentWeeks[0])} next={renderWeekPreview(adjacentWeeks[1])}>
+              <div className="event-month-grid event-month-dates">
+                {calendarDays.map(({ day, count, states, frame }) => {
+                  const selected = sameDay(day, selectedDate);
+                  return <button type="button" key={dateKey(day)} className="event-month-day"
+                    disabled={day.getFullYear() < CALENDAR_FIRST_YEAR || day.getFullYear() > CALENDAR_LAST_YEAR}
+                    aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined}
+                    aria-label={`${formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${count} ${count === 1 ? "event" : "events"}${states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : ""}`}
+                    onClick={() => selectDate(day)}>
+                    <span className="event-month-weekday" aria-hidden="true">{formatDate(day, { weekday: "short" })}</span>
+                    <span className="event-month-number" data-event-frame={frame}>{day.getDate()}</span>
+                  </button>;
+                })}
+              </div>
+            </EventWeekSwipe>
           </section>
           {canCreatePending || canCreateConfirmed ? <EventsAddDock onCreate={openNewEvent} singleActionLabel="Add Event" /> : null}
         </aside>

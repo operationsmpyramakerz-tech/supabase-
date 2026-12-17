@@ -25,7 +25,6 @@
 .event-month-control svg { width: 16px; height: 16px; }
 .event-month-control .event-month-agenda-art { width: 23px; height: 23px; }
 .event-month-control:disabled { cursor: default; opacity: .45; }
-.event-month-control.has-next-week-events svg { color: #bf4b08; }
 .event-month-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; }
 .event-month-weekday { padding-block: 7px 3px; color: var(--ag-muted); font-size: .67rem; font-weight: 700; }
 .agenda-v2.events-calendar-shell .event-month-day {
@@ -150,16 +149,15 @@ html:is([data-theme="dark"], .ops-theme-dark) .event-ticket-meta, body:is(.dark-
   .event-ticket-sr { position: static; width: auto; height: auto; margin: 0; clip-path: none; }
 }
 
-/* Weekly agenda: keep the shell navigation intact and scope the canvas to Events. */
-html:not([data-theme="dark"], .ops-theme-dark) body.events-calendar-page:not(.dark-mode, [data-theme="dark"]),
-html:not([data-theme="dark"], .ops-theme-dark) body.events-calendar-page:not(.dark-mode, [data-theme="dark"]) .classic-app-shell > .main-content,
-html:not([data-theme="dark"], .ops-theme-dark) body.events-calendar-page:not(.dark-mode, [data-theme="dark"]) .classic-app-shell > .main-content > :is(.main-header, main.next-classic-page-content) {
+/* Keep the Events canvas gray through the shared shell layers, including mobile main. */
+html:not([data-theme="dark"], .ops-theme-dark) body.events-calendar-page.events-page.next-classic-shell-active:not(.dark-mode,[data-theme="dark"]),
+html:not([data-theme="dark"], .ops-theme-dark) body.events-calendar-page.events-page.next-classic-shell-active:not(.dark-mode,[data-theme="dark"]) .classic-app-shell > .main-content,
+html:not([data-theme="dark"], .ops-theme-dark) body.events-calendar-page.events-page.next-classic-shell-active:not(.dark-mode,[data-theme="dark"]) .classic-app-shell > .main-content > :is(.main-header.dash-header, main.container-full-width.next-classic-page-content) {
   background: #eff0f2 !important;
 }
 .agenda-v2.events-calendar-shell .event-month-title h2 { font-size: clamp(.94rem, 4.55vw, 1.35rem); }
 .agenda-v2.events-calendar-shell .event-month-card .event-month-dates { border: 0; }
 .agenda-v2.events-calendar-shell .event-month-card .event-month-dates .event-month-day { min-height: 36px; border: 0; }
-.agenda-v2.events-calendar-shell .event-month-nav > .event-month-control.has-next-week-events svg { color: #ffae7a; }
 .event-ticket {
   display: grid; grid-template-columns: clamp(43px, 14vw, 62px) minmax(0, 1fr);
   gap: clamp(6px, 2.2vw, 13px);
@@ -236,7 +234,7 @@ html:not([data-theme="dark"], .ops-theme-dark) body.events-calendar-page:not(.da
 /* Inspired by the reference: a frameless week and one tile per day. */
 .agenda-v2.events-calendar-shell .event-week-strip {
   --ag-ink: #18191d; --ag-muted: #595c64; --ag-border: #d9dbe0; --ag-soft: #e7e8ec;
-  --week-tile: #e4e5e8; --week-selected: #101112; --week-selected-text: #fff;
+  --week-tile: #fff; --week-selected: #101112; --week-selected-text: #fff;
   --event-frame-pending: #b48106; --event-frame-confirmed: #26864d; --event-frame-cancelled: #c63648;
   background: transparent; padding: 4px 2px 3px; border-radius: 0;
 }
@@ -246,10 +244,6 @@ html:is([data-theme="dark"], .ops-theme-dark) .agenda-v2.events-calendar-shell .
   --event-frame-pending: #edb840; --event-frame-confirmed: #74d894; --event-frame-cancelled: #f87984;
 }
 .agenda-v2.events-calendar-shell .event-week-strip .event-month-heading { padding-bottom: 8px; }
-.agenda-v2.events-calendar-shell .event-week-strip .event-month-today > button { color: #a13e09; }
-html:is([data-theme="dark"], .ops-theme-dark) .agenda-v2.events-calendar-shell .event-week-strip .event-month-today > button { color: #ffae7a; }
-.agenda-v2.events-calendar-shell .event-week-strip .event-month-nav .has-next-week-events svg { color: #a13e09; }
-html:is([data-theme="dark"], .ops-theme-dark) .agenda-v2.events-calendar-shell .event-week-strip .event-month-nav .has-next-week-events svg { color: #ffae7a; }
 
 .agenda-v2.events-calendar-shell .event-week-strip .event-month-dates { gap: clamp(2px, 1.3vw, 8px); }
 .agenda-v2.events-calendar-shell .event-week-strip .event-month-dates .event-month-day {
@@ -264,16 +258,55 @@ html:is([data-theme="dark"], .ops-theme-dark) .agenda-v2.events-calendar-shell .
   aspect-ratio: 1; padding: 0; border-radius: 29%; background: var(--week-tile); color: var(--ag-ink);
   font-weight: 750;
 }
-.agenda-v2.events-calendar-shell .event-week-strip .event-month-day[aria-pressed="true"] > .event-month-number {
+.agenda-v2.events-calendar-shell .event-week-strip .event-month-day:is([aria-pressed="true"], [data-preview-selected="true"]) > .event-month-number {
   background: var(--week-selected); color: var(--week-selected-text);
 }
-.agenda-v2.events-calendar-shell .event-week-strip .event-month-day[aria-pressed="true"] > .event-month-weekday {
+.agenda-v2.events-calendar-shell .event-week-strip .event-month-day:is([aria-pressed="true"], [data-preview-selected="true"]) > .event-month-weekday {
   color: var(--ag-ink); font-weight: 850;
 }
-.agenda-v2.events-calendar-shell .event-week-strip .event-month-day[aria-pressed="true"]::after {
+.agenda-v2.events-calendar-shell .event-week-strip .event-month-day:is([aria-pressed="true"], [data-preview-selected="true"])::after {
   content: ""; position: absolute; width: 13px; height: 2.5px; border-radius: 3px;
   bottom: 2px; left: 50%; transform: translateX(-50%); background: var(--week-selected);
 }
-.agenda-v2.events-calendar-shell .event-week-strip .event-month-day[aria-pressed="true"] > .event-month-number[data-event-frame]::after {
+.agenda-v2.events-calendar-shell .event-week-strip .event-month-day:is([aria-pressed="true"], [data-preview-selected="true"]) > .event-month-number[data-event-frame]::after {
   inset: 0; border-radius: inherit;
+}
+
+/* Single month shortcut; week movement is handled by the horizontally draggable strip. */
+.agenda-v2.events-calendar-shell .event-week-strip .event-week-today {
+  padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.agenda-v2.events-calendar-shell .event-week-strip .event-month-nav {
+  border: 0; background: transparent;
+}
+.agenda-v2.events-calendar-shell .event-week-strip .event-month-nav > .event-month-control {
+  width: 38px; height: 34px; background: var(--week-tile); border: 1px solid var(--ag-border);
+  border-radius: 11px;
+}
+.event-week-swipe {
+  position: relative; min-width: 0; overflow: hidden; overflow: clip; touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.event-week-swipe:focus-visible { outline: 2px solid #bd5b1d; outline-offset: 1px; }
+.event-week-track {
+  display: flex; width: 100%; direction: ltr;
+  transform: translate3d(calc(-100% + var(--week-offset, 0px)), 0, 0);
+}
+.event-week-track[data-settling="true"] {
+  transition: transform var(--week-duration, 245ms) cubic-bezier(.17,.75,.32,1);
+}
+.event-week-panel { flex: 0 0 100%; min-width: 0; }
+.event-week-panel[aria-hidden="true"] { pointer-events: none; }
+.event-week-access-nav {
+  position: absolute; z-index: 2; top: 0; right: 0; left: 0; display: flex; justify-content: space-between;
+  pointer-events: none;
+}
+.event-week-access-nav > button:not(:focus-visible) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0;
+}
+.event-week-access-nav > button:focus-visible {
+  pointer-events: auto; padding: 6px; background: var(--week-tile); color: var(--ag-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-week-track[data-settling="true"] { transition: none; }
 }
