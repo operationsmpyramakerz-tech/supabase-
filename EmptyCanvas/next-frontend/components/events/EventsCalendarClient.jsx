@@ -294,7 +294,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
       {eventApprovalEnabled && <a className="secondary-button" href="/next/events-calendar/approval" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,margin:"0 0 12px",padding:"12px 14px"}}><span aria-hidden="true" style={{fontSize:18,lineHeight:1}}>✓</span>Event approvals</a>}
       <div className="agenda-layout">
         <aside className="agenda-left">
-          <section className="event-month-card" aria-label="Weekly event calendar">
+          <section className="event-month-card event-week-strip" aria-label="Weekly event calendar">
             <header className="event-month-heading">
               <div className="event-month-title">
                 <h2 aria-live="polite">{weekLabel}</h2>
@@ -311,18 +311,15 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
                   disabled={!shiftCalendarWeek(selectedDate, 1)}><EventIcon name="chevron-right" /></button>
               </div>
             </header>
-            <div className="event-month-grid" aria-hidden="true">
-              {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(label => <span className="event-month-weekday" key={label}>{label}</span>)}
-            </div>
             <div className="event-month-grid event-month-dates">
-              {calendarDays.map(({ day, count, states, frame, range }) => {
+              {calendarDays.map(({ day, count, states, frame }) => {
                 const selected = sameDay(day, selectedDate);
                 return <button type="button" key={dateKey(day)} className="event-month-day"
                   disabled={day.getFullYear() < CALENDAR_FIRST_YEAR || day.getFullYear() > CALENDAR_LAST_YEAR}
-                  data-range={range} data-range-frame={range ? frame : undefined}
                   aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined}
                   aria-label={`${formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${count} ${count === 1 ? "event" : "events"}${states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : ""}`}
                   onClick={() => selectDate(day)}>
+                  <span className="event-month-weekday" aria-hidden="true">{formatDate(day, { weekday: "short" })}</span>
                   <span className="event-month-number" data-event-frame={frame}>{day.getDate()}</span>
                 </button>;
               })}
