@@ -7,7 +7,7 @@ const file = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8"
 test("date number uses yellow, green and red status frames with no visible legend", () => {
   const client = file("components/events/EventsCalendarClient.jsx");
   const css = file("public/css/events-month-calendar-v1.css");
-  assert.match(client, /calendarMonthCells\(events, calendarMonthDays\(selectedDate\)\)/);
+  assert.match(client, /calendarMonthCells\(events, week\)/);
   assert.match(client, /className="event-month-number" data-event-frame=\{frame\}/);
   assert.match(client, /states.map\(eventConfirmationLabel\)/);
   assert.doesNotMatch(client, /event-month-legend|agenda-legend|event-month-dots|agenda-dot--/);
@@ -31,10 +31,10 @@ test("cancelled ranges appear even though they are excluded from upcoming, and a
   assert.equal(calendarFrameForDay([cancelled],localDay("2026-11-25")).frame,undefined);
 });
 
-test("the date-jump button keeps its original action and uses a multicolor calendar", () => {
+test("the calendar opens the monthly agenda and uses a multicolor calendar", () => {
   const picker = file("components/events/EventDateJump.jsx");
-  assert.match(picker, /aria-label="Go to date"[^>]+onClick=\{open\}[\s\S]*?event-month-agenda-art/);
+  assert.match(picker, /aria-label="Open monthly agenda"[^>]+onClick=\{open\}[\s\S]*?event-month-agenda-art/);
   assert.match(picker, /fill="#ed4945"/);
   assert.match(picker, /stroke="#7c818c"/);
-  assert.match(picker, /onJump\(target\)/);
+  assert.match(picker, /onJump\(day\)/);
 });

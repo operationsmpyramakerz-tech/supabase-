@@ -137,3 +137,32 @@ export function hasEventsNextMonth(date, events) {
     return Boolean(first && last && first <= last && first <= end && last >= start);
   });
 }
+
+export function calendarWeekDays(date) {
+  const first = startOfWeek(date);
+  return Array.from({ length: 7 }, (_, index) =>
+    new Date(first.getFullYear(), first.getMonth(), first.getDate() + index));
+}
+
+export function shiftCalendarWeek(date, direction) {
+  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate() + direction * 7);
+  return calendarDate(target.getFullYear(), target.getMonth() + 1, target.getDate());
+}
+
+export function eventOverlapsDays(event, firstDay, lastDay) {
+  const first = startDate(event);
+  const last = endDate(event);
+  return Boolean(first && last && first <= last && first <= lastDay && last >= firstDay);
+}
+
+// The month-picker layout starts on Sunday and leaves adjacent-month cells blank.
+export function monthlyPickerDays(date) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const offset = new Date(year, month, 1).getDay();
+  const days = daysInCalendarMonth(year, month + 1);
+  return Array.from({ length: Math.ceil((offset + days) / 7) * 7 }, (_, index) => {
+    const day = index + 1 - offset;
+    return day >= 1 && day <= days ? calendarDate(year, month + 1, day) : null;
+  });
+}

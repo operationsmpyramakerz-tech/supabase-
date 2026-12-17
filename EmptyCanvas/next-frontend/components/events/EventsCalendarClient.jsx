@@ -12,7 +12,7 @@ import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { eventRequestScopeFor } from "../../lib/event-request-scope.mjs";
 import { eventCalendarSummary } from "../../lib/events-read-policy";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
-import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, calendarMonthCells, isScheduledEvent, calendarMonthDays, shiftCalendarMonth, hasEventsNextMonth, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
+import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, calendarMonthCells, isScheduledEvent, calendarWeekDays, shiftCalendarWeek, hasEventsNextWeek, eventOverlapsDays, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
 
 import { eventTicketDates, eventTicketState } from "../../lib/event-ticket.mjs";
 
@@ -65,6 +65,9 @@ function EventTicket({ event, onOpen }) {
   const status = eventTicketState(event.status);
   const location = [event.organizationName, event.governorate].filter(Boolean).join(" · ") || "Location to be confirmed";
   return <article className="event-ticket" data-ticket-tone={status.tone}>
+    <span className="event-ticket-clock">
+      {date.time ? <time dateTime={date.time} aria-label={`Starts at ${date.time}, Cairo time`}>{date.time}</time> : <span aria-label="Start time not set">—</span>}
+    </span>
     <button type="button" className="event-ticket-open" onClick={onOpen}>
       <span className="event-ticket-date">
         <small>{date.period}</small>
@@ -74,9 +77,8 @@ function EventTicket({ event, onOpen }) {
       <span className="event-ticket-body">
         <strong>{event.eventName || "Untitled Event"}</strong>
         <span className="event-ticket-place"><EventIcon name="map-pin" />{location}</span>
-        {(date.time || event.expectedAttendees != null) && <span className="event-ticket-meta">
-          {date.time && <span><EventIcon name="clock" />{date.time}</span>}
-          {event.expectedAttendees != null && <span><EventIcon name="user" />{event.expectedAttendees} attendees</span>}
+        {event.expectedAttendees != null && <span className="event-ticket-meta">
+          <span><EventIcon name="user" />{event.expectedAttendees} attendees</span>
         </span>}
         <span className="event-ticket-sr">{status.label}</span>
       </span>
@@ -152,19 +154,27 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   const today = useMemo(() => localDay(todayKey) || startOfDay(), [todayKey]);
   const selectedDate = useMemo(() => localDay(selectedKey) || today, [selectedKey, today]);
   const scheduled = useMemo(() => events.filter(isScheduledEvent), [events]);
-  const nextMonthHasEvents = useMemo(() => hasEventsNextMonth(selectedDate, scheduled), [selectedDate, scheduled]);
+  const nextWeekHasEvents = useMemo(() => hasEventsNextWeek(selectedDate, scheduled), [selectedDate, scheduled]);
+  const week = useMemo(() => calendarWeekDays(selectedDate), [selectedDate]);
+  const weekStart = week[0], weekEnd = week[6];
+  const sameYear = weekStart.getFullYear() === weekEnd.getFullYear();
+  const sameMonth = sameYear && weekStart.getMonth() === weekEnd.getMonth();
+  const weekStartLabel = sameMonth ? String(weekStart.getDate())
+    : `${weekStart.getDate()} ${formatDate(weekStart, { month: "short" })}${sameYear ? "" : ` ${weekStart.getFullYear()}`}`;
+  const weekLabel = `${weekStartLabel}–${weekEnd.getDate()} ${formatDate(weekEnd, { month: "short" })} ${weekEnd.getFullYear()}`;
   const archived = useMemo(() => events.filter(event => event.isArchived), [events]);
-  const upcoming = useMemo(() => scheduled.filter(event => endDate(event) && endDate(event) >= today).sort((a,b) => startDate(a) - startDate(b)), [scheduled,today]);
+  const upcoming = useMemo(() => scheduled.filter(event => endDate(event) && endDate(event) >= today)
+    .sort((a,b) => startDate(a) - startDate(b) || eventTicketDates(a).time.localeCompare(eventTicketDates(b).time)), [scheduled,today]);
   const past = useMemo(() => events.filter(event => !event.isArchived && (eventConfirmation(event.status) === "cancelled" || (endDate(event) && endDate(event) < today))).sort((a,b) => (startDate(b)?.getTime() || 0) - (startDate(a)?.getTime() || 0)), [events,today]);
-  const calendarDays = useMemo(() => calendarMonthCells(events, calendarMonthDays(selectedDate)), [events, selectedDate]);
-  const lists = { upcoming, past, archived };
+  const calendarDays = useMemo(() => calendarMonthCells(events, week), [events, week]);
+  const inWeek = event => eventOverlapsDays(event, weekStart, weekEnd);
+  const lists = { upcoming: upcoming.filter(inWeek), past: past.filter(inWeek), archived };
   const tabs = [
     { key: "upcoming", label: "Upcoming", icon: "calendar" },
     { key: "past", label: "Past", icon: "clock" },
     { key: "archived", label: "Archived", icon: "archive" },
   ].map(tab => ({ ...tab, label: `${tab.label} (${lists[tab.key].length})` }));
   const list = lists[activeList].filter(event => {
-    if (activeList === "upcoming" && endDate(event) < selectedDate) return false;
     return [event.eventName,event.eventCode,event.organizationName,event.venueName,event.governorate,typeLabel(event)].map(lower).join(" ").includes(lower(search));
   });
   function selectDate(day) {
@@ -178,10 +188,9 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   }
   function changeList(key) {
     setActiveList(key);
-    if (key === "upcoming" && selectedDate < today) setChosenKey(null);
   }
-  function shiftMonth(direction) {
-    const target = shiftCalendarMonth(selectedDate, direction);
+  function shiftWeek(direction) {
+    const target = shiftCalendarWeek(selectedDate, direction);
     if (target) selectDate(target);
   }
   async function openEventDetails(event, tab = "overview", { refresh = false, suppressSummary = false } = {}) {
@@ -285,23 +294,21 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
       {eventApprovalEnabled && <a className="secondary-button" href="/next/events-calendar/approval" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,margin:"0 0 12px",padding:"12px 14px"}}><span aria-hidden="true" style={{fontSize:18,lineHeight:1}}>✓</span>Event approvals</a>}
       <div className="agenda-layout">
         <aside className="agenda-left">
-          <section className="event-month-card" aria-label="Monthly event calendar">
+          <section className="event-month-card" aria-label="Weekly event calendar">
             <header className="event-month-heading">
               <div className="event-month-title">
-                <h2 aria-live="polite" aria-label={formatDate(selectedDate, { month: "long", year: "numeric" })}>
-                  {formatDate(selectedDate, { month: "long" })} <span>{selectedDate.getFullYear()}</span>
-                </h2>
+                <h2 aria-live="polite">{weekLabel}</h2>
                 <div className="event-month-today">
                   <button type="button" aria-label={`Today, ${formatDate(today, { weekday: "long", day: "numeric", month: "long" })}`} onClick={goToToday}>Today</button>
                 </div>
               </div>
               <div className="event-month-nav">
-                <button type="button" className="event-month-control" aria-label="Previous month" onClick={() => shiftMonth(-1)}
-                  disabled={selectedDate.getFullYear() === CALENDAR_FIRST_YEAR && selectedDate.getMonth() === 0}><EventIcon name="chevron-left" /></button>
-                <EventDateJump selectedDate={selectedDate} onJump={selectDate} />
-                <button type="button" className={`event-month-control${nextMonthHasEvents ? " has-next-month-events" : ""}`}
-                  aria-label="Next month" title={nextMonthHasEvents ? "Events scheduled next month" : "Next month"} onClick={() => shiftMonth(1)}
-                  disabled={selectedDate.getFullYear() === CALENDAR_LAST_YEAR && selectedDate.getMonth() === 11}><EventIcon name="chevron-right" /></button>
+                <button type="button" className="event-month-control" aria-label="Previous week" onClick={() => shiftWeek(-1)}
+                  disabled={!shiftCalendarWeek(selectedDate, -1)}><EventIcon name="chevron-left" /></button>
+                <EventDateJump selectedDate={selectedDate} today={today} events={events} onJump={selectDate} />
+                <button type="button" className={`event-month-control${nextWeekHasEvents ? " has-next-week-events" : ""}`}
+                  aria-label="Next week" title={nextWeekHasEvents ? "Events scheduled next week" : "Next week"} onClick={() => shiftWeek(1)}
+                  disabled={!shiftCalendarWeek(selectedDate, 1)}><EventIcon name="chevron-right" /></button>
               </div>
             </header>
             <div className="event-month-grid" aria-hidden="true">
@@ -310,7 +317,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
             <div className="event-month-grid event-month-dates">
               {calendarDays.map(({ day, count, states, frame, range }) => {
                 const selected = sameDay(day, selectedDate);
-                return <button type="button" key={dateKey(day)} className={`event-month-day${day.getMonth() === selectedDate.getMonth() ? "" : " is-outside"}`}
+                return <button type="button" key={dateKey(day)} className="event-month-day"
                   disabled={day.getFullYear() < CALENDAR_FIRST_YEAR || day.getFullYear() > CALENDAR_LAST_YEAR}
                   data-range={range} data-range-frame={range ? frame : undefined}
                   aria-pressed={selected} aria-current={sameDay(day,today) ? "date" : undefined}
@@ -327,7 +334,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
           <ConnectedOrderStatusTabs tabs={tabs} active={activeList} onChange={changeList} label="Event history" panelId="eventsAgendaRows" fill />
           <div className="agenda-rows" id="eventsAgendaRows" role="tabpanel" aria-labelledby={`eventsAgendaRows-tab-${activeList}`} aria-live="polite">
             {list.length ? list.map(event => <EventTicket key={event.id} event={event} onOpen={() => openEventDetails(event)} />)
-              : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{search ? "No matching events" : `No ${activeList} events`}</strong><span>{search ? "Try changing your search." : "Events will appear here when available."}</span></div>}
+              : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{search ? "No matching events" : `No ${activeList} events`}</strong><span>{search ? "Try changing your search." : "No events in this view."}</span></div>}
           </div>
         </section>
       </div>

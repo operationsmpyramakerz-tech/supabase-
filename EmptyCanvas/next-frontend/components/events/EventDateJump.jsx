@@ -2,31 +2,28 @@
 
 import { useRef, useState } from "react";
 import EventIcon from "./EventIcon";
-import { calendarDate, daysInCalendarMonth, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
+import { calendarFrameForDay, dateKey, monthlyPickerDays, sameDay, shiftCalendarMonth } from "../../lib/event-calendar-dates.mjs";
+import { eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
 
-const MONTHS = Array.from({ length: 12 }, (_, month) =>
-  new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2020, month, 1))));
+const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+const dayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export default function EventDateJump({ selectedDate, onJump }) {
+export default function EventDateJump({ selectedDate, today, events, onJump }) {
   const dialog = useRef(null);
   const trigger = useRef(null);
-  const [year, setYear] = useState("");
-  const [month, setMonth] = useState(1);
-  const [day, setDay] = useState(1);
-  const maxDay = daysInCalendarMonth(Number(year), month);
-  const safeDay = Math.min(day, maxDay || 31);
-  const target = calendarDate(Number(year), month, safeDay);
+  const [month, setMonth] = useState(selectedDate);
+  const previous = shiftCalendarMonth(month, -1);
+  const next = shiftCalendarMonth(month, 1);
 
   function open() {
-    setYear(String(selectedDate.getFullYear()));
-    setMonth(selectedDate.getMonth() + 1);
-    setDay(selectedDate.getDate());
+    setMonth(selectedDate);
     if (!dialog.current.open) dialog.current.showModal();
   }
 
   return <>
-    <button ref={trigger} type="button" className="event-month-control" aria-label="Go to date"
-      title="Go to date" aria-haspopup="dialog" aria-controls="event-date-jump" onClick={open}>
+    <button ref={trigger} type="button" className="event-month-control" aria-label="Open monthly agenda"
+      title="Open monthly agenda" aria-haspopup="dialog" aria-controls="event-date-jump" onClick={open}>
       <svg className="event-month-agenda-art" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
         <rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="#fffafa" stroke="#a9a3aa" />
         <path d="M3 7V6.5A3.5 3.5 0 0 1 6.5 3h11A3.5 3.5 0 0 1 21 6.5V9H3Z" fill="#ed4945" />
@@ -35,38 +32,34 @@ export default function EventDateJump({ selectedDate, onJump }) {
         <circle cx="17" cy="15.5" r=".95" fill="#ed4945" />
       </svg>
     </button>
-    <dialog ref={dialog} id="event-date-jump" className="event-date-jump" aria-labelledby="event-date-jump-title"
+    <dialog ref={dialog} id="event-date-jump" className="event-month-sheet" aria-labelledby="event-date-jump-title"
+      onClick={event => { if (event.target === event.currentTarget) dialog.current.close(); }}
       onClose={() => trigger.current?.focus({ preventScroll: true })}>
-      <form onSubmit={event => {
-        event.preventDefault();
-        if (!target) return;
-        onJump(target);
-        dialog.current.close();
-      }}>
-        <div className="event-date-jump-head">
-          <span className="event-date-jump-icon"><EventIcon name="calendar" /></span>
-          <h2 id="event-date-jump-title">Go to date</h2>
-          <button type="button" className="event-month-control" aria-label="Close date picker" onClick={() => dialog.current.close()}>
-            <EventIcon name="x" />
-          </button>
+      <div className="event-month-sheet-content">
+        <div className="event-month-sheet-handle">
+          <button type="button" className="event-month-sheet-grip" aria-label="Close monthly agenda" onClick={() => dialog.current.close()} />
         </div>
-        <div className="event-date-jump-fields">
-          <label>Day<select autoFocus value={safeDay} onChange={e => setDay(Number(e.target.value))}>
-            {Array.from({ length: maxDay || 31 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
-          </select></label>
-          <label>Month<select value={month} onChange={e => setMonth(Number(e.target.value))}>
-            {MONTHS.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}
-          </select></label>
-          <label>Year<input required inputMode="numeric" type="text" maxLength={4}
-            aria-invalid={year.length === 4 && !maxDay ? true : undefined}
-            value={year} onChange={e => setYear(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))} /></label>
+        <header className="event-month-sheet-heading">
+          <button type="button" className="event-month-sheet-arrow" aria-label="Previous month" disabled={!previous}
+            onClick={() => setMonth(previous)}><EventIcon name="chevron-left" /></button>
+          <h2 id="event-date-jump-title" aria-live="polite">{monthFormat.format(month)}</h2>
+          <button type="button" className="event-month-sheet-arrow" aria-label="Next month" disabled={!next}
+            onClick={() => setMonth(next)}><EventIcon name="chevron-right" /></button>
+        </header>
+        <div className="event-month-sheet-grid">
+          {weekdays.map(day => <span className="event-month-sheet-weekday" key={day} aria-hidden="true">{day}</span>)}
+          {monthlyPickerDays(month).map((day, i) => {
+            if (!day) return <span key={`gap-${i}`} aria-hidden="true" />;
+            const { frame, states } = calendarFrameForDay(events, day);
+            return <button type="button" key={dateKey(day)} className="event-month-sheet-day"
+              aria-pressed={sameDay(day, selectedDate)} aria-current={sameDay(day, today) ? "date" : undefined}
+              aria-label={dayFormat.format(day) + (states.length ? `, ${states.map(eventConfirmationLabel).join(", ")}` : "")}
+              onClick={() => { onJump(day); dialog.current.close(); }}>
+              <span className="event-month-number" data-event-frame={frame}>{day.getDate()}</span>
+            </button>;
+          })}
         </div>
-        {year.length === 4 && !maxDay ? <p className="event-date-jump-error" role="status">Enter a year between {CALENDAR_FIRST_YEAR} and {CALENDAR_LAST_YEAR}.</p> : null}
-        <div className="event-date-jump-actions">
-          <button type="button" onClick={() => dialog.current.close()}>Cancel</button>
-          <button type="submit" disabled={!target}>Go to date</button>
-        </div>
-      </form>
+      </div>
     </dialog>
   </>;
 }
