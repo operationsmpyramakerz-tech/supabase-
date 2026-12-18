@@ -1,23 +1,17 @@
-import { OPERATIONS_ORDER_PAGES } from "./operations-order-pages.mjs";
-
 export const browserThemeColors = Object.freeze({
   dark: "#080b11",
   light: "#ffffff",
-  events: "#eff0f2",
+  workspace: "#eff0f2",
 });
-export const eventsBrowserThemePaths = Object.freeze(["/events-calendar", "/next/events-calendar"]);
 
-// Exact workspace paths only. Other Operations routes (e.g. purchasing) keep
-// the default color even though they share an Operations navigation entry.
-export const grayBrowserThemePaths = Object.freeze([
-  ...eventsBrowserThemePaths, "/operations-orders", "/next/operations-orders",
-  ...OPERATIONS_ORDER_PAGES.flatMap(({ route }) => [route, route.slice("/next".length)]),
-]);
+// Internal ERP page families. Keep public event signup, labels, sign-in,
+// and other standalone pages on their existing browser chrome colors.
+// The same pattern drives the bootstrap and client-side route changes.
+export const workspaceThemePath = /^\/(?:next\/)?(?:(?:home|orders|orders-review|operations-orders|accounts-orders|warehouse-orders|maintenance-orders|procurement-orders|stocktaking|products|kits|proposals|projects-preparing|expenses|kpis|users-center|history|backup|notifications|how-it-works|account|approvals|approval-settings|app-install|events|events-calendar|event-components|b2c|task-management|migration-status|sla-settings)(?:\/.*)?|event-team)\/?$/;
 
 export function browserThemeColor(pathname, theme) {
   if (theme === "dark") return browserThemeColors.dark;
-  const path = (pathname || "").replace(/\/+$/, "");
-  return grayBrowserThemePaths.includes(path) ? browserThemeColors.events : browserThemeColors.light;
+  return workspaceThemePath.test(pathname || "") ? browserThemeColors.workspace : browserThemeColors.light;
 }
 
 export function syncBrowserThemeColor(pathname, root = document.documentElement) {

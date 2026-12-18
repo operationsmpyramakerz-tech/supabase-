@@ -3,7 +3,7 @@ import InternalNavigationBridge from "../components/InternalNavigationBridge";
 import SystemNotificationIsland from "../components/SystemNotificationIsland";
 import PersistentAppShell from "../components/PersistentAppShell";
 import { cookies } from "next/headers";
-import { browserThemeColors, grayBrowserThemePaths } from "../lib/browser-theme-color.mjs";
+import { browserThemeColors, workspaceThemePath } from "../lib/browser-theme-color.mjs";
 import "./globals.css";
 import "./system-ui.css";
 
@@ -87,7 +87,7 @@ export default async function RootLayout({ children }) {
   // create a duplicate at hydration if the initial route changes its color.
   const themeBootstrap = `(function(){
     var key=${JSON.stringify(THEME_COOKIE)}, fallback=${JSON.stringify(theme)};
-    var colors=${JSON.stringify(browserThemeColors)}, grayPaths=${JSON.stringify(grayBrowserThemePaths)};
+    var colors=${JSON.stringify(browserThemeColors)}, workspacePath=new RegExp(${JSON.stringify(workspaceThemePath.source)});
     var meta=document.getElementById('ops-theme-color');
     if(!meta) {
       meta=document.createElement('meta');
@@ -102,7 +102,7 @@ export default async function RootLayout({ children }) {
       root.classList.toggle('ops-theme-dark',next==='dark');
       root.style.colorScheme=next;
       var path=window.location.pathname.replace(/\\/+$/, '');
-      meta.content=next==='dark'?colors.dark:(grayPaths.indexOf(path)>=0?colors.events:colors.light);
+      meta.content=next==='dark'?colors.dark:(workspacePath.test(path)?colors.workspace:colors.light);
     }
     var stored;
     try { stored=localStorage.getItem(key); } catch(e) {}
@@ -256,6 +256,7 @@ export default async function RootLayout({ children }) {
         <link rel="stylesheet" href="/next/css/desktop-bottom-dock.css?v=desktop-dock-v347-fit-pages" precedence="erp-desktop-dock" />
         <link rel="stylesheet" href="/next/css/desktop-header-and-home-v333.css?v=333" precedence="erp-desktop-dock-v333" />
         <link rel="stylesheet" href="/next/css/dark-mode-contrast-v349.css?v=352-dialog-field-contrast" precedence="erp-theme-contrast-v349" />
+        <link rel="stylesheet" href="/next/css/erp-workspace-canvas-v1.css?v=gray-compact-1" precedence="erp-workspace-canvas" />
         <style dangerouslySetInnerHTML={{ __html: coldStartCss }} />
         <style dangerouslySetInnerHTML={{ __html: authTransitionCss }} />
         <script dangerouslySetInnerHTML={{ __html: coldStartBootstrap }} />

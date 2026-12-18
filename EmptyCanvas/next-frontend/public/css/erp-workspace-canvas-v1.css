@@ -1,0 +1,31 @@
+/* Internal ERP workspace canvas. Do not recolor component surfaces. */
+html[data-theme="light"]:not(.ops-theme-dark) body.next-classic-shell-active:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) {
+  --erp-workspace-canvas: #eff0f2;
+}
+
+/* The desktop frame and dock keep their original paint. Only the page,
+   its header, and the canvas around the content use the shared color. */
+html[data-theme="light"]:not(.ops-theme-dark) body.next-classic-shell-active:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]),
+html[data-theme="light"]:not(.ops-theme-dark) body.next-classic-shell-active:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) .classic-app-shell > .main-content,
+html[data-theme="light"]:not(.ops-theme-dark) body.next-classic-shell-active:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) .classic-app-shell > .main-content > :is(.main-header.dash-header, main.container-full-width.next-classic-page-content) {
+  background: var(--erp-workspace-canvas) !important;
+}
+
+/* My Orders historically painted these list wrappers white as well. They
+   are page layers, not the individual order cards. */
+html[data-theme="light"]:not(.ops-theme-dark) body.next-classic-shell-active.current-orders-page:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) .next-classic-orders-parity,
+html[data-theme="light"]:not(.ops-theme-dark) body.next-classic-shell-active.current-orders-page:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) .next-classic-orders-parity :is(#current-orders, #orders-list) {
+  background: transparent !important;
+}
+
+@media (max-width: 768px) {
+  html[data-theme="light"]:not(.ops-theme-dark) body.next-classic-shell-active:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) .classic-app-shell {
+    background: var(--erp-workspace-canvas) !important;
+  }
+
+  /* Same spacing as the Operations pilot in both themes. Keep the shared
+     header position, safe-area offsets, and all component gaps intact. */
+  body.next-classic-shell-active:not(.login-page):not(.pwa-offline):not(.pwa-start) .classic-app-shell > .main-content > main.next-classic-page-content {
+    padding-block-start: 0 !important;
+  }
+}
