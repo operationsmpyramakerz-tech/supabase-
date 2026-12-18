@@ -27,7 +27,7 @@ test('detail menu exposes only allowed actions, with archive distinct from delet
 test('Calendar has an X and order-style tools; legacy request details keep their controls', () => {
   assert.match(details, /\{!calendarMode && <div className="event-detail-actions">/);
   assert.match(details, /\{!calendarMode && <button type="button" className="event-detail-close"/);
-  assert.match(details, /calendarMode && \(canConfirmStatus \|\| canCancelStatus \|\| statusError\) && <footer className="event-detail-sheet-footer">/);
+  assert.match(details, /calendarMode && \(hasFooterButtons \|\| statusError\) && <footer className="event-detail-sheet-footer">/);
   assert.match(details, /className="event-details-chrome-icon event-details-close-x" disabled=\{busy\} aria-label="Close" onClick=\{onClose\}/);
   assert.match(details, /aria-label="Event history"[^>]*aria-haspopup="dialog"/);
   assert.doesNotMatch(details, /className="event-detail-sheet-close"/);
@@ -49,4 +49,17 @@ test('sheet uses visual viewport height and a non-scrolling footer', () => {
   assert.match(css, /\.event-detail-v2--sheet > \.event-detail-body \{[\s\S]*?overflow: auto;/);
   assert.match(css, /\.event-detail-v2--sheet \.event-detail-sheet-footer \{[\s\S]*?flex: 0 0 auto/);
   assert.match(css, /max\(24px,env\(safe-area-inset-bottom,0px\)\)/);
+});
+
+test('PDF, History and Update share the fixed footer with their original gates', () => {
+  const body = details.slice(details.indexOf('const content = ('), details.indexOf('<footer className="event-detail-sheet-footer">'));
+  const footer = details.slice(details.indexOf('<footer className="event-detail-sheet-footer">'), details.indexOf('</footer>',details.indexOf('<footer className="event-detail-sheet-footer">')));
+  assert.doesNotMatch(body, /className="event-details-tools"/);
+  assert.match(body, /className="event-detail-hero"/);
+  assert.match(details, /const hasFooterButtons = canExport \|\| canShowHistory \|\| canUpdateStatus/);
+  assert.match(footer, /canExport && <a.*<span>PDF<\/span>/);
+  assert.match(footer, /canShowHistory && <button.*<span>History<\/span>/);
+  assert.match(footer, /canUpdateStatus && <button.*<span>Update Status<\/span>/);
+  assert.ok(footer.indexOf('<span>PDF</span>') < footer.indexOf('<span>History</span>'));
+  assert.ok(footer.indexOf('<span>History</span>') < footer.indexOf('<span>Update Status</span>'));
 });

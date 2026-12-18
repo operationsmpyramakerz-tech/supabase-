@@ -371,14 +371,28 @@ body:is(.dark-mode, [data-theme="dark"]) .agenda-v2.events-calendar-shell .event
 .event-details-action-menu {position:relative;min-width:0;z-index:3;}
 .event-details-action-menu > button svg {transform:rotate(90deg);stroke-width:3;}
 .event-details-chrome-icon:hover {color:var(--ed-ink);}
-.event-details-tools {display:flex;justify-content:flex-end;gap:8px;}
-.event-details-tools :is(a,button) {
-  display:inline-grid;place-items:center;box-sizing:border-box;width:42px;height:42px;border-radius:50%;
-  border:1px solid var(--ed-border);background:var(--ed-surface);color:var(--ed-ink);padding:0;cursor:pointer;
+/* Event tools sit with Update in the existing, gesture-safe footer. */
+.event-detail-v2--sheet .event-detail-sheet-buttons {
+  box-sizing:border-box; width:100%; max-width:540px; margin-inline:auto; padding:7px;
 }
-.event-details-tools svg {height:20px;width:20px;}
+.event-detail-sheet-buttons .event-details-tools {display:flex;align-items:center;flex:0 0 auto;gap:3px;}
+.event-details-tools:has(+ .event-detail-sheet-update) {
+  border-inline-end:1px solid var(--ed-border); padding-inline-end:8px;
+}
+.event-detail-sheet-buttons .event-details-tools :is(a,button) {
+  appearance:none; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:3px; width:52px; min-height:44px; box-sizing:border-box; padding:3px 2px;
+  margin:0; border:0; border-radius:10px; background:transparent; color:var(--ed-ink);
+  box-shadow:none; cursor:pointer; text-decoration:none; font:inherit;
+}
+.event-details-tools svg {height:19px;width:19px;}
+.event-details-tools span {color:var(--ed-muted);font-size:.7rem;font-weight:650;line-height:1.1;}
 .event-details-tools :is(a,button):hover {background:var(--ed-soft);}
-.event-details-tools :is(a,button):focus-visible,.event-details-chrome-icon:focus-visible,.event-details-menu-items button:focus-visible {outline:2px solid #e86213;outline-offset:2px;}
+.event-details-tools button:disabled {opacity:.55;cursor:wait;}
+.event-detail-sheet-update svg {flex:none;}
+.event-detail-sheet-buttons :is(a,button):focus-visible,.event-details-chrome-icon:focus-visible,.event-details-menu-items button:focus-visible {
+  outline:2px solid #e86213;outline-offset:2px;
+}
 .event-details-menu-items {
   position:absolute;top:calc(100% + 3px);left:0;display:grid;min-width:170px;padding:5px;
   border:1px solid var(--ed-border);border-radius:12px;background:var(--ed-surface);box-shadow:0 10px 28px #0002;

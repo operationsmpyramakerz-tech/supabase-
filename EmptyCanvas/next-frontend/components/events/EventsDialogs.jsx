@@ -350,6 +350,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
 
   const canShowEventActions = full && (canDelete || (!event.isArchived && (canEdit || canArchive)));
   const canShowHistory = full && !event.summaryFormat;
+  const canUpdateStatus = canConfirmStatus || canCancelStatus;
+  const hasFooterButtons = canExport || canShowHistory || canUpdateStatus;
   const statusLabel = eventConfirmationLabel(event.status);
   const statusIcon = confirmation === "confirmed" ? "check" : confirmation === "cancelled" ? "x" : "clock";
   const content = (
@@ -373,10 +375,6 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
             <h2 className="event-detail-sheet-title">Event Details</h2>
             <button type="button" className="event-details-chrome-icon event-details-close-x" disabled={busy} aria-label="Close" onClick={onClose}><EventIcon name="x"/></button>
           </div>
-          {(canExport || canShowHistory) && <div className="event-details-tools" role="group" aria-label="Event tools">
-            {canExport && <a aria-label="Download PDF" title="Download PDF" href={`/next/api/events/pdf-direct?id=${encodeURIComponent(event.id)}`} target="_blank" rel="noreferrer"><EventIcon name="download"/></a>}
-            {canShowHistory && <button type="button" aria-label="Event history" title="History" aria-haspopup="dialog" disabled={busy} onClick={() => {setActionsOpen(false);setHistoryOpen(true);}}><HistoryIcon/></button>}
-          </div>}
         </>}
         <header className="event-detail-header">
           <div className="event-detail-hero">
@@ -469,18 +467,22 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {full && tab === "marketing" && <div className="event-detail-layout"><DetailPanel title={`Marketing Materials (${marketing.length})`} icon="image" wide><ItemList items={marketing} component showCost={!calendarMode} empty="No marketing materials were added." /></DetailPanel></div>}
         </div>
         </div>
-        {calendarMode && (canConfirmStatus || canCancelStatus || statusError) && <footer className="event-detail-sheet-footer">
+        {calendarMode && (hasFooterButtons || statusError) && <footer className="event-detail-sheet-footer">
           {statusError && <div className="event-detail-update-error" role="alert"><span>{statusError}</span>
             <button type="button" aria-label="Dismiss error" onClick={onDismissStatusError}><EventIcon name="x" /></button>
           </div>}
-          {statusOpen && <div className="event-detail-status-options" role="group" aria-label="Update event status">
+          {canUpdateStatus && statusOpen && <div className="event-detail-status-options" role="group" aria-label="Update event status">
             <div className="event-detail-status-current"><span>Current status</span><strong>{eventConfirmationLabel(event.status)}</strong></div>
             {canConfirmStatus && <button type="button" className="event-detail-status-choice is-confirm" disabled={busy} onClick={() => { setStatusOpen(false); onConfirmEvent(); }}><EventIcon name="check-circle"/>Confirmed</button>}
             {canCancelStatus && <button type="button" className="event-detail-status-choice is-cancel" disabled={busy} onClick={() => { setStatusOpen(false); onRequestAction("cancel"); }}><EventIcon name="x-circle"/>Cancelled</button>}
           </div>}
-          <div className="event-detail-sheet-buttons">
-            {(canConfirmStatus || canCancelStatus) && <button type="button" className="event-detail-sheet-update" disabled={busy} aria-expanded={statusOpen} onClick={() => setStatusOpen(value => !value)}><EventIcon name="refresh-cw"/>Update</button>}
-          </div>
+          {hasFooterButtons && <div className="event-detail-sheet-buttons" role="group" aria-label="Event tools">
+            {(canExport || canShowHistory) && <div className="event-details-tools">
+              {canExport && <a aria-label="Download PDF" title="Download PDF" href={`/next/api/events/pdf-direct?id=${encodeURIComponent(event.id)}`} target="_blank" rel="noreferrer"><EventIcon name="download"/><span>PDF</span></a>}
+              {canShowHistory && <button type="button" aria-label="Event history" title="History" aria-haspopup="dialog" disabled={busy} onClick={() => {setActionsOpen(false);setStatusOpen(false);setHistoryOpen(true);}}><HistoryIcon/><span>History</span></button>}
+            </div>}
+            {canUpdateStatus && <button type="button" className="event-detail-sheet-update" disabled={busy} aria-expanded={statusOpen} onClick={() => {setActionsOpen(false);setStatusOpen(value => !value);}}><EventIcon name="refresh-cw"/><span>Update Status</span></button>}
+          </div>}
         </footer>}
         {calendarMode && canShowHistory && historyOpen && <EventHistoryDialog event={event} onClose={() => setHistoryOpen(false)} />}
       </section>
