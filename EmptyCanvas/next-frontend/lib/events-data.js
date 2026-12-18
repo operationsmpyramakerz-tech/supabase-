@@ -7,7 +7,7 @@ import { featureAllowed } from "./feature-permissions-registry";
 import { eventRequestScopeFor } from "./event-request-scope.mjs";
 import { eventCalendarList } from "./events-read-policy";
 import { scopedEventRequestList, assertEventRequestScope, eventRequestUiScopePolicy } from "./event-request-scope";
-import { deleteById, insert, select, selectAll, selectById, updateById, uploadStorageObject } from "./supabase-rest";
+import { deleteById, insert, select, selectAll, selectById, supabaseRequest, updateById, uploadStorageObject } from "./supabase-rest";
 
 const EVENT_LIST_CACHE_TTL_MS = 1_500;
 const REFERENCE_CACHE_TTL_MS = 15_000;
@@ -936,6 +936,34 @@ export async function transitionEventRequest(id, targetStatus) {
   return { action: transition.action, event: serializeEvent(row || existing) };
 }
 
+// Calendar status is independent of the optional electronic approval records.
+export async function updateCalendarEventStatus(id, targetStatus, expectedStatus) {
+  const cleanId = uuid(id);
+  if (!cleanId || !["in_progress", "cancelled"].includes(targetStatus)
+      || !["submitted", "in_progress", "completed"].includes(expectedStatus)) {
+    throw Object.assign(new Error("Invalid event status change."), { status: 400 });
+  }
+  const existing = await selectById(eventsTable(), cleanId);
+  if (!existing) throw Object.assign(new Error("Event request was not found."), { status: 404 });
+  const current = normalizeStatus(existing.status);
+  if (bool(existing.is_archived) || current !== expectedStatus
+      || current === "cancelled" || (targetStatus === "in_progress" && current !== "submitted")) {
+    throw Object.assign(new Error("The event status changed or is read-only. Reopen the event and try again."), { status: 409 });
+  }
+  // Compare the persisted status and archive flag in the same write.
+  const params = new URLSearchParams({
+    id: `eq.${cleanId}`, status: `eq.${existing.status}`,
+    is_archived: existing.is_archived == null ? "is.null" : "eq.false",
+  });
+  const rows = await supabaseRequest(`/${encodeURIComponent(eventsTable())}?${params}`, {
+    method: "PATCH", headers: { Prefer: "return=representation" }, body: { status: targetStatus }, attempts: 1,
+  });
+  if (!Array.isArray(rows) || !rows[0])
+    throw Object.assign(new Error("The event changed. Reopen it and try again."), { status: 409 });
+  clearEventsCache();
+  return serializeEvent(rows[0]);
+}
+
 export async function cancelEventRequest(id) {
   const cleanId = uuid(id);
   if (!cleanId) {
@@ -1303,7 +1331,10 @@ export async function loadDirectEventsPageData({ mode = "events", editId = "" } 
           && featureAllowed(gate.account, "events.requests.view")
           && !["own", "team", "none"].includes(eventRequestScopeFor(gate.account, "events.requests.view"));
         if (canViewRequests) {
-          calendarRequestDetails = (await scopedEventRequestList(gate.account, events)).map(event => ({ id: event.id, expectedAttendees: event.expectedAttendees, venueName: event.venueName }));
+          calendarRequestDetails = (await scopedEventRequestList(gate.account, events)).map(event => ({
+            id: event.id, expectedAttendees: event.expectedAttendees, venueName: event.venueName,
+            requesterName: event.requesterName, hasCreator: Boolean(event.createdByUserId || event.requesterName),
+          }));
         }
       }
       return { ok: true, status: 200, account: gate.account, events: mode === "calendar" ? eventCalendarList(events) : await scopedEventRequestList(gate.account, events),

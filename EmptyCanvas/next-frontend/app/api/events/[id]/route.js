@@ -4,6 +4,7 @@ import { getDirectAccountGate } from "../../../../lib/products-auth";
 import { featureAllowed } from "../../../../lib/feature-permissions-registry";
 import { eventCalendarSummary } from "../../../../lib/events-read-policy";
 import { attachProjectResources } from "../../../../lib/event-project-cards.mjs";
+import { getOrderCreatorPublicContact } from "../../../../lib/team-members-service";
 import { assertEventRequestScope } from "../../../../lib/event-request-scope";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,9 @@ function json(payload, init = {}) {
 }
 
 export async function GET(request, { params }) {
-  const calendar = new URL(request.url).searchParams.get("view") === "calendar";
+  const query = new URL(request.url).searchParams;
+  const creator = query.get("creator") === "1";
+  const calendar = !creator && query.get("view") === "calendar";
   const requiredPage = calendar ? "Event Calendar" : "Event Requests";
   const permissionKey = calendar ? "events.calendar.view" : "events.requests.view";
   const gate = await getDirectAccountGate([requiredPage]);
@@ -31,7 +34,13 @@ export async function GET(request, { params }) {
     const event = await getEvent(id);
     if (!event) return json({ ok: false, error: "Event request was not found." }, { status: 404 });
     if (!calendar) await assertEventRequestScope(gate.account, "events.requests.view", event);
-    if (!calendar && new URL(request.url).searchParams.get("projectCards") === "1" && event.projects?.length) {
+    if (creator) {
+      const profile = event.createdByUserId
+        ? await getOrderCreatorPublicContact(event.createdByUserId).catch(() => null)
+        : null;
+      return json({ ok:true, name:event.requesterName, profile });
+    }
+    if (!calendar && query.get("projectCards") === "1" && event.projects?.length) {
       try {
         event.projects = attachProjectResources(event.projects, await listEventComponents());
       } catch { /* The event remains readable even if the component catalogue is unavailable. */ }

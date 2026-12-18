@@ -49,7 +49,7 @@ test("the selected creation type reaches the wizard and create request, not edit
   assert.doesNotMatch(form, /confirmationPassword|Confirmed after Admin authorization/);
   assert.match(page, /creationStatus === "confirmed" \? "events.requests.create_confirmed"/);
   assert.match(calendar, /canCreateConfirmed = hasRequestPage && featureAllowed\(account, "events.requests.create_confirmed"\)/);
-  assert.match(calendar, /beginConfirmation[\s\S]*?setAuthorization\(\{ title: "Confirm Event"/);
+  assert.match(calendar, /action:"calendar-status"/);
   assert.match(form, /Create Confirmed Event/);
 });
 test("Users Center exposes an explicit Create Event (Confirmed) grant with no legacy inheritance", () => {

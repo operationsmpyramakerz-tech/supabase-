@@ -331,3 +331,26 @@ body:is(.dark-mode, [data-theme="dark"]) .agenda-v2.events-calendar-shell .event
 @media (prefers-reduced-motion: reduce) {
   .event-week-track[data-settling="true"] { transition: none; }
 }
+
+/* Independent Creator action without nesting it in the event-open button. */
+.event-ticket-card { position:relative; min-width:0; display:grid; }
+.event-ticket-card--with-creator .event-ticket-body { padding-inline-end:52px; }
+.agenda-v2.events-calendar-shell .event-ticket-creator {
+  position:absolute; inset-inline-end:8px; inset-block-start:50%; transform:translateY(-50%);
+  display:grid; place-items:center; width:42px; height:42px; padding:0; margin:0;
+  border:1px solid #ffc99e; border-radius:11px; color:#9b3b07; background:#fff1e7;
+  box-shadow:none; cursor:pointer;
+}
+.agenda-v2.events-calendar-shell .event-ticket-creator svg {width:18px;height:18px;}
+.agenda-v2.events-calendar-shell .event-ticket-creator:hover { background:#ffd9ba; }
+.agenda-v2.events-calendar-shell .event-ticket-creator:focus-visible {outline:2px solid #b94700;outline-offset:2px;}
+html:is([data-theme="dark"],.ops-theme-dark) .agenda-v2.events-calendar-shell .event-ticket-creator {
+  border-color:#8e5531; background:#442818; color:#ffb57c;
+}
+.event-detail-update-error {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  margin-block-end:8px; padding:6px 8px 6px 11px; border:1px solid var(--ed-border);
+  border-radius:10px; background:var(--ed-soft); color:var(--ed-ink); font-size:.8rem;
+}
+.event-detail-update-error button { display:grid; place-items:center; flex:none; min-width:32px; min-height:32px; padding:0; border:0; background:transparent; color:inherit; cursor:pointer; }
+.event-detail-update-error svg { width:16px; height:16px; }

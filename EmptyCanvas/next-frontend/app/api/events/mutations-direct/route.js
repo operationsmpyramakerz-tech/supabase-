@@ -15,6 +15,7 @@ import {
   saveGovernorateRates,
   setEventComponentStatus,
   transitionEventRequest,
+  updateCalendarEventStatus,
   updateEventComponent,
   updateEventRequest,
   uploadEventComponentAsset,
@@ -124,6 +125,27 @@ export async function POST(request) {
       const event = await updateEventRequest(eventId, body?.payload || body, gate.account || {});
       dispatchEventAlerts();
       return json({ ok: true, event, source: "supabase-next" });
+    }
+
+    if (action === "calendar-status") {
+      const eventId = uuid(body?.eventId);
+      const targetStatus = body?.targetStatus;
+      if (!eventId || !["in_progress", "cancelled"].includes(targetStatus)
+          || !["submitted", "in_progress", "completed"].includes(body?.expectedStatus))
+        return json({ ok: false, error: "Invalid event status change." }, { status: 400 });
+      if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "")
+          || request.headers.get("sec-fetch-site") === "cross-site")
+        return json({ ok: false, error: "Invalid event status request." }, { status: 400 });
+      const calendarGate = featureGate(await getDirectAccountGate(["Event Calendar"]), "events.calendar.view");
+      if (!calendarGate?.ok)
+        return json({ ok: false, error: "Event Calendar access is required." }, { status: calendarGate?.status || 403 });
+      const key = targetStatus === "cancelled" ? "events.requests.cancel" : "events.requests.workflow";
+      const permission = featureGate(gate, key, { legacyAllowed: hasEventRequestsAdminAccess(gate.account || {}) });
+      if (!permission.ok) return json({ ok: false, error: permission.error }, { status: permission.status || 403 });
+      await assertEventRequestScope(gate.account, key, eventId);
+      const event = await updateCalendarEventStatus(eventId, targetStatus, body.expectedStatus);
+      dispatchEventAlerts();
+      return json({ ok: true, event: { id: event.id, status: event.status, isArchived: event.isArchived } });
     }
 
     if (action === "workflow-transition") {

@@ -30,7 +30,7 @@ test('component ID takes precedence over title; missing IDs and ambiguous legacy
 test('only enrich a scoped full-detail request and preserve component IDs on new writes',()=>{
   const api=read('app/api/events/[id]/route.js');
   assert.ok(api.indexOf('await assertEventRequestScope')<api.indexOf('event.projects = attachProjectResources'));
-  assert.match(api,/if \(!calendar && new URL\(request.url\).searchParams.get\("projectCards"\) === "1"/);
+  assert.match(api,/if \(!calendar && query.get\("projectCards"\) === "1"/);
   assert.match(api,/calendar \? eventCalendarSummary\(event\)/);
   assert.match(read('lib/events-data.js'),/function normalizeProjects[\s\S]*?componentId: uuid\(row\?\.componentId \|\| row\?\.component_id\) \|\| null/);
   assert.match(read('components/events/EventsCalendarClient.jsx'),/canOpenRequests \? "projectCards=1&" : "view=calendar&"/);

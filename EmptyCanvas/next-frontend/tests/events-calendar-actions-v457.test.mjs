@@ -5,10 +5,11 @@ const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const calendar = read('components/events/EventsCalendarClient.jsx');
 const details = read('components/events/EventsDialogs.jsx');
 const css = read('public/css/events.css');
-test('ticket is one interactive control without a secondary opener', () => {
+test('Creator is an independent sibling of the event opener', () => {
   const ticket = calendar.slice(calendar.indexOf('function EventTicket'), calendar.indexOf('function DetailsModal'));
   assert.match(ticket, /<button type="button" className="event-ticket-open" onClick=\{onOpen\}/);
-  assert.equal([...ticket.matchAll(/<button\b/g)].length, 1);
+  assert.equal([...ticket.matchAll(/<button\b/g)].length, 2);
+  assert.match(ticket, /<\/button>\s*\{hasCreator && <button/);
   assert.match(calendar, /<EventTicket key=\{event.id\} event=\{event\} onOpen=\{\(\) => openEventDetails\(event\)\}/);
   assert.doesNotMatch(ticket, /StatusPill|chevron-right|agenda-row-more/);
 });
@@ -19,7 +20,7 @@ test('edit, PDF and archive remain in the detail sheet behind the original gates
   assert.match(details, /canArchive && !event.isArchived && <button.*onRequestAction\("archive"\)/);
   assert.match(calendar, /canArchiveRequests && canOpenRequests && featureAllowed\(account, "events.requests.archive"\)/);
   assert.match(calendar, /archive-event", eventId: confirmation.eventId/);
-  assert.match(calendar, /isArchived: body.event.isArchived/);
+  assert.match(calendar, /isArchived: updated.isArchived/);
   assert.match(read('app/events-calendar/page.jsx'), /canArchiveRequests=\{hasEventRequestsAdminAccess\(pageData.account\)\}/);
   assert.match(read('app/api/events/mutations-direct/route.js'), /hasEventRequestsAdminAccess\(gate.account[\s\S]*?assertEventRequestScope\(gate.account, "events.requests.archive"/);
 });
@@ -34,9 +35,10 @@ test('Update uses existing permitted status transitions and archive is read-only
   assert.match(details, /const canCancelStatus = calendarMode && full && canCancel && !event.isArchived && confirmation !== "cancelled"/);
   assert.match(details, /canConfirmStatus && <button[\s\S]*?onConfirmEvent\(\)/);
   assert.match(details, /canCancelStatus && <button[\s\S]*?onRequestAction\("cancel"\)/);
-  assert.match(calendar, /activeEvent.isArchived \|\| eventConfirmation\(activeEvent.status\) !== "pending"/);
-  assert.match(calendar, /targetStatus: "in_progress"/);
-  assert.match(calendar, /requestAction: "cancel"/);
+  assert.match(calendar, /if \(!event \|\| event.isArchived \|\| busy/);
+  assert.match(calendar, /onConfirmEvent=\{\(\) => updateStatus\(activeEvent, "in_progress"\)\}/);
+  assert.match(calendar, /updateStatus\(confirmation.event, "cancelled"\)/);
+  assert.doesNotMatch(calendar, /Event approvals|request_workflow/);
 });
 test('sheet uses visual viewport height and a non-scrolling footer', () => {
   assert.match(details, /window.visualViewport/);

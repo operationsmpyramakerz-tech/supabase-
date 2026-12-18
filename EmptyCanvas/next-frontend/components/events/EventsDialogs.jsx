@@ -211,7 +211,7 @@ export function EventsDetailsModal(props) {
 function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onRequestAction,
   canRequestActions, canEdit = canRequestActions, canCancel = canRequestActions,
   canWorkflow = canRequestActions, canExport = true, canArchive = false, calendarMode = false,
-  canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onConfirmEvent,
+  canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onConfirmEvent, statusError, onDismissStatusError,
   initialTab = "overview", canPlanStaffing = false, canAddStation = false, stationNeedsPassword = false, canEditLogistics = false, refreshDetails }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [staffingDay, setStaffingDay] = useState("");
@@ -431,6 +431,9 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
         </div>
         </div>
         {calendarMode && <footer className="event-detail-sheet-footer">
+          {statusError && <div className="event-detail-update-error" role="alert"><span>{statusError}</span>
+            <button type="button" aria-label="Dismiss error" onClick={onDismissStatusError}><EventIcon name="x" /></button>
+          </div>}
           {statusOpen && <div className="event-detail-status-options" role="group" aria-label="Update event status">
             <div className="event-detail-status-current"><span>Current status</span><strong>{eventConfirmationLabel(event.status)}</strong></div>
             {canConfirmStatus && <button type="button" className="event-detail-status-choice is-confirm" disabled={busy} onClick={() => { setStatusOpen(false); onConfirmEvent(); }}><EventIcon name="check-circle"/>Confirmed</button>}

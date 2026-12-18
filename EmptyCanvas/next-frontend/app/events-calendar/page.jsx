@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import AppShell from "../../components/AppShell";
 import EventsCalendarClient from "../../components/events/EventsCalendarClient";
 import { loadDirectEventsPageData, hasEventRequestsAdminAccess } from "../../lib/events-data";
-import { verifyEventApprovalAccess } from "../../lib/event-confirmation-approval-service";
 import { directPageMutationAccess } from "../../lib/order-action-auth";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +44,7 @@ export default async function EventsCalendarPage() {
   const events = (Array.isArray(pageData.events) ? pageData.events : []).map(event => ({ ...event, ...requestDetails.get(event.id) }));
 
   return (
-    <AppShell account={pageData.account} title="Events" eyebrow="Event execution schedule" activePath="/next/events-calendar" bodyClass="events-page events-calendar-page" pageStyles={["/next/css/events.css?v=event-budget-v1", "/next/css/events-add-dock-v1.css?v=3", "/next/css/events-desktop-parity-v1.css?v=1", "/next/css/events-month-calendar-v1.css?v=weekly-polish-v4", "/next/css/event-staffing-v1.css?v=8", "/next/css/event-request-wizard.css?v=393"]}>
+    <AppShell account={pageData.account} title="Events" eyebrow="Event execution schedule" activePath="/next/events-calendar" bodyClass="events-page events-calendar-page" pageStyles={["/next/css/events.css?v=event-budget-v1", "/next/css/events-add-dock-v1.css?v=3", "/next/css/events-desktop-parity-v1.css?v=1", "/next/css/events-month-calendar-v1.css?v=weekly-polish-v5", "/next/css/event-staffing-v1.css?v=8", "/next/css/event-request-wizard.css?v=393"]}>
       <EventsCalendarClient
         account={pageData.account}
         initialEvents={events}
@@ -53,7 +52,6 @@ export default async function EventsCalendarPage() {
         canMutateRequests={directPageMutationAccess(pageData.account, ["Event Requests"]) === true}
         canPlanStaffing={directPageMutationAccess(pageData.account, ["Event Calendar"]) === true}
         canArchiveRequests={hasEventRequestsAdminAccess(pageData.account)}
-        eventApprovalEnabled={await verifyEventApprovalAccess(pageData.account)}
         bootstrapWarnings={pageData.warnings || []}
       />
     </AppShell>
