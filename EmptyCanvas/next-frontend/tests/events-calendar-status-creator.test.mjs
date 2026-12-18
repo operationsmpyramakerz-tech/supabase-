@@ -57,7 +57,7 @@ test("status service rejects archived/stale changes and compares prior row in on
   const run=vm.runInNewContext("async function run"+code+"\nrun",{
     uuid:x=>x===id?x:"", eventsTable:()=>"events",selectById:async ()=>row, bool:Boolean, normalizeStatus:x=>x,
     supabaseRequest:async (path,options)=>{patch=[path,options];return concurrent?[]:[{...row,...options.body}];},
-    clearEventsCache:()=>{},serializeEvent:x=>x,URLSearchParams,encodeURIComponent,
+    clearEventsCache:()=>{},serializeEvent:x=>x,URLSearchParams,encodeURIComponent,eventHistoryActorHeaders:()=>({}),
   });
   await assert.rejects(run(id,"in_progress","in_progress"),e=>e.status===409);
   row.is_archived=true; await assert.rejects(run(id,"in_progress","submitted"),e=>e.status===409);

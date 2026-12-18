@@ -302,10 +302,10 @@ export async function selectById(table, id, options = {}) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
-export async function insert(table, row) {
+export async function insert(table, row, { headers = {} } = {}) {
   const rows = await supabaseRequest(`/${encodeTableName(table)}`, {
     method: "POST",
-    headers: { Prefer: "return=representation" },
+    headers: { ...headers, Prefer: "return=representation" },
     body: row,
   });
   return Array.isArray(rows) ? rows[0] || null : rows;
@@ -322,12 +322,12 @@ export async function insertMany(table, rows = []) {
   return Array.isArray(result) ? result : (result ? [result] : []);
 }
 
-export async function updateById(table, id, row) {
+export async function updateById(table, id, row, { headers = {} } = {}) {
   const rows = await supabaseRequest(
     `/${encodeTableName(table)}?id=eq.${encodeFilterValue(id)}`,
     {
       method: "PATCH",
-      headers: { Prefer: "return=representation" },
+      headers: { ...headers, Prefer: "return=representation" },
       body: row,
     },
   );

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEvent, eventsDataError, listEventComponents } from "../../../../lib/events-data";
+import { getEvent, eventsDataError, listEventComponents, readEventHistory } from "../../../../lib/events-data";
 import { getDirectAccountGate } from "../../../../lib/products-auth";
 import { featureAllowed } from "../../../../lib/feature-permissions-registry";
 import { eventCalendarSummary } from "../../../../lib/events-read-policy";
@@ -20,7 +20,8 @@ function json(payload, init = {}) {
 export async function GET(request, { params }) {
   const query = new URL(request.url).searchParams;
   const creator = query.get("creator") === "1";
-  const calendar = !creator && query.get("view") === "calendar";
+  const history = query.get("history") === "1";
+  const calendar = !creator && !history && query.get("view") === "calendar";
   const requiredPage = calendar ? "Event Calendar" : "Event Requests";
   const permissionKey = calendar ? "events.calendar.view" : "events.requests.view";
   const gate = await getDirectAccountGate([requiredPage]);
@@ -34,6 +35,7 @@ export async function GET(request, { params }) {
     const event = await getEvent(id);
     if (!event) return json({ ok: false, error: "Event request was not found." }, { status: 404 });
     if (!calendar) await assertEventRequestScope(gate.account, "events.requests.view", event);
+    if (history) return json({ ok:true, ...await readEventHistory(event) });
     if (creator) {
       const profile = await getEventCreatorPublicContact({
         memberId:event.createdByUserId, requesterName:event.requesterName,

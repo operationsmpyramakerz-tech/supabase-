@@ -120,12 +120,6 @@ function EventCreatorPopover({ creator, onClose }) {
 }
 
 function DetailsModal({ event, canOpenRequests, canViewStaffing, canViewPayouts, canCancel, canConfirm, onConfirmEvent, onRequestAction, onClose, busy, ...planning }) {
-  useEffect(() => {
-    if (!event) return undefined;
-    const onKey = (keyEvent) => { if (keyEvent.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [event, onClose]);
   return <EventsDetailsModal {...planning} event={event} calendarMode canOpenRequests={canOpenRequests} canViewStaffing={canViewStaffing} canViewPayouts={canViewPayouts} canCancel={canCancel} canWorkflow={canConfirm} onConfirmEvent={onConfirmEvent} onRequestAction={onRequestAction} onClose={onClose} busy={busy} />;
 }
 

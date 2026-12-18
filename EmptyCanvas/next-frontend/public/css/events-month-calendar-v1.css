@@ -359,3 +359,58 @@ body:is(.dark-mode, [data-theme="dark"]) .agenda-v2.events-calendar-shell .event
 }
 .event-detail-update-error button { display:grid; place-items:center; flex:none; min-width:32px; min-height:32px; padding:0; border:0; background:transparent; color:inherit; cursor:pointer; }
 .event-detail-update-error svg { width:16px; height:16px; }
+
+/* Order-style controls for the calendar's event detail sheet only. */
+.event-details-chrome {position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;align-items:center;}
+.event-detail-v2--sheet .event-details-chrome .event-detail-sheet-title {margin:0;align-self:center;}
+.event-details-chrome-icon {
+  display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:10px;
+  background:transparent;color:var(--ed-muted);cursor:pointer;
+}
+.event-details-chrome-icon svg {width:21px;height:21px;}
+.event-details-action-menu {position:relative;min-width:0;z-index:3;}
+.event-details-action-menu > button svg {transform:rotate(90deg);stroke-width:3;}
+.event-details-chrome-icon:hover {color:var(--ed-ink);}
+.event-details-tools {display:flex;justify-content:flex-end;gap:8px;}
+.event-details-tools :is(a,button) {
+  display:inline-grid;place-items:center;box-sizing:border-box;width:42px;height:42px;border-radius:50%;
+  border:1px solid var(--ed-border);background:var(--ed-surface);color:var(--ed-ink);padding:0;cursor:pointer;
+}
+.event-details-tools svg {height:20px;width:20px;}
+.event-details-tools :is(a,button):hover {background:var(--ed-soft);}
+.event-details-tools :is(a,button):focus-visible,.event-details-chrome-icon:focus-visible,.event-details-menu-items button:focus-visible {outline:2px solid #e86213;outline-offset:2px;}
+.event-details-menu-items {
+  position:absolute;top:calc(100% + 3px);left:0;display:grid;min-width:170px;padding:5px;
+  border:1px solid var(--ed-border);border-radius:12px;background:var(--ed-surface);box-shadow:0 10px 28px #0002;
+}
+.event-details-menu-items button {
+  display:flex;align-items:center;gap:8px;white-space:nowrap;font:inherit;font-size:.82rem;font-weight:750;
+  min-height:42px;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:var(--ed-ink);cursor:pointer;
+}
+.event-details-menu-items button:hover {background:var(--ed-soft);}
+.event-details-menu-items button.event-detail-danger {color:#a62929;}
+html:is([data-theme="dark"],.ops-theme-dark) .event-details-menu-items button.event-detail-danger {color:#ffd1d1;}
+.event-details-menu-items svg {height:17px;width:17px;}
+.event-history-native {
+  box-sizing:border-box;width:min(94vw,472px);max-height:min(80dvh,680px);margin:auto;padding:0;
+  overflow:auto;overscroll-behavior:contain;border:1px solid var(--ed-border);border-radius:18px;
+  background:var(--ed-surface);color:var(--ed-ink);box-shadow:0 24px 60px #0005;
+}
+.event-history-native::backdrop {background:#11182780;}
+.event-history-surface {padding:12px 14px 16px;}
+.event-history-surface header {
+  position:sticky;top:-12px;z-index:2;display:grid;align-items:center;gap:8px;grid-template-columns:auto 1fr auto;
+  padding:10px 0;background:var(--ed-surface);border-bottom:1px solid var(--ed-border);
+}
+.event-history-surface header > span {display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#141619;color:white;}
+.event-history-surface header svg {width:18px;height:18px;}
+.event-history-surface h2 {margin:0;font-size:1rem;}
+.event-history-surface small,.event-history-surface p {color:var(--ed-muted);font-size:.78rem;}
+.event-history-surface button {
+  min-height:38px;min-width:38px;border:0;border-radius:8px;background:var(--ed-soft);color:var(--ed-ink);cursor:pointer;
+}
+.event-history-surface ol {display:grid;gap:8px;padding:0;margin:12px 0 0;list-style:none;}
+.event-history-surface li {display:grid;gap:5px;padding:10px 12px;border:1px solid var(--ed-border);border-radius:11px;background:var(--ed-soft);}
+.event-history-surface li strong {font-size:.87rem;}
+.event-history-surface li > :is(span,time) {display:flex;align-items:center;gap:6px;color:var(--ed-muted);font-size:.77rem;}
+.event-history-surface li svg {width:13px;height:13px;}

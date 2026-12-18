@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
+import EventHistoryDialog from "./EventHistoryDialog";
+import { HistoryIcon } from "../orders/OrderHistoryTimeline";
 import { groupStationShifts } from "../../lib/event-staffing-shifts.mjs";
 import { CoverageFeedback, EventReadiness, StationShifts, useStationCoverage } from "./EventStationCoverage";
 import EventStationPlanner from "./EventStationPlanner";
@@ -219,6 +221,27 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const [budgetVisited, setBudgetVisited] = useState(initialTab === "budget");
   const stationsView = useRef(null);
   const detailScroll = useRef(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const actionsRef = useRef(null);
+  const actionsButton = useRef(null);
+  useEffect(() => {
+    if (!calendarMode) return;
+    const dismiss = e => {
+      if (e.key !== "Escape" || historyOpen || busy) return;
+      if (actionsOpen) {
+        setActionsOpen(false);
+        actionsButton.current?.focus();
+      } else onClose();
+    };
+    const outside = e => { if (actionsOpen && !actionsRef.current?.contains(e.target)) setActionsOpen(false); };
+    document.addEventListener("keydown", dismiss);
+    document.addEventListener("pointerdown", outside);
+    return () => {
+      document.removeEventListener("keydown", dismiss);
+      document.removeEventListener("pointerdown", outside);
+    };
+  }, [calendarMode, historyOpen, actionsOpen, busy, onClose]);
   const [statusOpen, setStatusOpen] = useState(false);
   const [viewportStyle, setViewportStyle] = useState(null);
   useEffect(() => {
@@ -325,6 +348,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
     </DetailPanel>;
   }
 
+  const canShowEventActions = full && !event.isArchived && (canEdit || canArchive);
+  const canShowHistory = full && !event.summaryFormat;
   const statusLabel = eventConfirmationLabel(event.status);
   const statusIcon = confirmation === "confirmed" ? "check" : confirmation === "cancelled" ? "x" : "clock";
   const content = (
@@ -332,7 +357,26 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
       <section className={`events-modal next-modal event-detail-v2${calendarMode ? " event-detail-v2--sheet" : ""}`} role="dialog" aria-modal="true" aria-label="Event details">
         {calendarMode && <span className="event-detail-floating-icon" aria-hidden="true"><EventIcon name="calendar" /></span>}
         <div className="event-detail-body">
-        {calendarMode && <h2 className="event-detail-sheet-title">Event Details</h2>}
+        {calendarMode && <>
+          <div className="event-details-chrome">
+            <div className="event-details-action-menu" ref={actionsRef}>
+              {canShowEventActions && <button ref={actionsButton} type="button" className="event-details-chrome-icon"
+                aria-label="Event actions" aria-expanded={actionsOpen} disabled={busy} onClick={() => setActionsOpen(value => !value)}>
+                <EventIcon name="more-horizontal" />
+              </button>}
+              {canShowEventActions && actionsOpen && <div className="event-details-menu-items" role="group" aria-label="Event actions">
+                {canEdit && <button type="button" disabled={busy} onClick={() => {setActionsOpen(false);onRequestAction("edit");}}><EventIcon name="edit-3"/>Edit Event</button>}
+                {canArchive && <button type="button" className="event-detail-danger" disabled={busy} onClick={() => {setActionsOpen(false);onRequestAction("archive");}}><EventIcon name="trash-2"/>Delete / Archive</button>}
+              </div>}
+            </div>
+            <h2 className="event-detail-sheet-title">Event Details</h2>
+            <button type="button" className="event-details-chrome-icon event-details-close-x" disabled={busy} aria-label="Close" onClick={onClose}><EventIcon name="x"/></button>
+          </div>
+          {(canExport || canShowHistory) && <div className="event-details-tools" role="group" aria-label="Event tools">
+            {canExport && <a aria-label="Download PDF" title="Download PDF" href={`/next/api/events/pdf-direct?id=${encodeURIComponent(event.id)}`} target="_blank" rel="noreferrer"><EventIcon name="download"/></a>}
+            {canShowHistory && <button type="button" aria-label="Event history" title="History" aria-haspopup="dialog" disabled={busy} onClick={() => {setActionsOpen(false);setHistoryOpen(true);}}><HistoryIcon/></button>}
+          </div>}
+        </>}
         <header className="event-detail-header">
           <div className="event-detail-hero">
             {!calendarMode && <span className="event-detail-hero-icon"><EventIcon name="calendar" /></span>}
@@ -364,12 +408,6 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} showGeneralTeam={showCoverage} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
-            {calendarMode && (canExport || (!event.isArchived && (canEdit || canArchive))) &&
-              <div className="event-detail-actions event-ticket-detail-actions" role="group" aria-label="Event actions">
-                {canEdit && !event.isArchived && <button type="button" disabled={busy} onClick={() => onRequestAction("edit")}><EventIcon name="edit-3" />Edit Event</button>}
-                {canExport && <a href={`/next/api/events/pdf-direct?id=${encodeURIComponent(event.id)}`} target="_blank" rel="noreferrer"><EventIcon name="download" />Download PDF</a>}
-                {canArchive && !event.isArchived && <button type="button" className="event-detail-danger" disabled={busy} onClick={() => onRequestAction("archive")}><EventIcon name="trash-2" />Delete / Archive</button>}
-              </div>}
             {showCoverage && <DetailPanel title="Event Staffing Readiness" icon="user" wide><EventReadiness coverage={overallCoverage}
               day={day} onStations={openStationsDay} /></DetailPanel>}
             {(full || calendarMode) && <DetailPanel title={calendarMode ? "Organization & Contacts" : "Contact Information"} icon="user"><div className="event-detail-fields">
@@ -430,7 +468,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {full && tab === "marketing" && <div className="event-detail-layout"><DetailPanel title={`Marketing Materials (${marketing.length})`} icon="image" wide><ItemList items={marketing} component showCost={!calendarMode} empty="No marketing materials were added." /></DetailPanel></div>}
         </div>
         </div>
-        {calendarMode && <footer className="event-detail-sheet-footer">
+        {calendarMode && (canConfirmStatus || canCancelStatus || statusError) && <footer className="event-detail-sheet-footer">
           {statusError && <div className="event-detail-update-error" role="alert"><span>{statusError}</span>
             <button type="button" aria-label="Dismiss error" onClick={onDismissStatusError}><EventIcon name="x" /></button>
           </div>}
@@ -441,9 +479,9 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           </div>}
           <div className="event-detail-sheet-buttons">
             {(canConfirmStatus || canCancelStatus) && <button type="button" className="event-detail-sheet-update" disabled={busy} aria-expanded={statusOpen} onClick={() => setStatusOpen(value => !value)}><EventIcon name="refresh-cw"/>Update</button>}
-            <button type="button" className="event-detail-sheet-close" disabled={busy} onClick={onClose}>Close</button>
           </div>
         </footer>}
+        {calendarMode && canShowHistory && historyOpen && <EventHistoryDialog event={event} onClose={() => setHistoryOpen(false)} />}
       </section>
     </div>
   );

@@ -143,7 +143,7 @@ export async function POST(request) {
       const permission = featureGate(gate, key, { legacyAllowed: hasEventRequestsAdminAccess(gate.account || {}) });
       if (!permission.ok) return json({ ok: false, error: permission.error }, { status: permission.status || 403 });
       await assertEventRequestScope(gate.account, key, eventId);
-      const event = await updateCalendarEventStatus(eventId, targetStatus, body.expectedStatus);
+      const event = await updateCalendarEventStatus(eventId, targetStatus, body.expectedStatus, gate.account);
       dispatchEventAlerts();
       return json({ ok: true, event: { id: event.id, status: event.status, isArchived: event.isArchived } });
     }
@@ -154,7 +154,7 @@ export async function POST(request) {
       if (!eventId || !transition) return json({ ok: false, error: "Invalid event request workflow action." }, { status: 400 });
       await assertEventRequestScope(gate.account, "events.requests.workflow", eventId);
       requireToken(body, gate.account, "events-request-workflow", { eventId, targetStatus: transition.to });
-      const result = await transitionEventRequest(eventId, transition.to);
+      const result = await transitionEventRequest(eventId, transition.to, gate.account);
       dispatchEventAlerts();
       return json({ ok: true, ...result, source: "supabase-next" });
     }
@@ -165,7 +165,7 @@ export async function POST(request) {
       if (!eventId || requestAction !== "cancel") return json({ ok: false, error: "Invalid event request action." }, { status: 400 });
       await assertEventRequestScope(gate.account, "events.requests.cancel", eventId);
       requireToken(body, gate.account, "events-request-action", { eventId, action: "cancel" });
-      const event = await cancelEventRequest(eventId);
+      const event = await cancelEventRequest(eventId, gate.account);
       dispatchEventAlerts();
       return json({ ok: true, action: "cancel", event, source: "supabase-next" });
     }
@@ -175,7 +175,7 @@ export async function POST(request) {
         return json({ ok: false, error: "Event Requests Admin access is required to archive event requests." }, { status: 403 });
       }
       await assertEventRequestScope(gate.account, "events.requests.archive", body?.eventId || body?.id);
-      const event = await archiveEventRequest(body?.eventId || body?.id);
+      const event = await archiveEventRequest(body?.eventId || body?.id, gate.account);
       return json({ ok: true, event, source: "supabase-next" });
     }
 

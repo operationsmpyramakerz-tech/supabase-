@@ -15,20 +15,23 @@ test('Creator is an independent sibling of the event opener', () => {
 });
 test('edit, PDF and archive remain in the detail sheet behind the original gates', () => {
   assert.match(calendar, /canEdit=\{canEdit\} canExport=\{canExport\} canArchive=\{canArchive\}/);
-  assert.match(details, /canEdit && !event.isArchived && <button.*onRequestAction\("edit"\)/);
-  assert.match(details, /canExport && <a href=\{`\/next\/api\/events\/pdf-direct\?id=/);
-  assert.match(details, /canArchive && !event.isArchived && <button.*onRequestAction\("archive"\)/);
+  assert.match(details, /canEdit && <button.*onRequestAction\("edit"\)/);
+  assert.match(details, /canShowEventActions = full && !event.isArchived && \(canEdit \|\| canArchive\)/);
+  assert.match(details, /canExport && <a .*href=\{`\/next\/api\/events\/pdf-direct\?id=/);
+  assert.match(details, /canArchive && <button.*onRequestAction\("archive"\)/);
   assert.match(calendar, /canArchiveRequests && canOpenRequests && featureAllowed\(account, "events.requests.archive"\)/);
   assert.match(calendar, /archive-event", eventId: confirmation.eventId/);
   assert.match(calendar, /isArchived: updated.isArchived/);
   assert.match(read('app/events-calendar/page.jsx'), /canArchiveRequests=\{hasEventRequestsAdminAccess\(pageData.account\)\}/);
   assert.match(read('app/api/events/mutations-direct/route.js'), /hasEventRequestsAdminAccess\(gate.account[\s\S]*?assertEventRequestScope\(gate.account, "events.requests.archive"/);
 });
-test('Calendar detail removes header actions but retains them in legacy request details', () => {
+test('Calendar has an X and order-style tools; legacy request details keep their controls', () => {
   assert.match(details, /\{!calendarMode && <div className="event-detail-actions">/);
   assert.match(details, /\{!calendarMode && <button type="button" className="event-detail-close"/);
-  assert.match(details, /calendarMode && <footer className="event-detail-sheet-footer">/);
-  assert.match(details, /className="event-detail-sheet-close" disabled=\{busy\} onClick=\{onClose\}/);
+  assert.match(details, /calendarMode && \(canConfirmStatus \|\| canCancelStatus \|\| statusError\) && <footer className="event-detail-sheet-footer">/);
+  assert.match(details, /className="event-details-chrome-icon event-details-close-x" disabled=\{busy\} aria-label="Close" onClick=\{onClose\}/);
+  assert.match(details, /aria-label="Event history"[^>]*aria-haspopup="dialog"/);
+  assert.doesNotMatch(details, /className="event-detail-sheet-close"/);
 });
 test('Update uses existing permitted status transitions and archive is read-only', () => {
   assert.match(details, /const canConfirmStatus = calendarMode && Boolean\(showWorkflow\)/);

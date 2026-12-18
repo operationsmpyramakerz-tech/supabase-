@@ -1,4 +1,5 @@
 import "server-only";
+import { eventHistoryActorHeaders, eventHistoryEntries } from "./event-history-policy.mjs";
 import { GOVERNORATES } from "./event-team-form-fields.mjs";
 import { isTrustedLegacyAdmin } from "./admin-identity-policy.mjs";
 
@@ -868,7 +869,7 @@ export async function createEventRequest(body = {}, account = {}, initialStatus 
   // Only the authenticated create endpoint may opt into a confirmed insert.
   // Never accept an arbitrary status from the form payload.
   writeRow.status = initialStatus === "in_progress" ? "in_progress" : "submitted";
-  const row = await insert(eventsTable(), writeRow);
+  const row = await insert(eventsTable(), writeRow, { headers:eventHistoryActorHeaders(account) });
   clearEventsCache();
   return serializeEvent(row || {});
 }
@@ -899,7 +900,7 @@ export async function updateEventRequest(id, body = {}, account = {}) {
   patch.created_by_user_id = existing?.created_by_user_id || patch.created_by_user_id || null;
   patch.is_archived = bool(existing?.is_archived);
   patch.archived_at = existing?.archived_at || null;
-  const row = await updateById(eventsTable(), cleanId, patch);
+  const row = await updateById(eventsTable(), cleanId, patch, { headers:eventHistoryActorHeaders(account) });
   clearEventsCache();
   return serializeEvent(row || existing);
 }
@@ -911,7 +912,7 @@ export function eventWorkflowTransition(targetStatus) {
   return null;
 }
 
-export async function transitionEventRequest(id, targetStatus) {
+export async function transitionEventRequest(id, targetStatus, account = {}) {
   const cleanId = uuid(id);
   const transition = eventWorkflowTransition(targetStatus);
   if (!cleanId || !transition) {
@@ -931,13 +932,13 @@ export async function transitionEventRequest(id, targetStatus) {
     error.status = 409;
     throw error;
   }
-  const row = await updateById(eventsTable(), cleanId, { status: transition.to });
+  const row = await updateById(eventsTable(), cleanId, { status: transition.to }, { headers:eventHistoryActorHeaders(account) });
   clearEventsCache();
   return { action: transition.action, event: serializeEvent(row || existing) };
 }
 
 // Calendar status is independent of the optional electronic approval records.
-export async function updateCalendarEventStatus(id, targetStatus, expectedStatus) {
+export async function updateCalendarEventStatus(id, targetStatus, expectedStatus, account = {}) {
   const cleanId = uuid(id);
   if (!cleanId || !["in_progress", "cancelled"].includes(targetStatus)
       || !["submitted", "in_progress", "completed"].includes(expectedStatus)) {
@@ -956,7 +957,7 @@ export async function updateCalendarEventStatus(id, targetStatus, expectedStatus
     is_archived: existing.is_archived == null ? "is.null" : "eq.false",
   });
   const rows = await supabaseRequest(`/${encodeURIComponent(eventsTable())}?${params}`, {
-    method: "PATCH", headers: { Prefer: "return=representation" }, body: { status: targetStatus }, attempts: 1,
+    method: "PATCH", headers: { ...eventHistoryActorHeaders(account), Prefer: "return=representation" }, body: { status: targetStatus }, attempts: 1,
   });
   if (!Array.isArray(rows) || !rows[0])
     throw Object.assign(new Error("The event changed. Reopen it and try again."), { status: 409 });
@@ -964,7 +965,7 @@ export async function updateCalendarEventStatus(id, targetStatus, expectedStatus
   return serializeEvent(rows[0]);
 }
 
-export async function cancelEventRequest(id) {
+export async function cancelEventRequest(id, account = {}) {
   const cleanId = uuid(id);
   if (!cleanId) {
     const error = new Error("Invalid event ID.");
@@ -982,19 +983,19 @@ export async function cancelEventRequest(id) {
     error.status = 409;
     throw error;
   }
-  const row = await updateById(eventsTable(), cleanId, { status: "cancelled" });
+  const row = await updateById(eventsTable(), cleanId, { status: "cancelled" }, { headers:eventHistoryActorHeaders(account) });
   clearEventsCache();
   return serializeEvent(row || existing);
 }
 
-export async function archiveEventRequest(id) {
+export async function archiveEventRequest(id, account = {}) {
   const cleanId = uuid(id);
   if (!cleanId) {
     const error = new Error("Invalid event ID.");
     error.status = 400;
     throw error;
   }
-  const row = await updateById(eventsTable(), cleanId, { is_archived: true, archived_at: new Date().toISOString() });
+  const row = await updateById(eventsTable(), cleanId, { is_archived: true, archived_at: new Date().toISOString() }, { headers:eventHistoryActorHeaders(account) });
   if (!row) {
     const error = new Error("Event request was not found.");
     error.status = 404;
@@ -1002,6 +1003,22 @@ export async function archiveEventRequest(id) {
   }
   clearEventsCache();
   return serializeEvent(row);
+}
+
+export async function readEventHistory(event) {
+  const limit = 100;
+  if (eventsTable() !== "events") return { available:false, entries:eventHistoryEntries([], event) };
+  try {
+    const rows = await select("erp_event_history_v1", {
+      select:"id,action,recorded_at,actor_name_encoded,from_status,to_status",
+      event_id:`eq.${event.id}`, order:"id.desc", limit:String(limit),
+    }, { profileName:"events.history", attempts:1 });
+    if (!Array.isArray(rows)) throw new Error("Could not load event history.");
+    return { available:true, entries:eventHistoryEntries(rows,event,limit), truncated:rows.length === limit };
+  } catch (error) {
+    if (!["42P01", "PGRST205"].includes(error?.details?.code || error?.code)) throw error;
+    return { available:false, entries:eventHistoryEntries([], event) };
+  }
 }
 
 function photoUrlList(value, fallbackUrl = "") {
