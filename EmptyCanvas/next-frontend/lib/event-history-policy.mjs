@@ -3,6 +3,7 @@ export const EVENT_HISTORY_ACTIONS = Object.freeze({
   edited: "Event edited",
   status_changed: "Status updated",
   archived: "Event archived",
+  deleted: "Event deleted",
   restored: "Event restored",
 });
 

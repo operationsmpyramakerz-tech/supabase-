@@ -627,7 +627,7 @@ export const FEATURE_DEFINITIONS = Object.freeze(
   {
     "module": "events.requests",
     "key": "events.requests.edit",
-    "label": "Edit event request"
+    "label": "Edit Event"
   },
   {
     "module": "events.requests",
@@ -642,7 +642,12 @@ export const FEATURE_DEFINITIONS = Object.freeze(
   {
     "module": "events.requests",
     "key": "events.requests.archive",
-    "label": "Archive event request"
+    "label": "Archive Event"
+  },
+  {
+    "module": "events.requests",
+    "key": "events.requests.delete",
+    "label": "Delete Event"
   },
   {
     "module": "events.requests",
@@ -1206,7 +1211,14 @@ export function featureAllowed(account, key, { legacyAllowed = true, scopes = ["
   // Own/Team/All, but the API still enforces the selected record scope.
   if (key.startsWith("expenses.users.")) scopes = ["own", "team", "all"];
   if (key.startsWith("tasks.") && state?.grants?.[TASK_SCOPE_MARKER]?.allowed === true) scopes = ["own", "team", "all"];
-  if (["events.requests.view", "events.requests.edit", "events.requests.workflow", "events.requests.cancel", "events.requests.archive", "events.requests.pdf"].includes(key) && state?.grants?.[EVENT_REQUEST_SCOPE_MARKER]?.allowed === true) scopes = ["own", "team", "all"];
+  if (["events.requests.view", "events.requests.edit", "events.requests.workflow", "events.requests.cancel", "events.requests.archive", "events.requests.delete", "events.requests.pdf"].includes(key) && state?.grants?.[EVENT_REQUEST_SCOPE_MARKER]?.allowed === true) scopes = ["own", "team", "all"];
+  // These password-free writes require three independent detailed grants.
+  if (key === "events.requests.delete" || (!legacyAllowed && ["events.requests.edit", "events.requests.archive"].includes(key))) {
+    const grant = state?.grants?.[key];
+    const view = state?.grants?.["events.requests.view"];
+    return state?.mode === "enforced" && grant?.allowed === true && view?.allowed === true
+      && scopes.includes(grant.scope || "all") && scopes.includes(view.scope || "all");
+  }
   if ((key.startsWith("orders.my.") && state?.grants?.[ORDER_SCOPE_MARKERS["orders.my"]]?.allowed === true)
     || (key.startsWith("orders.operations.") && state?.grants?.[ORDER_SCOPE_MARKERS["orders.operations"]]?.allowed === true)
     || (key.startsWith("orders.maintenance.") && state?.grants?.[ORDER_SCOPE_MARKERS["orders.maintenance"]]?.allowed === true)) scopes = ["own", "team", "all"];
@@ -1429,7 +1441,7 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "tasks.section_edit", "tasks.attachment_upload",
   "events.calendar.view",
   "events.requests.view", "events.requests.create", "events.requests.create_confirmed", "events.requests.edit",
-  "events.requests.workflow", "events.requests.cancel", "events.requests.archive",
+  "events.requests.workflow", "events.requests.cancel", "events.requests.archive", "events.requests.delete",
   "events.requests.create_type", "events.requests.governorate_rates", "events.requests.pdf",
   "events.components.view", "events.components.create", "events.components.edit",
   "events.components.delete", "events.components.upload",

@@ -577,7 +577,6 @@ export default function EventRequestFormClient({
   const [savingRates, setSavingRates] = useState(false);
   const [ratesAuthorized, setRatesAuthorized] = useState(!!initialCanEditRates || accessLevel === "admin");
   const [ratesAuthorizationToken, setRatesAuthorizationToken] = useState("");
-  const [editAuthorizationToken, setEditAuthorizationToken] = useState("");
 
   const inSheet = !!sheet;
   useEffect(() => {
@@ -598,15 +597,6 @@ export default function EventRequestFormClient({
       .catch(() => {});
     return () => controller.abort();
   }, [inSheet]);
-
-  useEffect(() => {
-    if (!editingId || accessLevel === "admin") return;
-    try {
-      const key = `erp.events.editAuth.${editingId}`;
-      const stored = window.sessionStorage.getItem(key) || "";
-      if (stored) setEditAuthorizationToken(stored);
-    } catch {}
-  }, [editingId, accessLevel]);
 
   const projectComponents = useMemo(() => components.filter((item) => text(item.category) === "project"), [components]);
   const marketingComponents = useMemo(() => components.filter((item) => text(item.category) === "marketing_material"), [components]);
@@ -884,14 +874,10 @@ export default function EventRequestFormClient({
         body: JSON.stringify({
           action: editingId ? "update-event" : "create-event",
           eventId: editingId || "",
-          authorizationToken: editingId ? editAuthorizationToken : "",
           ...(!editingId ? { creationStatus: createConfirmed ? "confirmed" : "pending", basicOnly: true } : {}),
           payload: payload(),
         }),
       });
-      if (editingId) {
-        try { window.sessionStorage.removeItem(`erp.events.editAuth.${editingId}`); } catch {}
-      }
       notify("success", "Events", editingId ? "Event request updated successfully." : createConfirmed ? "Confirmed event created successfully." : "Event request submitted successfully.");
       const id = text(saved?.event?.id);
       if (sheet) sheet.onCreated(saved?.event);

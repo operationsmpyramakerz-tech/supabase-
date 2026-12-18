@@ -212,7 +212,7 @@ export function EventsDetailsModal(props) {
 
 function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onRequestAction,
   canRequestActions, canEdit = canRequestActions, canCancel = canRequestActions,
-  canWorkflow = canRequestActions, canExport = true, canArchive = false, calendarMode = false,
+  canWorkflow = canRequestActions, canExport = true, canArchive = false, canDelete = false, calendarMode = false,
   canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onConfirmEvent, statusError, onDismissStatusError,
   initialTab = "overview", canPlanStaffing = false, canAddStation = false, stationNeedsPassword = false, canEditLogistics = false, refreshDetails }) {
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -348,7 +348,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
     </DetailPanel>;
   }
 
-  const canShowEventActions = full && !event.isArchived && (canEdit || canArchive);
+  const canShowEventActions = full && (canDelete || (!event.isArchived && (canEdit || canArchive)));
   const canShowHistory = full && !event.summaryFormat;
   const statusLabel = eventConfirmationLabel(event.status);
   const statusIcon = confirmation === "confirmed" ? "check" : confirmation === "cancelled" ? "x" : "clock";
@@ -365,8 +365,9 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
                 <EventIcon name="more-horizontal" />
               </button>}
               {canShowEventActions && actionsOpen && <div className="event-details-menu-items" role="group" aria-label="Event actions">
-                {canEdit && <button type="button" disabled={busy} onClick={() => {setActionsOpen(false);onRequestAction("edit");}}><EventIcon name="edit-3"/>Edit Event</button>}
-                {canArchive && <button type="button" className="event-detail-danger" disabled={busy} onClick={() => {setActionsOpen(false);onRequestAction("archive");}}><EventIcon name="trash-2"/>Delete / Archive</button>}
+                {!event.isArchived && canEdit && <button type="button" disabled={busy} onClick={() => {setActionsOpen(false);onRequestAction("edit");}}><EventIcon name="edit-3"/>Edit</button>}
+                {!event.isArchived && canArchive && <button type="button" disabled={busy} onClick={() => {setActionsOpen(false);onRequestAction("archive");}}><EventIcon name="archive"/>Archive</button>}
+                {canDelete && <button type="button" className="event-detail-danger" disabled={busy} onClick={() => {setActionsOpen(false);onRequestAction("delete");}}><EventIcon name="trash-2"/>Delete</button>}
               </div>}
             </div>
             <h2 className="event-detail-sheet-title">Event Details</h2>

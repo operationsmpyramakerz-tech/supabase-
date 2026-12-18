@@ -4,7 +4,7 @@ const rank = Object.freeze({ own: 0, team: 1, all: 2 });
 const clean = value => String(value ?? "").trim();
 const ROW_KEYS = new Set([
   "events.requests.view", "events.requests.edit", "events.requests.workflow",
-  "events.requests.cancel", "events.requests.archive", "events.requests.pdf",
+  "events.requests.cancel", "events.requests.archive", "events.requests.delete", "events.requests.pdf",
 ]);
 
 export function eventRequestScopeFor(account = {}, key = "") {

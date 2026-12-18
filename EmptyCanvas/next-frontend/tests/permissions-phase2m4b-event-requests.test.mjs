@@ -48,8 +48,12 @@ test('Direct details, PDF, admin token, and all mutating Event Request paths che
     'app/api/events/admin/verify/route.js','app/api/events/mutations-direct/route.js']) {
     assert.match(read(f),/assertEventRequestScope\(gate\.account/);
   }
-  for (const key of ['edit','workflow','cancel','archive'])
+  for (const key of ['edit','workflow','cancel'])
     assert.match(read('app/api/events/mutations-direct/route.js'),new RegExp('assertEventRequestScope\\(gate\\.account, "events\\.requests\\.'+key+'"'));
+  const mutations = read('app/api/events/mutations-direct/route.js');
+  assert.match(mutations, /"archive-event": "events\.requests\.archive"/);
+  assert.match(mutations, /"delete-event": "events\.requests\.delete"/);
+  assert.match(mutations, /await assertEventRequestScope\(gate\.account, ACTION_PERMISSION\[action\], eventId\)/);
 });
 test('Calendar access stays separate and sends only safe projection',()=>{
   assert.match(read('app/api/events/route.js'), /calendar \? eventCalendarList\(events\)/);

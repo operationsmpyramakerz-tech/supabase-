@@ -13,17 +13,16 @@ test('Creator is an independent sibling of the event opener', () => {
   assert.match(calendar, /<EventTicket key=\{event.id\} event=\{event\} onOpen=\{\(\) => openEventDetails\(event\)\}/);
   assert.doesNotMatch(ticket, /StatusPill|chevron-right|agenda-row-more/);
 });
-test('edit, PDF and archive remain in the detail sheet behind the original gates', () => {
-  assert.match(calendar, /canEdit=\{canEdit\} canExport=\{canExport\} canArchive=\{canArchive\}/);
+test('detail menu exposes only allowed actions, with archive distinct from delete', () => {
+  assert.match(calendar, /canArchive=\{canEventAction\("archive", activeEvent\)\} canDelete=\{canEventAction\("delete", activeEvent\)\}/);
   assert.match(details, /canEdit && <button.*onRequestAction\("edit"\)/);
-  assert.match(details, /canShowEventActions = full && !event.isArchived && \(canEdit \|\| canArchive\)/);
   assert.match(details, /canExport && <a .*href=\{`\/next\/api\/events\/pdf-direct\?id=/);
-  assert.match(details, /canArchive && <button.*onRequestAction\("archive"\)/);
-  assert.match(calendar, /canArchiveRequests && canOpenRequests && featureAllowed\(account, "events.requests.archive"\)/);
-  assert.match(calendar, /archive-event", eventId: confirmation.eventId/);
-  assert.match(calendar, /isArchived: updated.isArchived/);
-  assert.match(read('app/events-calendar/page.jsx'), /canArchiveRequests=\{hasEventRequestsAdminAccess\(pageData.account\)\}/);
-  assert.match(read('app/api/events/mutations-direct/route.js'), /hasEventRequestsAdminAccess\(gate.account[\s\S]*?assertEventRequestScope\(gate.account, "events.requests.archive"/);
+  assert.match(details, /!event.isArchived && canArchive && <button.*onRequestAction\("archive"\)/);
+  assert.match(details, /canDelete && <button.*onRequestAction\("delete"\)/);
+  assert.match(calendar, /"delete-event" : "archive-event", eventId: confirmation.eventId/);
+  assert.match(calendar, /current.filter\(event => event.id !== updated.id\)/);
+  assert.doesNotMatch(calendar, /admin\/verify|editAuth|AuthorizationModal/);
+  assert.doesNotMatch(details, /Delete \/ Archive/);
 });
 test('Calendar has an X and order-style tools; legacy request details keep their controls', () => {
   assert.match(details, /\{!calendarMode && <div className="event-detail-actions">/);

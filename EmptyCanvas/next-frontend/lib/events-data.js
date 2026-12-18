@@ -35,6 +35,7 @@ const EVENT_LIST_SELECT = [
   "status",
   "is_archived",
   "archived_at",
+  "deleted_at",
   "organization_name",
   "expected_attendees",
   "venue_name",
@@ -426,12 +427,16 @@ export async function listEvents({ includeArchived = false, status = "all", sear
   const rows = await cached("events:all", EVENT_LIST_CACHE_TTL_MS, async () => {
     if (eventListProjectionSupported !== false) {
       try {
-        const compactRows = await selectAll(eventsTable(), {
-          limit: 2000,
-          order: "created_at.desc,event_code.desc",
-          select: EVENT_LIST_SELECT,
+        const compact = (select) => selectAll(eventsTable(), {
+          limit: 2000, order: "created_at.desc,event_code.desc", select,
           profileName: "events.list-compact",
         });
+        const withoutDelete = EVENT_LIST_SELECT.split(",").filter(key => key !== "deleted_at").join(",");
+        const compactRows = await compact(EVENT_LIST_SELECT)
+          .catch(error => {
+            if (!missingEventDeleteColumn(error)) throw error;
+            return compact(withoutDelete);
+          });
         eventListProjectionSupported = true;
         return compactRows;
       } catch {
@@ -448,7 +453,7 @@ export async function listEvents({ includeArchived = false, status = "all", sear
   const needle = text(search, 200).toLowerCase();
   const requestedStatus = String(status || "all").trim().toLowerCase();
   const normalizedStatus = requestedStatus && requestedStatus !== "all" ? normalizeStatus(requestedStatus) : "all";
-  return (Array.isArray(rows) ? rows : []).map(serializeEventSummary).filter((event) => {
+  return (Array.isArray(rows) ? rows : []).filter(row => !row.deleted_at).map(serializeEventSummary).filter((event) => {
     if (!includeArchived && event.isArchived) return false;
     if (normalizedStatus !== "all" && event.status !== normalizedStatus) return false;
     if (!needle) return true;
@@ -463,7 +468,12 @@ export async function getEvent(id) {
   const cleanId = uuid(id);
   if (!cleanId) return null;
   const row = await selectById(eventsTable(), cleanId);
-  return row ? serializeEvent(row) : null;
+  return row && !row.deleted_at ? serializeEvent(row) : null;
+}
+
+function missingEventDeleteColumn(error) {
+  const code = error?.details?.code || error?.code;
+  return ["42703", "PGRST204"].includes(code) && /deleted_at/i.test(String(error?.details?.message || error?.message || ""));
 }
 
 export async function listEventComponents({ activeOnly = false, force = false } = {}) {
@@ -882,11 +892,8 @@ export async function updateEventRequest(id, body = {}, account = {}) {
     throw error;
   }
   const existing = await selectById(eventsTable(), cleanId);
-  if (!existing) {
-    const error = new Error("Event request was not found.");
-    error.status = 404;
-    throw error;
-  }
+  if (!existing || existing.deleted_at) throw Object.assign(new Error("Event request was not found."), { status:404 });
+  if (bool(existing.is_archived)) throw Object.assign(new Error("Archived events are read-only."), { status:409 });
   // Do not let the older general editor delete or rename linked stations.
   const currentProjects = Array.isArray(existing?.projects) ? existing.projects : [];
   const managed = currentProjects.filter(item => item?.plannedStation === true);
@@ -895,14 +902,12 @@ export async function updateEventRequest(id, body = {}, account = {}) {
     station.componentId === item?.componentId || station.title?.toLowerCase() === String(item?.title || "").trim().toLowerCase()))
     .map(item => ({ ...item, plannedStation: false }));
   const patch = await eventWriteRow({ ...body, projects: [...managed, ...unmanaged] }, account, { allowDeferred: eventTransportDeferred(existing) });
-  patch.status = normalizeStatus(existing?.status);
-  patch.requester_name = existing?.requester_name || patch.requester_name || null;
-  patch.created_by_user_id = existing?.created_by_user_id || patch.created_by_user_id || null;
-  patch.is_archived = bool(existing?.is_archived);
-  patch.archived_at = existing?.archived_at || null;
-  const row = await updateById(eventsTable(), cleanId, patch, { headers:eventHistoryActorHeaders(account) });
-  clearEventsCache();
-  return serializeEvent(row || existing);
+  delete patch.status;
+  delete patch.requester_name;
+  delete patch.created_by_user_id;
+  delete patch.is_archived;
+  delete patch.archived_at;
+  return persistEventAction(cleanId, existing, patch, account);
 }
 
 export function eventWorkflowTransition(targetStatus) {
@@ -988,21 +993,42 @@ export async function cancelEventRequest(id, account = {}) {
   return serializeEvent(row || existing);
 }
 
-export async function archiveEventRequest(id, account = {}) {
-  const cleanId = uuid(id);
-  if (!cleanId) {
-    const error = new Error("Invalid event ID.");
-    error.status = 400;
-    throw error;
-  }
-  const row = await updateById(eventsTable(), cleanId, { is_archived: true, archived_at: new Date().toISOString() }, { headers:eventHistoryActorHeaders(account) });
-  if (!row) {
-    const error = new Error("Event request was not found.");
-    error.status = 404;
-    throw error;
-  }
+// Compare persisted lifecycle flags in the write, not only in the UI.
+async function persistEventAction(id, existing, patch, account) {
+  const params = new URLSearchParams({
+    id: `eq.${id}`, is_archived: existing.is_archived == null ? "is.null" : `eq.${existing.is_archived}`,
+  });
+  if (Object.hasOwn(existing, "deleted_at")) params.set("deleted_at", "is.null");
+  const rows = await supabaseRequest(`/${encodeURIComponent(eventsTable())}?${params}`, {
+    method:"PATCH", headers:{ ...eventHistoryActorHeaders(account), Prefer:"return=representation" }, body:patch, attempts:1,
+  });
+  if (!rows?.[0]) throw Object.assign(new Error("The event changed. Reopen it and try again."), { status:409 });
   clearEventsCache();
-  return serializeEvent(row);
+  return serializeEvent(rows[0]);
+}
+
+async function changeEventVisibility(id, account, removing) {
+  const cleanId = uuid(id);
+  if (!cleanId) throw Object.assign(new Error("Invalid event ID."), { status:400 });
+  const existing = await selectById(eventsTable(), cleanId);
+  if (!existing || existing.deleted_at) throw Object.assign(new Error("Event request was not found."), { status:404 });
+  if (removing && !Object.hasOwn(existing, "deleted_at")) {
+    throw Object.assign(new Error("Install the Event Actions database update before deleting events."), { status:503, code:"EVENT_DELETION_MIGRATION_REQUIRED" });
+  }
+  if (!removing && bool(existing.is_archived)) throw Object.assign(new Error("This event is already archived."), { status:409 });
+  const now = new Date().toISOString();
+  const patch = { is_archived:true, archived_at:existing.archived_at || now };
+  // Retain linked staffing, attendance, budget records and the audit trail.
+  if (removing) patch.deleted_at = now;
+  return persistEventAction(cleanId, existing, patch, account);
+}
+
+export function archiveEventRequest(id, account = {}) {
+  return changeEventVisibility(id, account, false);
+}
+
+export function deleteEventRequest(id, account = {}) {
+  return changeEventVisibility(id, account, true);
 }
 
 export async function readEventHistory(event) {
@@ -1342,21 +1368,26 @@ export async function loadDirectEventsPageData({ mode = "events", editId = "" } 
     if (mode === "events" || mode === "calendar") {
       const events = await listEvents({ includeArchived: mode === "calendar" });
       let calendarRequestDetails = [];
+      let calendarScopePolicy = null;
       if (mode === "calendar") {
         // Calendar-only grants never expose venue/attendee request details.
         const canViewRequests = (gate.account?.allowedPages || []).some(page => String(page).trim().toLowerCase() === "event requests")
           && featureAllowed(gate.account, "events.requests.view")
           && !["own", "team", "none"].includes(eventRequestScopeFor(gate.account, "events.requests.view"));
         if (canViewRequests) {
+          // If a Team scope cannot be resolved, hide row actions without taking
+          // down the calendar. The mutation handler still checks the live scope.
+          calendarScopePolicy = await eventRequestUiScopePolicy(gate.account)
+            .catch(() => ({ scopes:{ edit:"none", archive:"none", delete:"none" } }));
           calendarRequestDetails = (await scopedEventRequestList(gate.account, events)).map(event => ({
-            id: event.id, expectedAttendees: event.expectedAttendees, venueName: event.venueName,
+            id: event.id, createdByUserId: event.createdByUserId, expectedAttendees: event.expectedAttendees, venueName: event.venueName,
             requesterName: event.requesterName, hasCreator: Boolean(event.createdByUserId || event.requesterName),
           }));
         }
       }
       return { ok: true, status: 200, account: gate.account, events: mode === "calendar" ? eventCalendarList(events) : await scopedEventRequestList(gate.account, events),
         calendarRequestDetails,
-        eventScopePolicy: mode === "events" ? await eventRequestUiScopePolicy(gate.account) : null,
+        eventScopePolicy: mode === "events" ? await eventRequestUiScopePolicy(gate.account) : calendarScopePolicy,
         warnings: [], source: "supabase-next" };
     }
 
@@ -1402,6 +1433,7 @@ export async function loadDirectEventsPageData({ mode = "events", editId = "" } 
 
 export function eventsDataError(error) {
   const raw = String(error?.message || "");
+  if (error?.code === "EVENT_DELETION_MIGRATION_REQUIRED") return raw;
   if (/SUPABASE_STORAGE|storage bucket|Storage did not return/i.test(raw)) {
     return "Event component file upload is not configured correctly in Supabase Storage.";
   }

@@ -36,7 +36,7 @@ export async function assertEventRequestScope(account,permission,eventOrId) {
 }
 export async function eventRequestUiScopePolicy(account={}) {
   const keys={view:"events.requests.view", edit:"events.requests.edit",cancel:"events.requests.cancel",
-    workflow:"events.requests.workflow",archive:"events.requests.archive",pdf:"events.requests.pdf"};
+    workflow:"events.requests.workflow",archive:"events.requests.archive",delete:"events.requests.delete",pdf:"events.requests.pdf"};
   const scopes=Object.fromEntries(Object.entries(keys).map(([k,v])=>[k,eventRequestScopeFor(account,v)]).filter(([,scope])=>scope!==null));
   if (!Object.keys(scopes).length) return null;
   const self=clean(account?.teamMemberId || account?.userSupabaseId);

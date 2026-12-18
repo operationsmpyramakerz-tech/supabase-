@@ -673,7 +673,7 @@ function PageAccessBasicPreferences({ row, onClose, detailedAvailable, member, p
 
 const EVENT_REQUEST_ROW_KEYS = new Set([
   "events.requests.view", "events.requests.edit", "events.requests.workflow",
-  "events.requests.cancel", "events.requests.archive", "events.requests.pdf",
+  "events.requests.cancel", "events.requests.archive", "events.requests.delete", "events.requests.pdf",
 ]);
 
 // Scope links affect Home, Expenses, Orders, Tasks and Events immediately.

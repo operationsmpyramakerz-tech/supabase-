@@ -48,6 +48,7 @@ export default async function EventsCalendarPage() {
       <EventsCalendarClient
         account={pageData.account}
         initialEvents={events}
+        eventScopePolicy={pageData.eventScopePolicy}
         initialTodayKey={dateKey(new Date())}
         canMutateRequests={directPageMutationAccess(pageData.account, ["Event Requests"]) === true}
         canPlanStaffing={directPageMutationAccess(pageData.account, ["Event Calendar"]) === true}

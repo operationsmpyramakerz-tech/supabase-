@@ -8,6 +8,7 @@ const NEVER_INHERIT = new Set([
   'orders.operations.delete', // New destructive capability must be explicitly granted.
   'orders.operations.history', 'orders.review.history', 'orders.my.history', 'orders.accounts.history', 'orders.accounts.export', 'orders.warehouse.history', 'orders.warehouse.export', // Audit history is explicit opt-in.
   'expenses.users.edit', // Password-free expense edits require an explicit grant.
+  'events.requests.edit', 'events.requests.delete', 'events.requests.archive', // Password-free event actions must be explicitly granted.
   'events.requests.create_confirmed', // Create directly as Confirmed only by explicit grant.
   'account.signature_settings_manage', // Global approval settings must never inherit Page Access.
   'preparing.stages.__granular', 'preparing.tabs.__granular',

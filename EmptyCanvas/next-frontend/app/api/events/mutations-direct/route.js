@@ -7,6 +7,7 @@ import {
   createEventComponent,
   createEventRequest,
   createEventTypeOption,
+  deleteEventRequest,
   deleteEventComponent,
   eventWorkflowTransition,
   eventsDataError,
@@ -68,6 +69,7 @@ const ACTION_PERMISSION = Object.freeze({
   "workflow-transition": "events.requests.workflow",
   "request-action": "events.requests.cancel",
   "archive-event": "events.requests.archive",
+  "delete-event": "events.requests.delete",
   "create-type": "events.requests.create_type",
   "save-governorate-rates": "events.requests.governorate_rates",
   "create-component": "events.components.create",
@@ -94,8 +96,9 @@ export async function POST(request) {
   }
   const createConfirmed = creationStatus === "confirmed";
   const required = createConfirmed ? "events.requests.create_confirmed" : ACTION_PERMISSION[action];
+  const detailedEventAction = ["update-event", "archive-event", "delete-event"].includes(action);
   if (required) {
-    const permission = featureGate(gate, required);
+    const permission = detailedEventAction ? featureGate(gate, required, { legacyAllowed:false }) : featureGate(gate, required);
     if (!permission.ok) return json({ ok: false, error: permission.error }, { status: permission.status || 403 });
   }
 
@@ -106,6 +109,12 @@ export async function POST(request) {
     if (mutationAccess !== true) {
       return json({ ok: false, error: `${page} Edit or Admin access is required.` }, { status: mutationAccess === null ? 503 : 403 });
     }
+  }
+
+  if (detailedEventAction
+      && (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "")
+          || request.headers.get("sec-fetch-site") === "cross-site")) {
+    return json({ ok:false, error:"Invalid event action request." }, { status:400 });
   }
 
   try {
@@ -119,9 +128,6 @@ export async function POST(request) {
       const eventId = uuid(body?.eventId || body?.id);
       if (!eventId) return json({ ok: false, error: "Invalid event ID." }, { status: 400 });
       await assertEventRequestScope(gate.account, "events.requests.edit", eventId);
-      if (!hasEventRequestsAdminAccess(gate.account || {})) {
-        requireToken(body, gate.account, "events-request-action", { eventId, action: "edit" });
-      }
       const event = await updateEventRequest(eventId, body?.payload || body, gate.account || {});
       dispatchEventAlerts();
       return json({ ok: true, event, source: "supabase-next" });
@@ -170,13 +176,13 @@ export async function POST(request) {
       return json({ ok: true, action: "cancel", event, source: "supabase-next" });
     }
 
-    if (action === "archive-event") {
-      if (!hasEventRequestsAdminAccess(gate.account || {})) {
-        return json({ ok: false, error: "Event Requests Admin access is required to archive event requests." }, { status: 403 });
-      }
-      await assertEventRequestScope(gate.account, "events.requests.archive", body?.eventId || body?.id);
-      const event = await archiveEventRequest(body?.eventId || body?.id, gate.account);
-      return json({ ok: true, event, source: "supabase-next" });
+    if (action === "archive-event" || action === "delete-event") {
+      const eventId = uuid(body?.eventId || body?.id);
+      if (!eventId) return json({ ok:false, error:"Invalid event ID." }, { status:400 });
+      await assertEventRequestScope(gate.account, ACTION_PERMISSION[action], eventId);
+      const removing = action === "delete-event";
+      const event = await (removing ? deleteEventRequest : archiveEventRequest)(eventId, gate.account);
+      return json({ ok:true, event: removing ? { id:event.id } : event, source:"supabase-next" });
     }
 
     if (action === "create-type") {

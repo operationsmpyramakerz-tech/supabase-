@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AppShell from "../../../components/AppShell";
 import EventRequestFormClient from "../../../components/events/EventRequestFormClient";
 import { loadDirectEventsPageData } from "../../../lib/events-data";
+import { directPageMutationAccess } from "../../../lib/order-action-auth";
 import { featureAllowed } from "../../../lib/feature-permissions-registry";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,8 @@ export default async function NewEventRequestPage({ searchParams }) {
   if (pageData?.status === 401) redirect(`/login?next=${encodeURIComponent(currentPath)}`);
   const formPermission = editId ? "events.requests.edit"
     : creationStatus === "confirmed" ? "events.requests.create_confirmed" : "events.requests.create";
-  if (pageData?.status === 403 || (pageData?.ok && (!featureAllowed(pageData.account, "events.requests.view") || !featureAllowed(pageData.account, formPermission)))) {
+  if (pageData?.status === 403 || (pageData?.ok && (!featureAllowed(pageData.account, "events.requests.view") || !featureAllowed(pageData.account, formPermission, { legacyAllowed:!editId })
+      || (editId && directPageMutationAccess(pageData.account, ["Event Requests"]) !== true)))) {
     return (
       <main className="standalone-state">
         <section className="state-card">
@@ -59,7 +61,7 @@ export default async function NewEventRequestPage({ searchParams }) {
     );
   }
 
-  if (editId && !pageData.event) {
+  if (editId && (!pageData.event || pageData.event.isArchived)) {
     return (
       <AppShell
         account={pageData.account}
