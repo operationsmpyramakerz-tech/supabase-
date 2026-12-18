@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { calendarMonthCells, calendarWeekDays, dateKey, eventOverlapsDays, localDay, monthlyPickerDays, shiftCalendarWeek } from "../lib/event-calendar-dates.mjs";
 
 test("the weekly view contains exactly seven dates, even across a year boundary", () => {
@@ -28,4 +29,18 @@ test("monthly picker starts on Sunday, leaves adjacent months blank and handles 
   assert.deepEqual(days.slice(-7).map(day => day?.getDate() ?? null), [27,28,29,30,31,null,null]);
   assert.equal(monthlyPickerDays(localDay("2028-02-01")).filter(Boolean).length, 29);
   assert.equal(monthlyPickerDays(localDay("2026-08-01")).length, 42);
+});
+
+test("the line marks Today in both the active week and swipe previews, independently of selection", () => {
+  const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const css = read("public/css/events-month-calendar-v1.css");
+  const selector = ".event-week-strip .event-month-day:is(";
+  const underline = css.split("\n").filter(line => line.includes(selector) && line.endsWith(")::after {"));
+  assert.equal(underline.length, 1);
+  assert.ok(underline[0].includes('[aria-current="date"], [data-preview-today="true"]'));
+  assert.match(css,/aria-pressed="true"[^}]*> \.event-month-number \{\s*background: var\(--week-selected\)/);
+  const client = read("components/events/EventsCalendarClient.jsx");
+  assert.ok(client.includes('aria-current={sameDay(day,today) ? "date" : undefined}'));
+  assert.ok(client.includes('data-preview-today={sameDay(day,today) ? "true" : undefined}'));
+  assert.ok(client.includes('data-preview-selected={sameDay(day, preview.selected) ? "true" : undefined}'));
 });

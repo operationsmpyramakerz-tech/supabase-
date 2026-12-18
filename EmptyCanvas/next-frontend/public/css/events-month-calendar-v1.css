@@ -264,7 +264,7 @@ html:is([data-theme="dark"], .ops-theme-dark) .agenda-v2.events-calendar-shell .
 .agenda-v2.events-calendar-shell .event-week-strip .event-month-day:is([aria-pressed="true"], [data-preview-selected="true"]) > .event-month-weekday {
   color: var(--ag-ink); font-weight: 850;
 }
-.agenda-v2.events-calendar-shell .event-week-strip .event-month-day:is([aria-pressed="true"], [data-preview-selected="true"])::after {
+.agenda-v2.events-calendar-shell .event-week-strip .event-month-day:is([aria-current="date"], [data-preview-today="true"])::after {
   content: ""; position: absolute; width: 13px; height: 2.5px; border-radius: 3px;
   bottom: 2px; left: 50%; transform: translateX(-50%); background: var(--week-selected);
 }

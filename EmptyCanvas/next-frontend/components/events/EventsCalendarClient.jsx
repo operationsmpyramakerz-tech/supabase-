@@ -203,6 +203,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     if (!preview) return null;
     return <div className="event-month-grid event-month-dates">
       {preview.days.map(({ day, frame }) => <div key={dateKey(day)} className="event-month-day"
+        data-preview-today={sameDay(day,today) ? "true" : undefined}
         data-preview-selected={sameDay(day, preview.selected) ? "true" : undefined}>
         <span className="event-month-weekday">{formatDate(day, { weekday: "short" })}</span>
         <span className="event-month-number" data-event-frame={frame}>{day.getDate()}</span>
