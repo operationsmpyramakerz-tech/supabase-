@@ -42,7 +42,7 @@ test('calendar cards use event quantity, a photo fallback, no cost, and no catal
   assert.match(cards,/ProjectResourcePhoto/);
   assert.match(jsx,/photo && !failed \? <img[\s\S]*?onError=\{\(\) => setFailed\(true\)\}[\s\S]*?<EventIcon name="box"/);
   assert.doesNotMatch(cards,/workingCost|unitCost|defaultQuantity|onDelete|EditProject/);
-  assert.match(jsx,/full && tab === "projects"[\s\S]*?calendarMode \? <ProjectResourceCards/);
+  assert.match(jsx,/full && tab === "projects"[\s\S]*?calendarMode \? <section className="event-stations-compact"[\s\S]*?<ProjectResourceCards/);
 });
 test('mobile footer reserves safe space separately from scrolling content',()=>{
   const css=read('public/css/events.css').split('/* V459')[1];

@@ -158,3 +158,47 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-staffing--daily .event-staff
 .event-staffing-actions-card section > header { flex-wrap:nowrap; }
 .event-staffing-actions-card .event-staffing-row-title { min-width:0; overflow-wrap:anywhere; }
 .event-staffing-actions-card header > button { flex:0 0 auto; max-width:54%; }
+
+/* Compact Stations layout; scoped to the event calendar detail sheet. */
+.event-detail-v2--sheet .event-stations-compact {
+  --stations-canvas:#f0f1f3;
+  --stations-chip:#eff0f2;
+  grid-column:1/-1;
+  display:grid;
+  gap:10px;
+  min-width:0;
+  padding:12px;
+  border-radius:15px;
+  background:var(--stations-canvas);
+  color:var(--ed-ink);
+}
+html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-stations-compact {
+  --stations-canvas:#1b222e;
+  --stations-chip:#2c3544;
+}
+.event-stations-compact__top,.event-stations-compact__top h3 {display:flex;align-items:center;gap:8px;min-width:0;}
+.event-stations-compact__top {justify-content:space-between;flex-wrap:wrap;}
+.event-stations-compact__top h3 {margin:0;font-size:1rem;}
+.event-stations-compact__top h3 span {display:grid;place-items:center;min-width:28px;height:28px;padding-inline:4px;box-sizing:border-box;border-radius:999px;background:var(--stations-chip);font-size:.79rem;}
+.event-stations-compact__day :is(time,input) {box-sizing:border-box;min-width:0;min-height:40px;padding:6px 9px;border:1px solid var(--ed-border);border-radius:10px;color:var(--ed-ink);background:var(--ed-surface);font:inherit;font-size:.81rem;font-weight:750;}
+.event-stations-compact__day time {display:flex;align-items:center;gap:6px;}
+.event-stations-compact__day svg {width:16px;height:16px;}
+html:is([data-theme="dark"],.ops-theme-dark) .event-stations-compact__day input {color-scheme:dark;}
+.event-stations-compact .event-station-planner {margin:0;}
+.event-stations-compact .event-station-planner__actions button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;}
+.event-detail-v2--sheet .event-stations-compact .event-station-card {min-width:0;background:var(--ed-surface);border:1px solid var(--ed-border);border-radius:12px;box-shadow:none;}
+.event-stations-compact .event-station-card-summary {grid-template-columns:46px minmax(0,1fr) auto;gap:9px;padding:9px;min-height:64px;}
+.event-detail-v2--sheet .event-stations-compact .event-station-card-summary .event-project-photo {width:46px!important;height:46px;}
+.event-station-card-copy {display:grid;gap:5px;min-width:0;}
+.event-station-card-chips {display:flex;flex-wrap:wrap;gap:4px;min-width:0;}
+.event-station-card-chips > span {display:inline-flex;align-items:center;gap:4px;padding:4px 7px;background:var(--stations-chip,var(--ed-soft));border-radius:999px;color:var(--ed-ink);font-size:.69rem;font-weight:750;}
+.event-station-card-chips svg {width:13px;height:13px;flex:none;}
+@media (prefers-reduced-motion:no-preference) {
+  .event-stations-compact .event-station-card-summary > svg {transition:transform .18s ease;}
+}
+.event-staffing-general {display:grid;gap:8px;padding:12px;border:1px solid var(--staff-line);border-radius:13px;background:var(--staff-card);}
+.event-staffing-general h4 {display:flex;align-items:center;gap:6px;margin:0;font-size:.86rem;}
+.event-staffing-general h4 svg {width:16px;height:16px;}
+.event-staffing-general ul {display:grid;gap:4px;margin:0;padding:0;list-style:none;}
+.event-staffing-general li {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding:7px 8px;border-radius:8px;background:var(--staff-soft);font-size:.75rem;}
+.event-staffing-general li span {color:var(--staff-muted);}

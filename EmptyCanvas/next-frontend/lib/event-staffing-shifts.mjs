@@ -66,3 +66,17 @@ export function groupStationShifts(slots) {
     station, shifts: [...shifts.values()].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)),
   }]));
 }
+
+// Legacy General Team positions may span multiple shifts; do not present these
+// as unique people or add them to the current daily requirements.
+export function dayGeneralTeamCoverage(slots) {
+  const byRole = new Map();
+  for (const slot of slots) {
+    if (String(slot.station || "").trim()) continue;
+    const total = byRole.get(slot.role) || { role:slot.role, required:0, confirmed:0 };
+    total.required += slot.required;
+    total.confirmed += Math.min(slot.confirmed, slot.required);
+    byRole.set(slot.role, total);
+  }
+  return [...byRole.values()];
+}

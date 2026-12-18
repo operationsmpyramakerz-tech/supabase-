@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { coverageForDay, groupStationShifts, summarizeCoverage } from "../lib/event-staffing-shifts.mjs";
+import { coverageForDay, groupStationShifts, summarizeCoverage, dayGeneralTeamCoverage } from "../lib/event-staffing-shifts.mjs";
 
 const roles = ["instructor", "usher", "organizer"];
 const shift = (role, station, starts_at, ends_at) => ({ role, station, starts_at, ends_at });
@@ -43,4 +43,30 @@ test("compact staffing read sits after staffing gates and within the event date 
   for (const check of ['"events.calendar.view", "events.team.view"', 'day < from || day > to']) {
     assert.ok(js.indexOf(check) >= 0 && js.indexOf(check) < endpoint);
   }
+});
+
+test("General Team keeps legacy coverage by role without counting station positions or surplus", () => {
+  const morningDesk = { ...entrance, needed: 1 };
+  const afternoonDesk = { ...entrance, starts_at: "13:00", ends_at: "16:00", needed: 2 };
+  const organizer = { ...entrance, role: "organizer", needed: 1 };
+  const slots = coverageForDay([morningDesk, afternoonDesk, organizer, { ...morning, needed: 2 }], [
+    row(morningDesk, "a"), row(morningDesk, "b"), row(afternoonDesk, "c", "pending"),
+    row(organizer, "d"), row(morning, "e"),
+  ], roles);
+  const before = JSON.stringify(slots);
+  assert.deepEqual(dayGeneralTeamCoverage(slots), [
+    { role: "usher", required: 3, confirmed: 1 },
+    { role: "organizer", required: 1, confirmed: 1 },
+  ]);
+  assert.equal(JSON.stringify(slots), before);
+  assert.deepEqual(dayGeneralTeamCoverage(slots.filter(slot => slot.station)), []);
+});
+
+test("Stations no longer creates general shifts; Staffing renders the legacy totals separately", () => {
+  const read = name => readFileSync(new URL(`../components/events/${name}.jsx`, import.meta.url), "utf8");
+  const detail = read("EventsDialogs");
+  assert.doesNotMatch(detail, /title="General Team"/);
+  assert.match(detail, /showGeneralTeam=\{showCoverage\}/);
+  assert.doesNotMatch(read("EventStationPlanner"), /general-team-plan|General Team|Shift start/);
+  assert.match(read("EventStaffingPanel"), /dayGeneralTeamCoverage[\s\S]*?aria-label="General Team"/);
 });

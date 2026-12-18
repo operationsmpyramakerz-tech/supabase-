@@ -3,10 +3,16 @@
 import { useEffect,useState } from "react";
 import EventStaffingDailyPlan from "./EventStaffingDailyPlan";
 import EventDayInvitations from "./EventDayInvitations";
+import { STAFFING_ROLES } from "../../lib/event-staffing.mjs";
+import { dayGeneralTeamCoverage } from "../../lib/event-staffing-shifts.mjs";
+import { useStationCoverage } from "./EventStationCoverage";
+import EventIcon from "./EventIcon";
+
+const roleLabels = new Map(STAFFING_ROLES.map(role => [role.id, role.label]));
 
 const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 
-export default function EventStaffingPanel({event,initialDay="",onSaved}) {
+export default function EventStaffingPanel({event,initialDay="",showGeneralTeam=false,onSaved}) {
   const from=String(event.eventStartDate || "").slice(0,10);
   const to=String(event.eventEndDate || event.eventStartDate || "").slice(0,10);
   const [day,setDay]=useState(()=>initialDay>=from && initialDay<=to && initialDay ? initialDay : today()>=from && today()<=to ? today() : from);
@@ -18,6 +24,8 @@ export default function EventStaffingPanel({event,initialDay="",onSaved}) {
   const route=`/next/api/events/${encodeURIComponent(event.id)}`;
   const endpoint=`${route}/staffing`;
   const data=plan?.day===day ? plan.data : null;
+  const generalCoverage = useStationCoverage({ enabled:showGeneralTeam && Boolean(from), eventId:event.id, day });
+  const generalRoles = dayGeneralTeamCoverage(generalCoverage.data?.slots || []);
   useEffect(()=>{
     if(!day || day<from || day>to) return;
     const ctl=new AbortController();
@@ -51,5 +59,13 @@ export default function EventStaffingPanel({event,initialDay="",onSaved}) {
     <EventDayInvitations key={"invites:"+day} endpoint={`${route}/day-invitations`} day={day} onSending={setSending}
       dailyPlan={data ? <EventStaffingDailyPlan data={data} busy={busy || sending} save={save} />
         : !error && <p className="event-staffing-loading" role="status">Loading daily requirements…</p>} />
+    {generalCoverage.error && <div className="event-staffing-error" role="alert">Could not load General Team. <button type="button" onClick={generalCoverage.refresh}>Retry</button></div>}
+    {generalRoles.length > 0 && <section className="event-staffing-general" aria-label="General Team">
+      <h4><EventIcon name="user" /> General Team</h4>
+      <ul>{generalRoles.map(({role,confirmed,required}) => <li key={role}>
+        <strong>{roleLabels.get(role) || role}</strong>
+        <span>{confirmed} / {required} positions covered</span>
+      </li>)}</ul>
+    </section>}
   </section>;
 }
