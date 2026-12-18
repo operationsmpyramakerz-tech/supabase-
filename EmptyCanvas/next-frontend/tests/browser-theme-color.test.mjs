@@ -39,3 +39,10 @@ test("the gray pilot paints only the scoped light Operations canvas, including l
   assert.match(read("components/orders/ClassicOrdersLoading.jsx"),/operations && <link rel="stylesheet" href=\{OPERATIONS_ORDERS_CANVAS_STYLE\}/);
   assert.match(read("app/layout.jsx"),/grayPaths=\$\{JSON.stringify\(grayBrowserThemePaths\)\}/);
 });
+
+test("mobile Operations list shortens only the padding below the header", () => {
+  const css = readFileSync(new URL("../public/css/operations-orders-canvas-v1.css", import.meta.url), "utf8");
+  const spacing = css.split("@media (max-width: 768px)")[1];
+  assert.match(spacing, /body\.next-classic-shell-active\.operations-orders-page\.operations-orders-canvas-gray .* > main\.next-classic-page-content\s*\{\s*padding-block-start: 0 !important;/);
+  assert.doesNotMatch(spacing, /\.main-header|\.co-card|\.sidebar|margin/);
+});

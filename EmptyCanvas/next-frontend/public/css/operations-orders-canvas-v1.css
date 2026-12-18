@@ -8,3 +8,10 @@ html[data-theme="light"] body.next-classic-shell-active.operations-orders-page.o
 html[data-theme="light"] body.next-classic-shell-active.operations-orders-page.operations-orders-canvas-gray:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) .classic-app-shell > .main-content > :is(.main-header.dash-header, main.container-full-width.next-classic-page-content) {
   background: var(--operations-orders-page-canvas) !important;
 }
+
+/* Move only the contents below the header; keep the dock and card gaps. */
+@media (max-width: 768px) {
+  body.next-classic-shell-active.operations-orders-page.operations-orders-canvas-gray .classic-app-shell > .main-content > main.next-classic-page-content {
+    padding-block-start: 0 !important;
+  }
+}

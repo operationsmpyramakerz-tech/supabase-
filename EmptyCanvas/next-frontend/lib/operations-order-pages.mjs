@@ -1,6 +1,6 @@
 // Light-mode paint for the Operations Orders list and its loading shell only.
 export const OPERATIONS_ORDERS_CANVAS_CLASS = "operations-orders-canvas-gray";
-export const OPERATIONS_ORDERS_CANVAS_STYLE = "/next/css/operations-orders-canvas-v1.css?v=events-gray-1";
+export const OPERATIONS_ORDERS_CANVAS_STYLE = "/next/css/operations-orders-canvas-v1.css?v=events-gray-compact-top-2";
 
 // The three Operations workspaces share one permission set and one workflow.
 export const OPERATIONS_ORDER_PAGES = Object.freeze([
