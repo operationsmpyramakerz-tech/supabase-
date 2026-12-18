@@ -1,5 +1,5 @@
 import "server-only";
-import { selectAll, selectById } from "./supabase-rest";
+import { select, selectAll, selectById } from "./supabase-rest";
 import { measurePerformance } from "./performance-profiler";
 
 const TEAM_MEMBERS_CACHE_TTL_MS = 30_000;
@@ -222,6 +222,52 @@ export async function getOrderCreatorPublicContact(id) {
     phone: text(valueFor(row,["phone","mobile","phone_number","Phone Number"])),
     photoUrl: extractUrl(valueFor(row,["profile_picture","profile_picture_url","profile_photo","profile_photo_url","photo","photo_url","avatar","avatar_url","Profile picture","Profile Picture"])),
   };
+}
+
+const missingContactColumn = error => ["42703", "PGRST204"].includes(error?.details?.code || error?.code);
+
+// Reuse the compact Orders contact projection. Only legacy events without a
+// stored member ID can use an unambiguous exact name, never a partial match.
+export async function getEventCreatorPublicContact({ memberId, requesterName } = {}) {
+  let id = text(memberId);
+  if (!id) {
+    const name = text(requesterName);
+    if (!name) return null;
+    const matches = await select(teamMembersTable(), { select:"id,name", name:`eq.${name}`, limit:"2" },
+      { profileName:"team-members.event-creator-exact-name" });
+    if (!Array.isArray(matches) || matches.length !== 1 || text(matches[0]?.name) !== name) return null;
+    id = text(matches[0].id);
+  }
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return null;
+  try {
+    return await getOrderCreatorPublicContact(id);
+  } catch (error) {
+    if (!missingContactColumn(error)) throw error;
+  }
+
+  // A missing optional column shouldn't blank the entire profile. Keep every
+  // fallback ID-bound and projected: no full personnel row or attachments.
+  const options = { profileName:"team-members.event-creator-contact" };
+  const identity = await selectById(teamMembersTable(), id, { ...options, select:"id,name" });
+  if (!identity || text(identity.id) !== id) return null;
+  const read = async (...columns) => {
+    for (const column of columns) {
+      try {
+        const row = await selectById(teamMembersTable(), id, { ...options, select:`id,${column}` });
+        if (text(row?.id) === id && text(row[column])) return row[column];
+      } catch (error) {
+        if (!missingContactColumn(error)) throw error;
+      }
+    }
+    return "";
+  };
+  const [department, position, email, phone, photo] = await Promise.all([
+    read("department", "dept"), read("position", "job_title"), read("email"),
+    read("phone", "phone_number", "mobile"),
+    read("profile_picture", "profile_picture_url", "profile_photo_url", "photo_url", "avatar_url"),
+  ]);
+  return { name:text(identity.name), department:text(department), position:text(position),
+    email:text(email), phone:text(phone), photoUrl:extractUrl(photo) };
 }
 
 function normalizePublicProfileKey(value) {

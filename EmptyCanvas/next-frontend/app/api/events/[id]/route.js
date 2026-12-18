@@ -4,7 +4,7 @@ import { getDirectAccountGate } from "../../../../lib/products-auth";
 import { featureAllowed } from "../../../../lib/feature-permissions-registry";
 import { eventCalendarSummary } from "../../../../lib/events-read-policy";
 import { attachProjectResources } from "../../../../lib/event-project-cards.mjs";
-import { getOrderCreatorPublicContact } from "../../../../lib/team-members-service";
+import { getEventCreatorPublicContact } from "../../../../lib/team-members-service";
 import { assertEventRequestScope } from "../../../../lib/event-request-scope";
 
 export const dynamic = "force-dynamic";
@@ -35,9 +35,9 @@ export async function GET(request, { params }) {
     if (!event) return json({ ok: false, error: "Event request was not found." }, { status: 404 });
     if (!calendar) await assertEventRequestScope(gate.account, "events.requests.view", event);
     if (creator) {
-      const profile = event.createdByUserId
-        ? await getOrderCreatorPublicContact(event.createdByUserId).catch(() => null)
-        : null;
+      const profile = await getEventCreatorPublicContact({
+        memberId:event.createdByUserId, requesterName:event.requesterName,
+      }).catch(() => null);
       return json({ ok:true, name:event.requesterName, profile });
     }
     if (!calendar && query.get("projectCards") === "1" && event.projects?.length) {

@@ -63,7 +63,7 @@ async function requestJson(url, options = {}) {
   return body;
 }
 
-function EventTicket({ event, onOpen, onCreator }) {
+function EventTicket({ event, onOpen, onCreator, creatorOpen }) {
   const hasCreator = Boolean(onCreator && event.hasCreator);
   const date = eventTicketDates(event);
   const status = eventTicketState(event.status);
@@ -93,7 +93,7 @@ function EventTicket({ event, onOpen, onCreator }) {
     </button>
     {hasCreator && <button type="button" className="co-creator-btn event-ticket-creator"
       aria-label={event.requesterName ? `View creator: ${event.requesterName}` : "View creator"}
-      title="Creator" onClick={e => onCreator(e.currentTarget, event)}><EventIcon name="user" /></button>}
+      title="Creator" aria-haspopup="dialog" aria-expanded={creatorOpen} onClick={e => onCreator(e.currentTarget, event)}><EventIcon name="user" /></button>}
     </div>
   </article>;
 }
@@ -107,7 +107,7 @@ function EventCreatorPopover({ creator, onClose }) {
     }).then(async response => {
       if (!response.ok) throw new Error("Creator unavailable");
       const body = await response.json();
-      if (!controller.signal.aborted) setDetails({ name:body.name, profile:body.profile });
+      if (!controller.signal.aborted) setDetails({ name:body.name, profile:body.profile, error:!body.profile || !["department","position","email","phone","photoUrl"].some(key => body.profile[key]) });
     }).catch(() => {
       if (!controller.signal.aborted) setDetails({ error:true });
     });
@@ -378,7 +378,10 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
         <section className="agenda-list event-month-list" aria-label="Event agenda">
           <ConnectedOrderStatusTabs tabs={tabs} active={activeList} onChange={changeList} label="Event history" panelId="eventsAgendaRows" fill />
           <div className="agenda-rows" id="eventsAgendaRows" role="tabpanel" aria-labelledby={`eventsAgendaRows-tab-${activeList}`} aria-live="polite">
-            {list.length ? list.map(event => <EventTicket key={event.id} event={event} onOpen={() => openEventDetails(event)} onCreator={canOpenRequests ? (anchor, item) => setCreator({ id:item.id, name:item.requesterName, placement:creatorPopoverPlacement(anchor) }) : undefined} />)
+            {list.length ? list.map(event => <EventTicket key={event.id} event={event} onOpen={() => openEventDetails(event)} creatorOpen={creator?.id === event.id} onCreator={canOpenRequests ? (anchor, item) => {
+              const placement = creatorPopoverPlacement(anchor);
+              setCreator(current => current?.id === item.id ? null : { id:item.id, name:item.requesterName, placement });
+            } : undefined} />)
               : <div className="agenda-empty"><EventIcon name="calendar"/><strong>{search ? "No matching events" : `No ${activeList} events`}</strong><span>{search ? "Try changing your search." : "No events in this view."}</span></div>}
           </div>
         </section>

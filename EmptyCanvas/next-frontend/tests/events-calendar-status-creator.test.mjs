@@ -76,7 +76,7 @@ test("creator lookup is event-scoped and never available via Calendar-only proje
     NextResponse:rsp, getDirectAccountGate:async ([page])=>page==="Event Requests" && !requestPermission ? {ok:false,status:403} : {ok:true,account:{}},
     featureAllowed:()=>true,getEvent:async ()=>event,eventCalendarSummary,
     assertEventRequestScope:async ()=>{if(!scoped)throw fail(403);},eventsDataError:e=>e.message,console:{error:()=>{}},URL,
-    getOrderCreatorPublicContact:async key=>{profileLookups++;assert.equal(key,"member");return {name:"Directory creator",position:"Coordinator"};},
+    getEventCreatorPublicContact:async ({memberId,requesterName})=>{profileLookups++;assert.equal(requesterName,"Stored creator");return memberId === "member" ? {name:"Directory creator",position:"Coordinator"} : null;},
   });
   const call=query=>run(new Request(`https://example.test/next/api/events/${id}?${query}`),{params:{id}});
   assert.equal((await call("view=calendar")).data.event.requesterName,undefined);
@@ -90,5 +90,47 @@ test("creator lookup is event-scoped and never available via Calendar-only proje
   assert.equal(result.data.event,undefined);
   delete event.createdByUserId;
   assert.equal((await call("creator=1")).data.profile,null);
-  assert.equal(profileLookups,1);
+  assert.equal(profileLookups,2);
+});
+
+test("event creator only uses an exact legacy name without an ID; optional columns don't blank profile", async () => {
+  const source=read("lib/team-members-service.js").split("export async function getOrderCreatorPublicContact")[1].split("function normalizePublicProfileKey")[0];
+  const row={id:"member",name:"Stored creator",department:"Operations",position:"Coordinator",email:"creator@example.test",
+    phone_number:"1000000000",profile_picture_url:"https://example.test/profile.png",files_media:["private"],password:"secret"};
+  const projections=[];
+  let matches=[{id:row.id,name:row.name}];
+  const fn=vm.runInNewContext("async function getOrderCreatorPublicContact"+source.replace(/^export /gm,"")+"\ngetEventCreatorPublicContact",{
+    teamMembersTable:()=>"team_members", text:x=>String(x??"").trim(), extractUrl:x=>x||"",
+    valueFor:(record,aliases)=>record[aliases.find(alias=>Object.hasOwn(record,alias))],
+    select:async (_table,query)=>{assert.equal(query.name,"eq.Stored creator");assert.equal(query.limit,"2");return matches;},
+    selectById:async (_table,id,{select})=>{
+      projections.push(select);
+      if(id!==row.id) return null;
+      const fields=select.split(",");
+      if(fields.some(field=>!Object.hasOwn(row,field))) throw Object.assign(new Error("No column"),{details:{code:"42703"}});
+      return Object.fromEntries(fields.map(key=>[key,row[key]]));
+    },
+  });
+  const details=await fn({memberId:row.id,requesterName:"Different name"});
+  assert.equal(details.department,row.department);
+  assert.equal(details.position,row.position);
+  assert.equal(details.email,row.email);
+  assert.equal(details.phone,row.phone_number);
+  assert.equal(details.photoUrl,row.profile_picture_url);
+  assert.equal(details.files_media,undefined);
+  assert.equal(details.password,undefined);
+  assert.equal((await fn({requesterName:row.name})).name,row.name);
+  matches.push({id:"another",name:row.name});
+  assert.equal(await fn({requesterName:row.name}),null);
+  matches=[{id:row.id,name:"Stored creator more"}];
+  assert.equal(await fn({requesterName:row.name}),null);
+  assert.equal(await fn({memberId:"unknown",requesterName:row.name}),null);
+  assert.ok(projections.every(p=>!p.includes("*")&&!p.includes("password")&&!p.includes("files")));
+});
+
+test("Creator button matches the circular dark Orders button without removing keyboard access", () => {
+  const css=read("public/css/events-month-calendar-v1.css");
+  assert.match(css,/event-ticket-creator \{[^}]*border-radius:50%; color:#fff; background:#0b1223/);
+  assert.match(css,/event-ticket-creator\[aria-expanded="true"\]/);
+  assert.match(read("components/events/EventsCalendarClient.jsx"),/aria-haspopup="dialog" aria-expanded=\{creatorOpen\}/);
 });
