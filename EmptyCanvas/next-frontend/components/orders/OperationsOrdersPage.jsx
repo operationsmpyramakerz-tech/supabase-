@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { OPERATIONS_ORDERS_CANVAS_CLASS, OPERATIONS_ORDERS_CANVAS_STYLE } from "../../lib/operations-order-pages.mjs";
 import AppShell from "../AppShell";
 import OperationsOrdersClient from "./OperationsOrdersClient";
 import { getLegacyAccountGate } from "../../lib/products-auth";
@@ -62,9 +63,9 @@ export default async function OperationsOrdersPage({ workspace }) {
       account={gate.account}
       title={title}
       eyebrow="Operations fulfilment workspace"
-      bodyClass="order-modal-fit-screen operations-orders-page"
+      bodyClass={`order-modal-fit-screen operations-orders-page ${OPERATIONS_ORDERS_CANVAS_CLASS}`}
       activePath={activePath}
-      pageStyles={["/next/css/order-handoff-v1.css?v=operations-pickup-evidence-v14"]}
+      pageStyles={["/next/css/order-handoff-v1.css?v=operations-pickup-evidence-v14", OPERATIONS_ORDERS_CANVAS_STYLE]}
     >
       <OperationsOrdersClient
         key={type}

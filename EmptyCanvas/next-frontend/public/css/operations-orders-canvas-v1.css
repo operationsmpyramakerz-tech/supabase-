@@ -1,0 +1,10 @@
+/* Pilot: match Events in light mode, without repainting cards or navigation. */
+html[data-theme="light"] body.next-classic-shell-active.operations-orders-page.operations-orders-canvas-gray:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) {
+  --operations-orders-page-canvas: #eff0f2;
+}
+
+html[data-theme="light"] body.next-classic-shell-active.operations-orders-page.operations-orders-canvas-gray:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]),
+html[data-theme="light"] body.next-classic-shell-active.operations-orders-page.operations-orders-canvas-gray:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) .classic-app-shell > .main-content,
+html[data-theme="light"] body.next-classic-shell-active.operations-orders-page.operations-orders-canvas-gray:not(.login-page):not(.pwa-offline):not(.pwa-start):not(.dark-mode,[data-theme="dark"]) .classic-app-shell > .main-content > :is(.main-header.dash-header, main.container-full-width.next-classic-page-content) {
+  background: var(--operations-orders-page-canvas) !important;
+}

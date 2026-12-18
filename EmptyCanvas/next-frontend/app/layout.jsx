@@ -3,7 +3,7 @@ import InternalNavigationBridge from "../components/InternalNavigationBridge";
 import SystemNotificationIsland from "../components/SystemNotificationIsland";
 import PersistentAppShell from "../components/PersistentAppShell";
 import { cookies } from "next/headers";
-import { browserThemeColors, eventsBrowserThemePaths } from "../lib/browser-theme-color.mjs";
+import { browserThemeColors, grayBrowserThemePaths } from "../lib/browser-theme-color.mjs";
 import "./globals.css";
 import "./system-ui.css";
 
@@ -87,7 +87,7 @@ export default async function RootLayout({ children }) {
   // create a duplicate at hydration if the initial route changes its color.
   const themeBootstrap = `(function(){
     var key=${JSON.stringify(THEME_COOKIE)}, fallback=${JSON.stringify(theme)};
-    var colors=${JSON.stringify(browserThemeColors)}, eventPaths=${JSON.stringify(eventsBrowserThemePaths)};
+    var colors=${JSON.stringify(browserThemeColors)}, grayPaths=${JSON.stringify(grayBrowserThemePaths)};
     var meta=document.getElementById('ops-theme-color');
     if(!meta) {
       meta=document.createElement('meta');
@@ -102,7 +102,7 @@ export default async function RootLayout({ children }) {
       root.classList.toggle('ops-theme-dark',next==='dark');
       root.style.colorScheme=next;
       var path=window.location.pathname.replace(/\\/+$/, '');
-      meta.content=next==='dark'?colors.dark:(eventPaths.indexOf(path)>=0?colors.events:colors.light);
+      meta.content=next==='dark'?colors.dark:(grayPaths.indexOf(path)>=0?colors.events:colors.light);
     }
     var stored;
     try { stored=localStorage.getItem(key); } catch(e) {}

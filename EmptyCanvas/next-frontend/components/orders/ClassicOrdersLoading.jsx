@@ -1,3 +1,4 @@
+import { OPERATIONS_ORDERS_CANVAS_CLASS, OPERATIONS_ORDERS_CANVAS_STYLE } from "../../lib/operations-order-pages.mjs";
 import ShellStyleLinks from "../ShellStyleLinks";
 import { BodyClassSync } from "../ClassicShellControls";
 import { ClassicStableLoadingHeader, ClassicStableLoadingSidebar } from "../ClassicStableLoadingChrome";
@@ -62,11 +63,13 @@ function layoutFor(bodyClass = "") {
 
 export default function ClassicOrdersLoading({ title = "Current Orders", bodyClass = "current-orders-page", activeIndex = 2, tabs = 7 }) {
   const layout = layoutFor(bodyClass);
+  const operations = bodyClass.split(/\s+/).includes("operations-orders-page");
 
   return (
     <>
       <ShellStyleLinks />
-      <BodyClassSync className={`order-modal-fit-screen ${bodyClass} next-classic-shell-active`} />
+      {operations && <link rel="stylesheet" href={OPERATIONS_ORDERS_CANVAS_STYLE} precedence="erp-detail" />}
+      <BodyClassSync className={`order-modal-fit-screen ${bodyClass} next-classic-shell-active${operations ? ` ${OPERATIONS_ORDERS_CANVAS_CLASS}` : ""}`} />
 
       <div className="app-container classic-app-shell next-classic-orders-loading" aria-label={`Loading ${title}`}>
         <ClassicStableLoadingSidebar activeIndex={activeIndex} />
