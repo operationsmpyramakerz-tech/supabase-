@@ -30,7 +30,7 @@ function timelineEntries(result) {
     .sort((a,b) => (a.at ? Date.parse(a.at) : Infinity) - (b.at ? Date.parse(b.at) : Infinity));
 }
 
-export default function EventHistoryDialog({ event, onClose }) {
+export default function EventHistoryDialog({ event, onClose, sheetViewport }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -52,7 +52,7 @@ export default function EventHistoryDialog({ event, onClose }) {
 
 
   return <HistoryTimelineDialog title="Event History" label={event.eventCode || event.eventName}
-    onClose={onClose} closeOnEscape events={timelineEntries(result)}
+    onClose={onClose} closeOnEscape sheetViewport={sheetViewport} events={timelineEntries(result)}
     loaded={Boolean(result)} error={error} onRetry={() => setRetry(v => v + 1)}
     actionDefinitions={actionDefinitions} emptyMessage="No recorded actions for this event."
     notice={result && !result.available ? "History recording isn’t enabled yet. Existing creation details are shown if available." : null}

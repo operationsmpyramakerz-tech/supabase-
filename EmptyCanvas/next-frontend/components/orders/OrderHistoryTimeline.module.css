@@ -149,9 +149,24 @@
   .overlay { align-items: end; padding: 0; }
   .dialog { width: 100%; border-radius: 26px 26px 0 0; }
   .body { padding: 38px 14px calc(44px + env(safe-area-inset-bottom, 0px)); }
+  /* Event Details extends its sheet through Android's gesture area.
+     Match its measured viewport even though History uses a separate portal. */
+  .overlay[data-event-sheet="true"] {
+    --event-sheet-safe-inset: env(safe-area-inset-bottom, 0px);
+    --event-sheet-max-inset: env(safe-area-max-inset-bottom, var(--event-sheet-safe-inset));
+    --event-sheet-extra-inset: max(0px, calc(var(--event-sheet-max-inset) - var(--event-sheet-safe-inset)));
+    inset: var(--event-sheet-top, 0px) 0 auto 0;
+    height: calc(min(var(--event-sheet-height, 100dvh), 100dvh) + var(--event-sheet-gesture-extension, 0px));
+  }
+  .overlay[data-event-sheet="true"] .body {
+    padding-bottom: calc(44px + var(--event-sheet-safe-inset) + var(--event-sheet-gesture-extension, 0px));
+  }
 }
 @media (max-width: 600px) and (max-height: 690px) {
   .body { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .overlay[data-event-sheet="true"] .body {
+    padding-bottom: calc(20px + var(--event-sheet-safe-inset) + var(--event-sheet-gesture-extension, 0px));
+  }
 }
 @media (max-width: 350px) {
   .track { --card-row: 143px; }

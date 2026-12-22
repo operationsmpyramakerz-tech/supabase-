@@ -484,7 +484,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
             {canUpdateStatus && <button type="button" className="event-detail-sheet-update" disabled={busy} aria-expanded={statusOpen} onClick={() => {setActionsOpen(false);setStatusOpen(value => !value);}}><EventIcon name="refresh-cw"/><span>Update Status</span></button>}
           </div>}
         </footer>}
-        {calendarMode && canShowHistory && historyOpen && <EventHistoryDialog event={event} onClose={() => setHistoryOpen(false)} />}
+        {calendarMode && canShowHistory && historyOpen && <EventHistoryDialog event={event} sheetViewport={viewportStyle} onClose={() => setHistoryOpen(false)} />}
       </section>
     </div>
   );

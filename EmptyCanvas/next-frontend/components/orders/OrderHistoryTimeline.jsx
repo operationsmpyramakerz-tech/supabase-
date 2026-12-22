@@ -76,7 +76,7 @@ export default function OrderHistoryTimeline({ number, label, onClose, referralI
 
 // Shared visual timeline. Data loading and authorization stay with each module.
 export function HistoryTimelineDialog({ title, label, onClose, events, loaded, error, onRetry,
-  actionDefinitions, emptyMessage, notice, trailingNotice, closeOnEscape = false }) {
+  actionDefinitions, emptyMessage, notice, trailingNotice, closeOnEscape = false, sheetViewport }) {
   const dialog = useRef(null);
   const close = useRef(null);
 
@@ -101,7 +101,7 @@ export function HistoryTimelineDialog({ title, label, onClose, events, loaded, e
     else if (!event.shiftKey && document.activeElement === nodes.at(-1)) { event.preventDefault(); nodes[0].focus(); }
   }
   return createPortal(
-    <div className={styles.overlay} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className={styles.overlay} data-event-sheet={sheetViewport ? "true" : undefined} style={sheetViewport} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialog} className={styles.dialog} role="dialog" aria-modal="true" aria-label={`${title} ${label || ""}`.trim()} onKeyDown={trapFocus}>
         <span className={styles.headerIcon} aria-hidden="true"><HistoryIcon/></span>
         <div className={styles.body}>
