@@ -1,30 +1,39 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import EventIcon from "./EventIcon";
-import { HistoryIcon } from "../orders/OrderHistoryTimeline";
+import { useEffect, useState } from "react";
+import { HistoryTimelineDialog } from "../orders/OrderHistoryTimeline";
 import { EVENT_HISTORY_ACTIONS } from "../../lib/event-history-policy.mjs";
 import { eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
 
-const dateTime = new Intl.DateTimeFormat("en-GB", {
-  timeZone:"Africa/Cairo", day:"numeric", month:"short", year:"numeric",
-  hour:"2-digit", minute:"2-digit", hourCycle:"h23",
-});
+const eventIcons = {
+  created: ["calendar", "neutral"],
+  edited: ["edit-2", "neutral"],
+  status_changed: ["activity", "neutral"],
+  archived: ["archive", "neutral"],
+  deleted: ["trash-2", "danger"],
+  restored: ["rotate-ccw", "neutral"],
+};
+const actionDefinitions = Object.fromEntries(Object.entries(EVENT_HISTORY_ACTIONS).map(([action,label]) =>
+  [action, [label, ...(eventIcons[action] || ["clock", "neutral"])]]));
 const labelForStatus = status => status === "completed" ? "Completed" : eventConfirmationLabel(status);
 
+function timelineEntries(result) {
+  // The server returns newest first. Reverse before the stable sort so actions
+  // with the same recorded time keep their original insertion order.
+  return (Array.isArray(result?.entries) ? [...result.entries].reverse() : [])
+    .filter(entry => entry && Object.hasOwn(actionDefinitions, entry.action) && typeof entry.id === "string")
+    .map(entry => ({
+      ...entry,
+      at: Number.isFinite(Date.parse(entry.at)) ? entry.at : null,
+      detail: entry.fromStatus && entry.toStatus ? `${labelForStatus(entry.fromStatus)} → ${labelForStatus(entry.toStatus)}` : null,
+    }))
+    .sort((a,b) => (a.at ? Date.parse(a.at) : Infinity) - (b.at ? Date.parse(b.at) : Infinity));
+}
+
 export default function EventHistoryDialog({ event, onClose }) {
-  const ref = useRef(null);
-  const titleId = useId();
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    const modal = ref.current;
-    if (!modal || modal.open) return;
-    modal.showModal();
-    return () => { if (modal.open) modal.close(); };
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,30 +50,11 @@ export default function EventHistoryDialog({ event, onClose }) {
     return () => controller.abort();
   }, [event.id, retry]);
 
-  return <dialog ref={ref} className="event-history-native" aria-labelledby={titleId}
-    onCancel={e=>{ e.preventDefault(); onClose(); }} onClick={e=>{ if (e.target===e.currentTarget) onClose(); }}>
-    <div className="event-history-surface">
-      <header>
-        <span aria-hidden="true"><HistoryIcon /></span>
-        <div><h2 id={titleId}>Event History</h2><small>{event.eventCode || event.eventName}</small></div>
-        <button type="button" autoFocus aria-label="Close history" onClick={onClose}><EventIcon name="x"/></button>
-      </header>
-      {!result && !error && <p role="status">Loading history…</p>}
-      {error && <p role="alert">{error} <button type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>}
-      {result && !result.available && <p>History recording isn’t enabled yet. Existing creation details are shown if available.</p>}
-      {result?.available && !result.entries.length && <p>No recorded actions for this event.</p>}
-      {result?.entries.length > 0 && <ol>
-        {result.entries.map(entry => {
-          const date = entry.at ? new Date(entry.at) : null;
-          return <li key={entry.id} data-action={entry.action}>
-            <strong>{EVENT_HISTORY_ACTIONS[entry.action]}</strong>
-            {entry.fromStatus && entry.toStatus && <small>{labelForStatus(entry.fromStatus)} → {labelForStatus(entry.toStatus)}</small>}
-            <span><EventIcon name="user"/>{entry.actor || "User not recorded"}</span>
-            {date && Number.isFinite(date.valueOf()) && <time dateTime={entry.at}>{dateTime.format(date)}</time>}
-          </li>;
-        })}
-      </ol>}
-      {result?.truncated && <p>Showing the latest 100 entries.</p>}
-    </div>
-  </dialog>;
+
+  return <HistoryTimelineDialog title="Event History" label={event.eventCode || event.eventName}
+    onClose={onClose} closeOnEscape events={timelineEntries(result)}
+    loaded={Boolean(result)} error={error} onRetry={() => setRetry(v => v + 1)}
+    actionDefinitions={actionDefinitions} emptyMessage="No recorded actions for this event."
+    notice={result && !result.available ? "History recording isn’t enabled yet. Existing creation details are shown if available." : null}
+    trailingNotice={result?.truncated ? "Showing the latest 100 entries." : null} />;
 }

@@ -19,14 +19,15 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hour12: false,
 });
 
-function EventCard({ event }) {
-  const [label, icon, tone] = ORDER_HISTORY_ACTIONS[event.action];
+function EventCard({ event, actionDefinitions }) {
+  const [label, icon, tone] = actionDefinitions[event.action];
   const at = new Date(event.at);
   return <>
     <span className={styles.branch} aria-hidden="true"/>
     <div className={styles.node} aria-hidden="true" data-tone={tone}><ClassicOrderIcon name={icon}/></div>
     <article className={styles.eventCard} data-tone={tone}>
       <span className={styles.eventLabel}>{label}</span>
+      {event.detail ? <span className={styles.eventDetail}>{event.detail}</span> : null}
       <span className={styles.actor}>
         <ClassicOrderIcon name="user"/>
         <span>{event.actor?.trim() || (event.action === "invalidated" ? "System" : "User not recorded")}</span>
@@ -41,14 +42,6 @@ export default function OrderHistoryTimeline({ number, label, onClose, referralI
   const [payload, setPayload] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const dialog = useRef(null);
-  const close = useRef(null);
-
-  useEffect(() => {
-    const el = document.activeElement;
-    close.current?.focus();
-    return () => { if (el instanceof HTMLElement && el.isConnected) el.focus(); };
-  }, []);
   useEffect(() => {
     const controller = new AbortController();
     setPayload(null);
@@ -75,35 +68,59 @@ export default function OrderHistoryTimeline({ number, label, onClose, referralI
     return () => controller.abort();
   }, [number, retry, audience, referralId]);
 
+  return <HistoryTimelineDialog title="Order History" label={label} onClose={onClose}
+    events={historyEvents(payload)} loaded={Boolean(payload)} error={error}
+    onRetry={() => setRetry(value => value + 1)}
+    actionDefinitions={ORDER_HISTORY_ACTIONS} emptyMessage="No recorded actions for this order." />;
+}
+
+// Shared visual timeline. Data loading and authorization stay with each module.
+export function HistoryTimelineDialog({ title, label, onClose, events, loaded, error, onRetry,
+  actionDefinitions, emptyMessage, notice, trailingNotice, closeOnEscape = false }) {
+  const dialog = useRef(null);
+  const close = useRef(null);
+
+  useEffect(() => {
+    const el = document.activeElement;
+    close.current?.focus();
+    return () => { if (el instanceof HTMLElement && el.isConnected) el.focus(); };
+  }, []);
   // Keep keyboard navigation in the visible dialog. The parent handles Escape
   // before its own modal, so one press closes only History.
   function trapFocus(event) {
+    if (closeOnEscape && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      return;
+    }
     if (event.key !== "Tab") return;
     const nodes = Array.from(dialog.current?.querySelectorAll("button:not(:disabled), [tabindex='0']") || []);
     if (!nodes.length) return;
     if (event.shiftKey && document.activeElement === nodes[0]) { event.preventDefault(); nodes.at(-1).focus(); }
     else if (!event.shiftKey && document.activeElement === nodes.at(-1)) { event.preventDefault(); nodes[0].focus(); }
   }
-  const events = historyEvents(payload);
   return createPortal(
     <div className={styles.overlay} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <section ref={dialog} className={styles.dialog} role="dialog" aria-modal="true" aria-label={`Order history ${label}`} onKeyDown={trapFocus}>
+      <section ref={dialog} className={styles.dialog} role="dialog" aria-modal="true" aria-label={`${title} ${label || ""}`.trim()} onKeyDown={trapFocus}>
         <span className={styles.headerIcon} aria-hidden="true"><HistoryIcon/></span>
         <div className={styles.body}>
           <div className={styles.header}>
-            <div className={styles.headerText}><h2>Order History</h2><p>{label}</p></div>
+            <div className={styles.headerText}><h2>{title}</h2><p>{label}</p></div>
             <button type="button" ref={close} className={styles.close} onClick={onClose} aria-label="Close history"><ClassicOrderIcon name="x"/></button>
           </div>
-          {!payload && !error ? <div className={styles.message} role="status"><span className={styles.spinner}/>Loading history…</div> : null}
-          {error ? <div className={styles.message} role="alert"><span>{error}</span><button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></div> : null}
-          {payload && !events.length ? <div className={styles.message}>No recorded actions for this order.</div> : null}
+          {!loaded && !error ? <div className={styles.message} role="status"><span className={styles.spinner}/>Loading history…</div> : null}
+          {error ? <div className={styles.message} role="alert"><span>{error}</span><button type="button" onClick={onRetry}>Retry</button></div> : null}
+          {notice ? <p className={styles.notice} role="status">{notice}</p> : null}
+          {loaded && !events.length && !notice ? <div className={styles.message}>{emptyMessage}</div> : null}
           {events.length ? <>
             <div className={styles.scroll} tabIndex={0} aria-label="Timeline from oldest to newest">
               <ol className={styles.track}>
-                {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"} data-latest={i === events.length - 1}><EventCard event={event}/></li>)}
+                {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"} data-latest={i === events.length - 1}><EventCard event={event} actionDefinitions={actionDefinitions}/></li>)}
               </ol>
             </div>
           </> : null}
+          {trailingNotice ? <p className={styles.notice}>{trailingNotice}</p> : null}
         </div>
       </section>
     </div>,

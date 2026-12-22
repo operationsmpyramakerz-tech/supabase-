@@ -131,6 +131,8 @@
 }
 .actor svg { width: 15px; height: 15px; flex: 0 0 15px; margin-top: 1px; }
 .actor > span { min-width: 0; overflow-wrap: anywhere; }
+.eventDetail { color: #64676d; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+.notice { color: #646b75; font-size: 12px; line-height: 1.45; text-align: center; margin: 14px 0 0; }
 .unknownDate { border-top: 1px solid #e3e5e9; padding-top: 7px; color: #707783; font-size: 11px; }
 .eventCard time {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
