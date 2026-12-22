@@ -423,14 +423,40 @@ async function cached(key, ttlMs, loader, { force = false } = {}) {
   }
 }
 
-export async function listEvents({ includeArchived = false, status = "all", search = "", force = false } = {}) {
-  const rows = await cached("events:all", EVENT_LIST_CACHE_TTL_MS, async () => {
+// Calendar history must not be capped by the normal event request list limit.
+async function selectCalendarEventRows(selectExpr, profileName) {
+  const rows = [];
+  const seen = new Set();
+  let offset = 0;
+  while (true) {
+    const page = await select(eventsTable(), {
+      select: selectExpr, order: "created_at.desc,event_code.desc,id.desc",
+      limit: "1000", offset: String(offset),
+    }, { profileName });
+    if (!Array.isArray(page)) throw new Error("Invalid event history response.");
+    if (!page.length) return rows;
+    const previousCount = rows.length;
+    for (const row of page) {
+      if (!seen.has(row.id)) {
+        rows.push(row);
+        seen.add(row.id);
+      }
+    }
+    if (rows.length === previousCount) throw new Error("Event history pagination did not advance.");
+    offset += page.length;
+  }
+}
+
+export async function listEvents({ includeArchived = false, status = "all", search = "", force = false, calendarHistory = false } = {}) {
+  const rows = await cached(calendarHistory ? "events:calendar-history" : "events:all", EVENT_LIST_CACHE_TTL_MS, async () => {
     if (eventListProjectionSupported !== false) {
       try {
-        const compact = (select) => selectAll(eventsTable(), {
-          limit: 2000, order: "created_at.desc,event_code.desc", select,
-          profileName: "events.list-compact",
-        });
+        const compact = (select) => calendarHistory
+          ? selectCalendarEventRows(select, "events.calendar-history-compact")
+          : selectAll(eventsTable(), {
+            limit: 2000, order: "created_at.desc,event_code.desc", select,
+            profileName: "events.list-compact",
+          });
         const withoutDelete = EVENT_LIST_SELECT.split(",").filter(key => key !== "deleted_at").join(",");
         const compactRows = await compact(EVENT_LIST_SELECT)
           .catch(error => {
@@ -443,6 +469,7 @@ export async function listEvents({ includeArchived = false, status = "all", sear
         eventListProjectionSupported = false;
       }
     }
+    if (calendarHistory) return selectCalendarEventRows("*", "events.calendar-history-fallback");
     return await selectAll(eventsTable(), {
       limit: 2000,
       order: "created_at.desc,event_code.desc",
@@ -1366,7 +1393,7 @@ export async function loadDirectEventsPageData({ mode = "events", editId = "" } 
 
   try {
     if (mode === "events" || mode === "calendar") {
-      const events = await listEvents({ includeArchived: mode === "calendar" });
+      const events = await listEvents({ includeArchived: mode === "calendar", calendarHistory: mode === "calendar" });
       let calendarRequestDetails = [];
       let calendarScopePolicy = null;
       if (mode === "calendar") {

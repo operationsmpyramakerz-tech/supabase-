@@ -203,7 +203,8 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     </div>;
   }
   const inWeek = event => eventOverlapsDays(event, weekStart, weekEnd);
-  const lists = { upcoming: upcoming.filter(inWeek), past: past.filter(inWeek), archived };
+  // Past is the full history; only Upcoming follows the displayed week.
+  const lists = { upcoming: upcoming.filter(inWeek), past, archived };
   const tabs = [
     { key: "upcoming", label: "Upcoming", icon: "calendar" },
     { key: "past", label: "Past", icon: "clock" },

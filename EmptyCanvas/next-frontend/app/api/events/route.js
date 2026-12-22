@@ -33,7 +33,7 @@ async function GETImpl(request) {
   const force = url.searchParams.has("_ts") || url.searchParams.get("_fresh") === "1";
 
   try {
-    const events = await listEvents({ includeArchived, status, search, force });
+    const events = await listEvents({ includeArchived, status, search, force, calendarHistory: calendar });
     return json({ ok: true, events: calendar ? eventCalendarList(events) : await scopedEventRequestList(gate.account, events), source: "supabase-next" });
   } catch (error) {
     console.error("[events] direct list failed:", error?.details || error?.message || error);
