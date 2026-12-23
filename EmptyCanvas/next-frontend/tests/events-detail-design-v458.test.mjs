@@ -6,7 +6,7 @@ const jsx = load('components/events/EventsDialogs.jsx');
 const css = load('public/css/events.css').split('/* V458')[1];
 const icons = load('components/events/EventIcon.jsx');
 test('floating badge belongs to the sheet rather than the scroll body and title is centered',()=>{
-  assert.match(jsx,/calendarMode && <span className="event-detail-floating-icon"[\s\S]*?<div className="event-detail-body">\s*\{calendarMode && <h2 className="event-detail-sheet-title">Event Details/);
+  assert.match(jsx,/calendarMode && <span className="event-detail-floating-icon"[\s\S]*?<div className="event-detail-body"[^>]*>\s*\{calendarMode && <>[\s\S]*?<h2 className="event-detail-sheet-title">Event Details/);
   assert.match(css,/overflow: visible !important/);
   assert.match(css,/top: -26px !important; left: 0 !important; right: 0 !important;\s*width: 52px; height: 52px; margin: 0 auto !important/);
   assert.match(css,/transform: none !important; animation: none !important/);
@@ -34,15 +34,15 @@ test('summary and fields are compact and accessible without removing restricted 
   assert.match(jsx,/calendarMode && item.id === "marketing" \? "Media" : calendarMode && item.id === "projects" \? "Stations" : calendarMode && item.id === "logistics" \? "Logistics" : item.label/);
   assert.match(jsx,/tab === "marketing"[\s\S]*?Marketing Materials/);
 });
-test('Update precedes Close, with existing transition guards and a safe fixed footer',()=>{
-  assert.match(jsx,/className="event-detail-sheet-buttons">\s*\{\(canConfirmStatus \|\| canCancelStatus\) && <button[\s\S]*?Update<\/button>\}\s*<button type="button" className="event-detail-sheet-close"/);
+test('Update is anchored in the existing footer, with transition guards and safe-area clearance',()=>{
+  assert.match(jsx,/className="event-detail-sheet-buttons"[^>]*>[\s\S]*?canUpdateStatus && <div className="event-status-picker-anchor"[\s\S]*?<button ref=\{statusButton\}[^>]*className="event-detail-sheet-update"/);
   assert.match(css,/\.event-detail-sheet-buttons \{\s*direction: ltr/);
-  assert.match(css,/\.event-detail-sheet-buttons > \.event-detail-sheet-update \{\s*background: #ed5b00 !important/);
-  assert.match(css,/\.event-detail-sheet-buttons > \.event-detail-sheet-close \{\s*background: var\(--ed-soft\)/);
+  assert.match(css,/\.event-status-picker-anchor > \.event-detail-sheet-update \{[\s\S]*?background: #ed5b00 !important/);
+  assert.match(css,/\.event-status-picker-trigger-close/);
   assert.match(css,/padding: 8px 12px calc\(8px \+ var\(--event-sheet-safe-inset\) \+ var\(--event-sheet-gesture-extension, 0px\)\) !important/);
   assert.match(jsx,/canCancelStatus = calendarMode && full && canCancel && !event.isArchived/);
 });
 test('dark variables override the same sheet selector and versioned CSS is refreshed',()=>{
   assert.match(css,/:is\(html\[data-theme="dark"\],body.dark-mode,body\[data-theme="dark"\]\) \.events-modal-overlay\.event-detail-overlay\.event-detail-overlay--sheet > \.events-modal\.event-detail-v2--sheet \{/);
-  assert.match(load('app/events-calendar/page.jsx'),/events\.css\?v=event-status-picker-v1/);
+  assert.match(load('app/events-calendar/page.jsx'),/events\.css\?v=event-status-picker-anchor-v2/);
 });

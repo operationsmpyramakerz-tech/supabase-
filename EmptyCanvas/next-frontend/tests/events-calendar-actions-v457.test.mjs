@@ -60,7 +60,7 @@ test('PDF, History and Update share the fixed footer with their original gates',
   assert.match(details, /const hasFooterButtons = canExport \|\| canShowHistory \|\| canUpdateStatus/);
   assert.match(footer, /canExport && <a.*<span>PDF<\/span>/);
   assert.match(footer, /canShowHistory && <button.*<span>History<\/span>/);
-  assert.match(footer, /canUpdateStatus && <button.*<span>Update Status<\/span>/);
+  assert.match(footer, /canUpdateStatus && <div className="event-status-picker-anchor"[^>]*>[\s\S]*?<button ref=\{statusButton\}[\s\S]*?<span>Update Status<\/span>/);
   assert.ok(footer.indexOf('<span>PDF</span>') < footer.indexOf('<span>History</span>'));
   assert.ok(footer.indexOf('<span>History</span>') < footer.indexOf('<span>Update Status</span>'));
 });

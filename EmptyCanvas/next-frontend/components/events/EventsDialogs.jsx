@@ -226,15 +226,35 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const [statusOpen, setStatusOpen] = useState(false);
   const actionsRef = useRef(null);
   const actionsButton = useRef(null);
+  const statusButton = useRef(null);
+  const statusAnchor = useRef(null);
+  function closeStatusMenu() {
+    setStatusOpen(false);
+    statusButton.current?.focus({ preventScroll: true });
+  }
   useEffect(() => {
     if (!calendarMode) return;
     const dismiss = e => {
-      if (e.key !== "Escape" || historyOpen || busy) return;
+      if (historyOpen || busy) return;
+      if (e.key === "Tab" && statusOpen && statusAnchor.current) {
+        const controls = [...statusAnchor.current.querySelectorAll("button:not(:disabled)")];
+        if (!controls.length) return;
+        const first = controls[0], last = controls[controls.length - 1];
+        if (!statusAnchor.current.contains(document.activeElement) ||
+            (e.shiftKey && document.activeElement === first) ||
+            (!e.shiftKey && document.activeElement === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+        return;
+      }
+      if (e.key !== "Escape") return;
       if (actionsOpen) {
         setActionsOpen(false);
         actionsButton.current?.focus();
       } else if (statusOpen) {
-        setStatusOpen(false);
+        e.preventDefault();
+        closeStatusMenu();
       } else onClose();
     };
     const outside = e => { if (actionsOpen && !actionsRef.current?.contains(e.target)) setActionsOpen(false); };
@@ -355,6 +375,10 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const canShowEventActions = full && (canDelete || (!event.isArchived && (canEdit || canArchive)));
   const canShowHistory = full && !event.summaryFormat;
   const canUpdateStatus = canConfirmStatus || canDoneStatus || canCancelStatus;
+  const statusPickerOpen = canUpdateStatus && statusOpen;
+  useEffect(() => {
+    if (statusOpen && !canUpdateStatus) setStatusOpen(false);
+  }, [statusOpen, canUpdateStatus]);
   const statusChoices = [
     { value: "in_progress", label: "In Progress", icon: "activity", tone: "progress", visible: canWorkflowStatus, enabled: canConfirmStatus },
     { value: "completed", label: "Done", icon: "check-circle", tone: "done", visible: canWorkflowStatus, enabled: canDoneStatus },
@@ -362,7 +386,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   ].filter(choice => choice.visible);
   const selectStatus = choice => {
     if (busy || !choice.enabled) return;
-    setStatusOpen(false);
+    closeStatusMenu();
     if (choice.value === "cancelled") onRequestAction("cancel");
     else onUpdateStatus?.(choice.value);
   };
@@ -371,10 +395,10 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const statusTone = status === "submitted" ? "pending" : status;
   const statusIcon = status === "completed" ? "check" : status === "cancelled" ? "x" : status === "in_progress" ? "activity" : "clock";
   const content = (
-    <div style={calendarMode ? viewportStyle : undefined} className={`events-modal-overlay next-modal-layer event-detail-overlay${calendarMode ? " event-detail-overlay--sheet" : ""}`}  role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section className={`events-modal next-modal event-detail-v2${calendarMode ? " event-detail-v2--sheet" : ""}`} role="dialog" aria-modal="true" aria-label="Event details">
+    <div style={calendarMode ? viewportStyle : undefined} className={`events-modal-overlay next-modal-layer event-detail-overlay${calendarMode ? " event-detail-overlay--sheet" : ""}`}  role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { if (statusPickerOpen) closeStatusMenu(); else onClose(); } }}>
+      <section className={`events-modal next-modal event-detail-v2${calendarMode ? " event-detail-v2--sheet" : ""}${statusPickerOpen ? " is-status-picker-open" : ""}`} role="dialog" aria-modal="true" aria-label="Event details">
         {calendarMode && <span className="event-detail-floating-icon" aria-hidden="true"><EventIcon name="calendar" /></span>}
-        <div className="event-detail-body">
+        <div className="event-detail-body" inert={statusPickerOpen || undefined}>
         {calendarMode && <>
           <div className="event-details-chrome">
             <div className="event-details-action-menu" ref={actionsRef}>
@@ -484,31 +508,35 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
         </div>
         </div>
         {calendarMode && (hasFooterButtons || statusError) && <footer className="event-detail-sheet-footer">
-          {statusError && <div className="event-detail-update-error" role="alert"><span>{statusError}</span>
+          {statusError && <div className="event-detail-update-error" role="alert" inert={statusPickerOpen || undefined}><span>{statusError}</span>
             <button type="button" aria-label="Dismiss error" onClick={onDismissStatusError}><EventIcon name="x" /></button>
           </div>}
-          {canUpdateStatus && statusOpen && <div className="event-detail-status-options event-detail-status-picker" role="group" aria-label="Update event status">
-            <div className="event-detail-status-picker-heading">
-              <div><strong>Update Status</strong><small>Current: <b>{statusLabel}</b></small></div>
-              <button type="button" className="event-status-picker-close" aria-label="Close status menu" onClick={() => setStatusOpen(false)}><EventIcon name="x"/></button>
-            </div>
-            <div className="event-status-picker-choices">
-              {statusChoices.map(choice => <button key={choice.value} type="button"
-                className={`event-detail-status-choice event-status-picker-tile is-${choice.tone}${status === choice.value ? " is-current" : ""}`}
-                aria-pressed={status === choice.value} disabled={busy || !choice.enabled} onClick={() => selectStatus(choice)}>
-                <span className="event-status-picker-icon"><EventIcon name={choice.icon}/></span><span>{choice.label}</span>
-                {status === choice.value && <span className="event-status-picker-current" aria-hidden="true"><EventIcon name="check"/></span>}
-              </button>)}
-            </div>
-          </div>}
           {hasFooterButtons && <div className="event-detail-sheet-buttons" role="group" aria-label="Event tools">
-            {(canExport || canShowHistory) && <div className="event-details-tools">
+            {(canExport || canShowHistory) && <div className="event-details-tools" inert={statusPickerOpen || undefined}>
               {canExport && <a aria-label="Download PDF" title="Download PDF" href={`/next/api/events/pdf-direct?id=${encodeURIComponent(event.id)}`} target="_blank" rel="noreferrer"><EventIcon name="download"/><span>PDF</span></a>}
               {canShowHistory && <button type="button" aria-label="Event history" title="History" aria-haspopup="dialog" disabled={busy} onClick={() => {setActionsOpen(false);setStatusOpen(false);setHistoryOpen(true);}}><HistoryIcon/><span>History</span></button>}
             </div>}
-            {canUpdateStatus && <button type="button" className="event-detail-sheet-update" disabled={busy} aria-expanded={statusOpen} onClick={() => {setActionsOpen(false);setStatusOpen(value => !value);}}><EventIcon name="refresh-cw"/><span>Update Status</span></button>}
+            {canUpdateStatus && <div className="event-status-picker-anchor" ref={statusAnchor}>
+              {statusPickerOpen && <div className="event-detail-status-picker" id="event-execution-status-options" role="group" aria-label="Update event status">
+                {statusChoices.map(choice => <button key={choice.value} type="button"
+                  className={`event-detail-status-choice event-status-picker-tile is-${choice.tone}${status === choice.value ? " is-current" : ""}`}
+                  aria-pressed={status === choice.value} disabled={busy || !choice.enabled} onClick={() => selectStatus(choice)}>
+                  <span className="event-status-picker-icon"><EventIcon name={choice.icon}/></span>
+                  <span className="event-status-picker-label">{choice.label}</span>
+                  {status === choice.value
+                    ? <span className="event-status-picker-current" aria-hidden="true"><EventIcon name="check"/></span>
+                    : <span className="event-status-picker-chevron" aria-hidden="true"><EventIcon name="chevron-right"/></span>}
+                </button>)}
+              </div>}
+              <button ref={statusButton} type="button" className="event-detail-sheet-update" disabled={busy} aria-expanded={statusPickerOpen}
+                aria-controls={statusPickerOpen ? "event-execution-status-options" : undefined}
+                onClick={() => {setActionsOpen(false); if (statusPickerOpen) closeStatusMenu(); else setStatusOpen(true);}}>
+                <EventIcon name="refresh-cw"/><span>Update Status</span>{statusPickerOpen && <span className="event-status-picker-trigger-close" aria-hidden="true"><EventIcon name="x"/></span>}
+              </button>
+            </div>}
           </div>}
         </footer>}
+        {statusPickerOpen && <div className="event-status-picker-backdrop" aria-hidden="true" onClick={closeStatusMenu}/>}
         {calendarMode && canShowHistory && historyOpen && <EventHistoryDialog event={event} sheetViewport={viewportStyle} onClose={() => setHistoryOpen(false)} />}
       </section>
     </div>
