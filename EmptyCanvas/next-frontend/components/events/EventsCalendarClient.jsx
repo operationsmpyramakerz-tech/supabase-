@@ -268,8 +268,8 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   async function updateStatus(event, targetStatus) {
     const currentStatus = eventConfirmation(event?.status);
     const expectedStatus = currentStatus === "pending" ? "submitted" : event?.status;
-    const allowed = targetStatus === "in_progress" ? canConfirm && expectedStatus === "submitted"
-      : targetStatus === "completed" ? canConfirm && ["submitted", "in_progress"].includes(expectedStatus)
+    const allowed = targetStatus === "in_progress" ? canConfirm && ["submitted", "cancelled"].includes(expectedStatus)
+      : targetStatus === "completed" ? canConfirm && ["submitted", "in_progress", "cancelled"].includes(expectedStatus)
       : targetStatus === "cancelled" ? canCancel && ["submitted", "in_progress", "completed"].includes(expectedStatus) : false;
     if (!event || event.isArchived || busy || !allowed) return;
     setBusy(true); setActionError("");

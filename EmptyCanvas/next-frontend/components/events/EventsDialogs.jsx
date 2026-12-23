@@ -304,8 +304,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
       : null;
   const showWorkflow = full && canWorkflow && workflow && (!calendarMode || !event.isArchived);
   const canWorkflowStatus = calendarMode && full && canWorkflow && !event.isArchived;
-  const canConfirmStatus = canWorkflowStatus && status === "submitted";
-  const canDoneStatus = canWorkflowStatus && ["submitted", "in_progress"].includes(status);
+  const canConfirmStatus = canWorkflowStatus && ["submitted", "cancelled"].includes(status);
+  const canDoneStatus = canWorkflowStatus && ["submitted", "in_progress", "cancelled"].includes(status);
   const canCancelStatus = calendarMode && full && canCancel && !event.isArchived && confirmation !== "cancelled";
   const projects = Array.isArray(event.projects) ? event.projects : [];
   const from = String(event.eventStartDate || "").slice(0, 10);

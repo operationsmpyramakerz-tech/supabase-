@@ -973,16 +973,16 @@ export async function transitionEventRequest(id, targetStatus, account = {}) {
 export async function updateCalendarEventStatus(id, targetStatus, expectedStatus, account = {}) {
   const cleanId = uuid(id);
   if (!cleanId || !["in_progress", "completed", "cancelled"].includes(targetStatus)
-      || !["submitted", "in_progress", "completed"].includes(expectedStatus)) {
+      || !["submitted", "in_progress", "completed", "cancelled"].includes(expectedStatus)) {
     throw Object.assign(new Error("Invalid event status change."), { status: 400 });
   }
   const existing = await selectById(eventsTable(), cleanId);
   if (!existing || existing.deleted_at) throw Object.assign(new Error("Event request was not found."), { status: 404 });
   const current = normalizeStatus(existing.status);
   if (bool(existing.is_archived) || current !== expectedStatus
-      || current === "cancelled" || current === targetStatus
-      || (targetStatus === "in_progress" && current !== "submitted")
-      || (targetStatus === "completed" && !["submitted", "in_progress"].includes(current))) {
+      || current === targetStatus
+      || (targetStatus === "in_progress" && !["submitted", "cancelled"].includes(current))
+      || (targetStatus === "completed" && !["submitted", "in_progress", "cancelled"].includes(current))) {
     throw Object.assign(new Error("The event status changed or is read-only. Reopen the event and try again."), { status: 409 });
   }
   // Compare the persisted status and archive flag in the same write.

@@ -36,7 +36,7 @@ test("direct calendar status keeps Calendar, Edit, action and record-scope gates
   scope=false;assert.equal((await call()).status,403);scope=true;
   assert.equal((await call({targetStatus:"cancelled"})).status,403);
   assert.equal((await call({targetStatus:"invalid"})).status,400);
-  assert.equal((await call({targetStatus:"completed",expectedStatus:"cancelled"})).status,400);
+  assert.equal((await call({targetStatus:"completed",expectedStatus:"invalid"})).status,400);
   assert.equal((await call({},{"Sec-Fetch-Site":"cross-site"})).status,400);
   assert.equal(saves.length,0);
   const result=await call();
@@ -44,13 +44,17 @@ test("direct calendar status keeps Calendar, Edit, action and record-scope gates
   assert.equal(JSON.stringify(result.data.event),JSON.stringify({id,status:"in_progress",isArchived:false}));
   assert.equal((await call({targetStatus:"completed",expectedStatus:"in_progress"})).status,200);
   assert.equal((await call({targetStatus:"completed",expectedStatus:"submitted"})).status,200);
+  assert.equal((await call({targetStatus:"in_progress",expectedStatus:"cancelled"})).status,200);
+  assert.equal((await call({targetStatus:"completed",expectedStatus:"cancelled"})).status,200);
   assert.deepEqual(scopes.at(-1),[keyConfirm,id]);
   account.featureAccess.grants[keyCancel]=grant;
   assert.equal((await call({targetStatus:"cancelled",expectedStatus:"in_progress"})).status,200);
-  assert.deepEqual(saves,[[id,"in_progress","submitted"],[id,"completed","in_progress"],[id,"completed","submitted"],[id,"cancelled","in_progress"]]);
+  assert.deepEqual(saves,[[id,"in_progress","submitted"],[id,"completed","in_progress"],[id,"completed","submitted"],[id,"in_progress","cancelled"],[id,"completed","cancelled"],[id,"cancelled","in_progress"]]);
   assert.deepEqual(scopes.at(-1),[keyCancel,id]);
   delete account.featureAccess.grants[keyConfirm];
   assert.equal((await call({targetStatus:"completed",expectedStatus:"in_progress"})).status,403);
+  assert.equal((await call({targetStatus:"in_progress",expectedStatus:"cancelled"})).status,403);
+  assert.equal((await call({targetStatus:"completed",expectedStatus:"cancelled"})).status,403);
   account={featureAccess:{mode:"legacy"}};
   assert.equal((await call()).status,403);
   admin=true;assert.equal((await call()).status,200);
@@ -86,6 +90,21 @@ test("status service rejects archived/stale changes and compares prior row in on
   row.deleted_at=null;
   assert.equal((await run(id,"cancelled","completed")).status,"cancelled");
   assert.match(patch[0],/deleted_at=is\.null/);
+  row.status="cancelled";
+  assert.equal((await run(id,"in_progress","cancelled")).status,"in_progress");
+  assert.match(patch[0],/status=eq\.cancelled&is_archived=eq\.false/);
+  assert.equal(JSON.stringify(patch[1].body),'{"status":"in_progress"}');
+  assert.equal((await run(id,"completed","cancelled")).status,"completed");
+  await assert.rejects(run(id,"cancelled","cancelled"),e=>e.status===409);
+  await assert.rejects(run(id,"in_progress","submitted"),e=>e.status===409);
+  row.is_archived=true;
+  await assert.rejects(run(id,"in_progress","cancelled"),e=>e.status===409);
+  row.is_archived=false;
+  row.deleted_at="2026-12-23";
+  await assert.rejects(run(id,"completed","cancelled"),e=>e.status===404);
+  row.deleted_at=null;
+  concurrent=true;
+  await assert.rejects(run(id,"in_progress","cancelled"),e=>e.status===409);
 });
 
 test("creator lookup is event-scoped and never available via Calendar-only projection", async () => {

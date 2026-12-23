@@ -33,12 +33,14 @@ test('Calendar has an X and order-style tools; legacy request details keep their
   assert.doesNotMatch(details, /className="event-detail-sheet-close"/);
 });
 test('Update uses existing permitted status transitions and archive is read-only', () => {
-  assert.match(details, /const canConfirmStatus = canWorkflowStatus && status === "submitted"/);
-  assert.match(details, /const canDoneStatus = canWorkflowStatus && \["submitted", "in_progress"\]\.includes\(status\)/);
+  assert.match(details, /const canConfirmStatus = canWorkflowStatus && \["submitted", "cancelled"\]\.includes\(status\)/);
+  assert.match(details, /const canDoneStatus = canWorkflowStatus && \["submitted", "in_progress", "cancelled"\]\.includes\(status\)/);
   assert.match(details, /const canCancelStatus = calendarMode && full && canCancel && !event.isArchived && confirmation !== "cancelled"/);
   assert.match(details, /onUpdateStatus\?\.\(choice.value\)/);
   assert.match(details, /if \(choice.value === "cancelled"\) onRequestAction\("cancel"\)/);
   assert.match(calendar, /if \(!event \|\| event.isArchived \|\| busy/);
+  assert.match(calendar, /targetStatus === "in_progress" \? canConfirm && \["submitted", "cancelled"\]\.includes\(expectedStatus\)/);
+  assert.match(calendar, /targetStatus === "completed" \? canConfirm && \["submitted", "in_progress", "cancelled"\]\.includes\(expectedStatus\)/);
   assert.match(calendar, /onUpdateStatus=\{targetStatus => updateStatus\(activeEvent, targetStatus\)\}/);
   assert.match(calendar, /updateStatus\(confirmation.event, "cancelled"\)/);
   assert.doesNotMatch(calendar, /Event approvals|request_workflow/);
