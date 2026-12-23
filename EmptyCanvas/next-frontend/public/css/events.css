@@ -4786,3 +4786,67 @@ body:has(> .event-detail-overlay--sheet) .ops-mobile-dock-quick-open {
 .event-budget-empty { text-align:center; padding:18px 8px; border:1px dashed #d7dae2; border-radius:12px; }
 .event-budget-error { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px; border:1px solid #edc8c8; border-radius:10px; background:#fff8f8; }
 @media (max-width:360px) { .event-budget-summary { gap:4px; } .event-budget-summary > div { padding:7px; } }
+
+/* Compact execution-status picker, scoped to Calendar Event Details. */
+.event-detail-v2--sheet .event-detail-status-picker {
+  padding: 10px; gap: 9px; border-radius: 16px;
+  background: var(--ed-surface); border: 1px solid var(--ed-border);
+  max-height: min(235px, 39dvh); overflow-y: auto; box-shadow: 0 4px 14px #0000000c;
+}
+.event-detail-v2--sheet .event-detail-status-picker-heading {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+}
+.event-detail-v2--sheet .event-detail-status-picker-heading > div {
+  min-width: 0; display: grid; gap: 4px;
+}
+.event-detail-v2--sheet .event-detail-status-picker-heading strong {
+  font-size: .86rem; color: var(--ed-ink); line-height: 1.2;
+}
+.event-detail-v2--sheet .event-detail-status-picker-heading small {
+  font-size: .72rem; color: var(--ed-muted); line-height: 1.25;
+}
+.event-detail-v2--sheet .event-status-picker-close {
+  display: grid !important; place-items: center !important; flex: 0 0 32px;
+  width: 32px !important; height: 32px !important; min-height: 32px !important;
+  padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 9px;
+  background: transparent !important; color: var(--ed-muted) !important; box-shadow: none !important;
+}
+.event-detail-v2--sheet .event-status-picker-close svg {width: 19px; height: 19px;}
+.event-detail-v2--sheet .event-status-picker-choices {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 7px;
+}
+.event-detail-v2--sheet .event-status-picker-choices > .event-status-picker-tile {
+  --status-tile-ink: #9a6100; --status-tile-bg: #fff0c9;
+  position: relative; display: flex !important; flex-direction: column !important;
+  justify-content: center !important; align-items: center !important; gap: 6px;
+  width: 100% !important; min-width: 0 !important; min-height: 72px !important;
+  padding: 8px 4px !important; margin: 0 !important; border: 1px solid var(--ed-border) !important;
+  border-radius: 12px; color: var(--ed-ink) !important; background: var(--ed-soft) !important;
+  font-size: clamp(.68rem, 2.8vw, .78rem); line-height: 1.2; font-weight: 800;
+  text-align: center; box-shadow: none !important; white-space: normal; cursor: pointer;
+}
+.event-detail-v2--sheet .event-status-picker-tile.is-done {--status-tile-ink:#166534;--status-tile-bg:#dcfce7;}
+.event-detail-v2--sheet .event-status-picker-tile.is-cancel {--status-tile-ink:#a02929;--status-tile-bg:#fee2e2;}
+.event-detail-v2--sheet .event-status-picker-icon {
+  width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center;
+  border-radius: 10px; color: var(--status-tile-ink); background: var(--status-tile-bg);
+}
+.event-detail-v2--sheet .event-status-picker-icon svg {width: 21px;height: 21px;}
+.event-detail-v2--sheet .event-status-picker-tile.is-current {
+  border-color: var(--status-tile-ink) !important; opacity: 1 !important;
+}
+.event-detail-v2--sheet .event-status-picker-tile:disabled:not(.is-current) {opacity: .45; cursor: not-allowed;}
+.event-detail-v2--sheet .event-status-picker-current {
+  position: absolute; top: 4px; right: 4px; display: grid; place-items: center;
+  width: 14px; height: 14px; border-radius: 50%; background: var(--status-tile-ink); color: #fff;
+}
+.event-detail-v2--sheet .event-status-picker-current svg {width: 10px;height: 10px;}
+.event-detail-v2--sheet .event-status-picker-tile:focus-visible {
+  outline: 2px solid var(--status-tile-ink); outline-offset: 2px;
+}
+.event-detail-v2--sheet .event-detail-hero-status .event-detail-status--in_progress {
+  --event-status-ink:#ffc568; --event-status-bg:#34260e;
+}
+.event-detail-v2--sheet .event-detail-hero-status .event-detail-status--completed {
+  --event-status-ink:#9bf07a; --event-status-bg:#102514;
+}

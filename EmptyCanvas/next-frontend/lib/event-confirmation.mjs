@@ -8,3 +8,13 @@ export function eventConfirmation(value) {
 export function eventConfirmationLabel(value) {
   return { pending: "Pending Confirmation", confirmed: "Confirmed", cancelled: "Cancelled" }[eventConfirmation(value)];
 }
+
+
+// Execution labels are independent of the old confirmation display grouping.
+export function eventExecutionLabel(value) {
+  const status = String(value ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (status === "in_progress" || status === "confirmed") return "In Progress";
+  if (status === "completed") return "Done";
+  if (status === "cancelled") return "Cancelled";
+  return "Pending Confirmation";
+}

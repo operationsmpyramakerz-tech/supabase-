@@ -9,7 +9,7 @@ const weekday = { weekday: "short" };
 export function eventTicketState(value) {
   const status = String(value ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
   if (status === "cancelled") return { tone: "red", label: "Cancelled" };
-  if (status === "completed") return { tone: "green", label: "Completed" };
+  if (status === "completed") return { tone: "green", label: "Done" };
   if (status === "in_progress") return { tone: "yellow", label: "In Progress" };
   if (status === "confirmed") return { tone: "yellow", label: "Confirmed" };
   return { tone: "yellow", label: "Pending Confirmation" };

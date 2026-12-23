@@ -12,7 +12,7 @@ import EventAgenda from "./EventAgenda";
 import EventBudget from "./EventBudget";
 import EventStaffingPanel from "./EventStaffingPanel";
 import EventStaffingPayouts from "./EventStaffingPayouts";
-import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
+import { eventConfirmation, eventConfirmationLabel, eventExecutionLabel } from "../../lib/event-confirmation.mjs";
 
 const STATUS_LABELS = {
   submitted: "Pending Confirmation",
@@ -213,7 +213,7 @@ export function EventsDetailsModal(props) {
 function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onRequestAction,
   canRequestActions, canEdit = canRequestActions, canCancel = canRequestActions,
   canWorkflow = canRequestActions, canExport = true, canArchive = false, canDelete = false, calendarMode = false,
-  canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onConfirmEvent, statusError, onDismissStatusError,
+  canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onUpdateStatus, statusError, onDismissStatusError,
   initialTab = "overview", canPlanStaffing = false, canAddStation = false, stationNeedsPassword = false, canEditLogistics = false, refreshDetails }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [staffingDay, setStaffingDay] = useState("");
@@ -223,6 +223,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const detailScroll = useRef(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
   const actionsRef = useRef(null);
   const actionsButton = useRef(null);
   useEffect(() => {
@@ -232,6 +233,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
       if (actionsOpen) {
         setActionsOpen(false);
         actionsButton.current?.focus();
+      } else if (statusOpen) {
+        setStatusOpen(false);
       } else onClose();
     };
     const outside = e => { if (actionsOpen && !actionsRef.current?.contains(e.target)) setActionsOpen(false); };
@@ -241,8 +244,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
       document.removeEventListener("keydown", dismiss);
       document.removeEventListener("pointerdown", outside);
     };
-  }, [calendarMode, historyOpen, actionsOpen, busy, onClose]);
-  const [statusOpen, setStatusOpen] = useState(false);
+  }, [calendarMode, historyOpen, actionsOpen, statusOpen, busy, onClose]);
   const [viewportStyle, setViewportStyle] = useState(null);
   useEffect(() => {
     if (!calendarMode) return;
@@ -281,7 +283,9 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
       ? { targetStatus: "completed", label: "Mark as completed" }
       : null;
   const showWorkflow = full && canWorkflow && workflow && (!calendarMode || !event.isArchived);
-  const canConfirmStatus = calendarMode && Boolean(showWorkflow);
+  const canWorkflowStatus = calendarMode && full && canWorkflow && !event.isArchived;
+  const canConfirmStatus = canWorkflowStatus && status === "submitted";
+  const canDoneStatus = canWorkflowStatus && ["submitted", "in_progress"].includes(status);
   const canCancelStatus = calendarMode && full && canCancel && !event.isArchived && confirmation !== "cancelled";
   const projects = Array.isArray(event.projects) ? event.projects : [];
   const from = String(event.eventStartDate || "").slice(0, 10);
@@ -350,10 +354,22 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
 
   const canShowEventActions = full && (canDelete || (!event.isArchived && (canEdit || canArchive)));
   const canShowHistory = full && !event.summaryFormat;
-  const canUpdateStatus = canConfirmStatus || canCancelStatus;
+  const canUpdateStatus = canConfirmStatus || canDoneStatus || canCancelStatus;
+  const statusChoices = [
+    { value: "in_progress", label: "In Progress", icon: "activity", tone: "progress", visible: canWorkflowStatus, enabled: canConfirmStatus },
+    { value: "completed", label: "Done", icon: "check-circle", tone: "done", visible: canWorkflowStatus, enabled: canDoneStatus },
+    { value: "cancelled", label: "Cancelled", icon: "x-circle", tone: "cancel", visible: calendarMode && full && canCancel, enabled: canCancelStatus },
+  ].filter(choice => choice.visible);
+  const selectStatus = choice => {
+    if (busy || !choice.enabled) return;
+    setStatusOpen(false);
+    if (choice.value === "cancelled") onRequestAction("cancel");
+    else onUpdateStatus?.(choice.value);
+  };
   const hasFooterButtons = canExport || canShowHistory || canUpdateStatus;
-  const statusLabel = eventConfirmationLabel(event.status);
-  const statusIcon = confirmation === "confirmed" ? "check" : confirmation === "cancelled" ? "x" : "clock";
+  const statusLabel = calendarMode ? eventExecutionLabel(event.status) : eventConfirmationLabel(event.status);
+  const statusTone = status === "submitted" ? "pending" : status;
+  const statusIcon = status === "completed" ? "check" : status === "cancelled" ? "x" : status === "in_progress" ? "activity" : "clock";
   const content = (
     <div style={calendarMode ? viewportStyle : undefined} className={`events-modal-overlay next-modal-layer event-detail-overlay${calendarMode ? " event-detail-overlay--sheet" : ""}`}  role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <section className={`events-modal next-modal event-detail-v2${calendarMode ? " event-detail-v2--sheet" : ""}`} role="dialog" aria-modal="true" aria-label="Event details">
@@ -380,7 +396,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           <div className="event-detail-hero">
             {!calendarMode && <span className="event-detail-hero-icon"><EventIcon name="calendar" /></span>}
             <div className="event-detail-hero-text"><small>{event.eventCode || "Event request"}</small><h2>{event.eventName || "Untitled Event"}</h2><p><EventIcon name="calendar" />{formatDateRange(event)}</p></div>
-            {calendarMode && <div className="event-detail-hero-status"><span className={`event-detail-status event-detail-status--${confirmation}`}><span className="event-detail-status-glyph"><EventIcon name={statusIcon} /></span><span>{statusLabel}</span></span></div>}
+            {calendarMode && <div className="event-detail-hero-status"><span className={`event-detail-status event-detail-status--${statusTone}`}><span className="event-detail-status-glyph"><EventIcon name={statusIcon} /></span><span>{statusLabel}</span></span></div>}
           </div>
           {!calendarMode && <div className="event-detail-header-side">
             <div className="event-detail-status-row"><span className={`event-detail-status event-detail-status--${confirmation}`}><EventIcon name={confirmation === "confirmed" ? "check-circle" : confirmation === "cancelled" ? "x-circle" : "clock"} />{eventConfirmationLabel(event.status)}</span>{!calendarMode && <button type="button" className="event-detail-close" aria-label="Close" onClick={onClose}>×</button>}</div>
@@ -471,10 +487,19 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {statusError && <div className="event-detail-update-error" role="alert"><span>{statusError}</span>
             <button type="button" aria-label="Dismiss error" onClick={onDismissStatusError}><EventIcon name="x" /></button>
           </div>}
-          {canUpdateStatus && statusOpen && <div className="event-detail-status-options" role="group" aria-label="Update event status">
-            <div className="event-detail-status-current"><span>Current status</span><strong>{eventConfirmationLabel(event.status)}</strong></div>
-            {canConfirmStatus && <button type="button" className="event-detail-status-choice is-confirm" disabled={busy} onClick={() => { setStatusOpen(false); onConfirmEvent(); }}><EventIcon name="check-circle"/>Confirmed</button>}
-            {canCancelStatus && <button type="button" className="event-detail-status-choice is-cancel" disabled={busy} onClick={() => { setStatusOpen(false); onRequestAction("cancel"); }}><EventIcon name="x-circle"/>Cancelled</button>}
+          {canUpdateStatus && statusOpen && <div className="event-detail-status-options event-detail-status-picker" role="group" aria-label="Update event status">
+            <div className="event-detail-status-picker-heading">
+              <div><strong>Update Status</strong><small>Current: <b>{statusLabel}</b></small></div>
+              <button type="button" className="event-status-picker-close" aria-label="Close status menu" onClick={() => setStatusOpen(false)}><EventIcon name="x"/></button>
+            </div>
+            <div className="event-status-picker-choices">
+              {statusChoices.map(choice => <button key={choice.value} type="button"
+                className={`event-detail-status-choice event-status-picker-tile is-${choice.tone}${status === choice.value ? " is-current" : ""}`}
+                aria-pressed={status === choice.value} disabled={busy || !choice.enabled} onClick={() => selectStatus(choice)}>
+                <span className="event-status-picker-icon"><EventIcon name={choice.icon}/></span><span>{choice.label}</span>
+                {status === choice.value && <span className="event-status-picker-current" aria-hidden="true"><EventIcon name="check"/></span>}
+              </button>)}
+            </div>
           </div>}
           {hasFooterButtons && <div className="event-detail-sheet-buttons" role="group" aria-label="Event tools">
             {(canExport || canShowHistory) && <div className="event-details-tools">

@@ -972,15 +972,17 @@ export async function transitionEventRequest(id, targetStatus, account = {}) {
 // Calendar status is independent of the optional electronic approval records.
 export async function updateCalendarEventStatus(id, targetStatus, expectedStatus, account = {}) {
   const cleanId = uuid(id);
-  if (!cleanId || !["in_progress", "cancelled"].includes(targetStatus)
+  if (!cleanId || !["in_progress", "completed", "cancelled"].includes(targetStatus)
       || !["submitted", "in_progress", "completed"].includes(expectedStatus)) {
     throw Object.assign(new Error("Invalid event status change."), { status: 400 });
   }
   const existing = await selectById(eventsTable(), cleanId);
-  if (!existing) throw Object.assign(new Error("Event request was not found."), { status: 404 });
+  if (!existing || existing.deleted_at) throw Object.assign(new Error("Event request was not found."), { status: 404 });
   const current = normalizeStatus(existing.status);
   if (bool(existing.is_archived) || current !== expectedStatus
-      || current === "cancelled" || (targetStatus === "in_progress" && current !== "submitted")) {
+      || current === "cancelled" || current === targetStatus
+      || (targetStatus === "in_progress" && current !== "submitted")
+      || (targetStatus === "completed" && !["submitted", "in_progress"].includes(current))) {
     throw Object.assign(new Error("The event status changed or is read-only. Reopen the event and try again."), { status: 409 });
   }
   // Compare the persisted status and archive flag in the same write.
@@ -988,6 +990,7 @@ export async function updateCalendarEventStatus(id, targetStatus, expectedStatus
     id: `eq.${cleanId}`, status: `eq.${existing.status}`,
     is_archived: existing.is_archived == null ? "is.null" : "eq.false",
   });
+  if (Object.hasOwn(existing, "deleted_at")) params.set("deleted_at", "is.null");
   const rows = await supabaseRequest(`/${encodeURIComponent(eventsTable())}?${params}`, {
     method: "PATCH", headers: { ...eventHistoryActorHeaders(account), Prefer: "return=representation" }, body: { status: targetStatus }, attempts: 1,
   });

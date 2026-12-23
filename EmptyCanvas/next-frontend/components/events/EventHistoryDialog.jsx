@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { HistoryTimelineDialog } from "../orders/OrderHistoryTimeline";
 import { EVENT_HISTORY_ACTIONS } from "../../lib/event-history-policy.mjs";
-import { eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
+import { eventExecutionLabel } from "../../lib/event-confirmation.mjs";
 
 const eventIcons = {
   created: ["calendar", "neutral"],
@@ -15,7 +15,7 @@ const eventIcons = {
 };
 const actionDefinitions = Object.fromEntries(Object.entries(EVENT_HISTORY_ACTIONS).map(([action,label]) =>
   [action, [label, ...(eventIcons[action] || ["clock", "neutral"])]]));
-const labelForStatus = status => status === "completed" ? "Completed" : eventConfirmationLabel(status);
+const labelForStatus = eventExecutionLabel;
 
 function timelineEntries(result) {
   // The server returns newest first. Reverse before the stable sort so actions

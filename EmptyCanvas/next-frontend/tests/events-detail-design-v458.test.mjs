@@ -13,8 +13,8 @@ test('floating badge belongs to the sheet rather than the scroll body and title 
   assert.match(css,/\.event-detail-sheet-title \{[\s\S]*?text-align: center/);
 });
 test('solid hero includes actual confirmation label and independent status styles',()=>{
-  assert.match(jsx,/const statusLabel = eventConfirmationLabel\(event.status\)/);
-  assert.match(jsx,/event-detail-hero-status[\s\S]*?event-detail-status--\$\{confirmation\}[\s\S]*?\{statusLabel\}/);
+  assert.match(jsx,/const statusLabel = calendarMode \? eventExecutionLabel\(event.status\) : eventConfirmationLabel\(event.status\)/);
+  assert.match(jsx,/event-detail-hero-status[\s\S]*?event-detail-status--\$\{statusTone\}[\s\S]*?\{statusLabel\}/);
   assert.match(css,/\.event-detail-hero \{[\s\S]*?background: #111111/);
   assert.match(css,/\.event-detail-hero::after \{display: none;\}/);
   assert.match(css,/\.event-detail-hero-status \{[\s\S]*?border-left:/);
@@ -44,5 +44,5 @@ test('Update precedes Close, with existing transition guards and a safe fixed fo
 });
 test('dark variables override the same sheet selector and versioned CSS is refreshed',()=>{
   assert.match(css,/:is\(html\[data-theme="dark"\],body.dark-mode,body\[data-theme="dark"\]\) \.events-modal-overlay\.event-detail-overlay\.event-detail-overlay--sheet > \.events-modal\.event-detail-v2--sheet \{/);
-  assert.match(load('app/events-calendar/page.jsx'),/events\.css\?v=event-budget-v1/);
+  assert.match(load('app/events-calendar/page.jsx'),/events\.css\?v=event-status-picker-v1/);
 });

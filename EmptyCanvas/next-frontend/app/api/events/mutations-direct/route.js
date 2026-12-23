@@ -136,7 +136,7 @@ export async function POST(request) {
     if (action === "calendar-status") {
       const eventId = uuid(body?.eventId);
       const targetStatus = body?.targetStatus;
-      if (!eventId || !["in_progress", "cancelled"].includes(targetStatus)
+      if (!eventId || !["in_progress", "completed", "cancelled"].includes(targetStatus)
           || !["submitted", "in_progress", "completed"].includes(body?.expectedStatus))
         return json({ ok: false, error: "Invalid event status change." }, { status: 400 });
       if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "")
