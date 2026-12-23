@@ -65,16 +65,15 @@ const formatDay = day => dayFormatter.format(new Date(`${day}T00:00:00Z`));
 
 export function EventReadiness({ coverage, day, onStations }) {
   const summary = coverage.data?.ready ? eventStaffingReadiness(coverage.data) : null;
-  const unplanned = summary ? summary.dayCount - summary.plannedDays : 0;
   return <div className="event-readiness event-readiness--whole">
-    <CoverageFeedback coverage={coverage} />
+    {(coverage.error || !coverage.data) && <CoverageFeedback coverage={coverage} />}
+    {!coverage.error && coverage.data && !coverage.data.ready && <span className="event-readiness-badge">Not set up</span>}
     {summary && <>
       <div className="event-readiness-metrics">
         <div><strong>{summary.covered} / {summary.required}</strong><small>Positions covered</small></div>
         <div className={summary.missing ? "is-missing" : ""}><strong>{summary.missing}</strong><small>Positions missing</small></div>
         <div><strong>{summary.plannedDays} / {summary.dayCount}</strong><small>Days with targets</small></div>
       </div>
-      {unplanned > 0 && <p className="event-readiness-warning">{unplanned === 1 ? "1 day has" : `${unplanned} days have`} no staffing targets yet. Those days aren’t counted as covered.</p>}
       <div className="event-readiness-days">
         {summary.timeline.map(entry => entry.unplanned
           ? <article className="event-readiness-day" key={entry.from}>
@@ -98,10 +97,9 @@ export function EventReadiness({ coverage, day, onStations }) {
             <button type="button" onClick={() => onStations(entry.day)} aria-label={`Open Stations for ${formatDay(entry.day)}`}>Open Stations</button>
           </article>)}
       </div>
-      <small>Only confirmed members count. Staffing coverage is separate from event confirmation.</small>
       <button type="button" onClick={coverage.refresh}>Refresh coverage</button>
     </>}
-    {!summary && !coverage.error && coverage.data?.ready && <p>No valid event dates for this summary.</p>}
+    {!summary && !coverage.error && coverage.data?.ready && <span className="event-readiness-badge is-missing" role="alert">Invalid event dates</span>}
     {!summary && day && <button type="button" onClick={() => onStations(day)}>View Stations</button>}
   </div>;
 }

@@ -35,3 +35,18 @@ test("whole-event coverage sits behind both staffing and scoped request access",
     assert.ok(src.indexOf(gate) >= 0 && src.indexOf(gate) < rpc);
   }
 });
+
+test("overview shows staffing data and actions without explanatory banners or paragraphs", () => {
+  const source = readFileSync(new URL("../components/events/EventStationCoverage.jsx", import.meta.url), "utf8");
+  const overview = source.split("export function EventReadiness(")[1];
+  assert.ok(overview);
+  assert.doesNotMatch(overview, /event-readiness-warning|Only confirmed members count|Those days aren’t counted|no staffing targets yet/);
+  for (const label of ["Positions covered", "Positions missing", "Days with targets", "Not planned", "Targets covered", "Open Stations", "Refresh coverage"]) assert.ok(overview.includes(label), label);
+  assert.match(overview, /\(coverage.error \|\| !coverage.data\) && <CoverageFeedback coverage=\{coverage\}/);
+  assert.match(overview, /coverage.data && !coverage.data.ready && <span className="event-readiness-badge">Not set up/);
+  assert.match(overview, /role="alert">Invalid event dates/);
+  const feedback = source.split("export function CoverageFeedback(")[1].split("export function StationShifts")[0];
+  assert.match(feedback, /role="alert"[\s\S]*Retry/);
+  assert.match(feedback, /role="status">Loading staffing/);
+  assert.match(feedback, /Shift coverage is not set up yet/);
+});
