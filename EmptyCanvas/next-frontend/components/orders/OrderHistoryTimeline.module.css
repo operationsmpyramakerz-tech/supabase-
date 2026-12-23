@@ -152,6 +152,9 @@
   /* Event Details extends its sheet through Android's gesture area.
      Match its measured viewport even though History uses a separate portal. */
   .overlay[data-event-sheet="true"] {
+    /* The shared mobile dock guard adds 42px of outer padding with
+       !important. History covers the dock while Event Details is open. */
+    padding-bottom: 0 !important;
     --event-sheet-safe-inset: env(safe-area-inset-bottom, 0px);
     --event-sheet-max-inset: env(safe-area-max-inset-bottom, var(--event-sheet-safe-inset));
     --event-sheet-extra-inset: max(0px, calc(var(--event-sheet-max-inset) - var(--event-sheet-safe-inset)));
