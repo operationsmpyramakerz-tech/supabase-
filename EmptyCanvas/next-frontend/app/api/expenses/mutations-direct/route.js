@@ -3,7 +3,8 @@ import { dispatchQueuedNotifications } from "../../../../lib/notification-event-
 import { getDirectAccountGate } from "../../../../lib/products-auth";
 import { assertExpenseRecordAccess } from "../../../../lib/expenses-users-scope";
 import { featureGate } from "../../../../lib/feature-permissions-server";
-import { directPageMutationAccess, verifyPageAdminPasswordDirect } from "../../../../lib/order-action-auth";
+import { featureAllowed } from "../../../../lib/feature-permissions-registry";
+import { directPageAccessLevel, directPageMutationAccess, verifyPageAdminPasswordDirect } from "../../../../lib/order-action-auth";
 import {
   createExpenseCashIn,
   createExpenseCashOut,
@@ -62,7 +63,16 @@ export async function POST(request) {
   }
 
   const mutationAccess = directPageMutationAccess(gate.account, [pageName]);
-  if (action !== "admin-update" && mutationAccess === false) {
+  // The Expenses detailed settings grant recording personal cash entries
+  // independently of the legacy page-wide Edit level. Require both explicit
+  // View and action grants (no legacy fallback), as well as an enabled page.
+  // Settlement and administrative record mutations retain their own gates.
+  const explicitCashEntry = (action === "cash-in" || action === "cash-out")
+    && mutationAccess === false
+    && directPageAccessLevel(gate.account, ["Expenses"]) === "view"
+    && featureAllowed(gate.account, "expenses.view", { legacyAllowed: false })
+    && featureAllowed(gate.account, actionPermissions[action], { legacyAllowed: false });
+  if (action !== "admin-update" && mutationAccess === false && !explicitCashEntry) {
     return noStore({ success: false, error: "Edit access is required for this action." }, { status: 403 });
   }
   if (action !== "admin-update" && mutationAccess === null) {
