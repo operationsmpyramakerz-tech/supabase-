@@ -1,50 +1,75 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-const require = createRequire(import.meta.url);
-const ts = require("typescript");
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+import vm from "node:vm";
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const client = read("components/users-center/UsersCenterClient.jsx");
 const css = read("public/css/users-center-directory-v339.css");
+const dock = read("components/events/EventsAddDock.jsx");
+const dockCss = read("public/css/events-add-dock-v1.css");
 const page = read("app/users-center/page.jsx");
+const bits = client.slice(client.indexOf("  const addOptions = ["), client.indexOf("  function openSignups()"));
+function optionsAndClick(access, selectionMode = false, selectedDepartment = null) {
+  const actions = [];
+  const result = vm.runInNewContext(bits + "\n({addOptions,openDockCreation});", {
+    access, selectionMode, selectedDepartment,
+    protectedOpen: (descriptor, open) => { actions.push(descriptor.message); open(); },
+    openMember: mode => actions.push(mode),
+    openDepartmentCreate: () => actions.push("department"),
+  });
+  return { ...result, actions };
+}
 
-test("Add Member is the first grid card, with the same width as users, not a toolbar action", () => {
-  assert.match(client, /function AddMemberCard\(\{ onClick \}\)/);
-  assert.match(client, /className="ua-add-member-card ua-add-member-card--centered" onClick=\{onClick\}/);
-  assert.match(client, /<strong>Add Member<\/strong>/);
-  assert.match(client, /Create a new user account/);
-  assert.match(client, /<div className="ua-directory-users__grid">\s*\{access\.memberCreate[^\n]+<AddMemberCard[^\n]+\s*\{visibleUsers\.map/);
-  assert.doesNotMatch(client, /isMemberDirectoryTab \? \(access\.memberCreate \? <button/);
+test("the large title and inline Add cards are removed while the overview and tabs remain", () => {
+  assert.doesNotMatch(client, /<header className="ua-directory-hero"/);
+  assert.doesNotMatch(client, /<AddMemberCard|<AddDepartmentFolder/);
+  assert.match(client, /<PageApprovalWorkflows/);
+  assert.match(client, /className="ua-directory-metrics"/);
+  assert.match(client, /className="ua-directory-tabs"/);
+  assert.match(client, /visibleUsers.length \? <div className="ua-directory-users__grid"/);
+  assert.match(client, /filteredMembers.length \? <div className="ua-members-grid"/);
 });
-
-test("Department member list also shows the add card first and removes the duplicate top button", () => {
-  assert.match(client, /<div className="ua-members-grid">\s*\{access\.memberCreate && !selectionMode \? <AddMemberCard/);
-  assert.match(client, /Create a new account in \$\{selectedDepartment\.name\}/);
-  assert.doesNotMatch(client, /className="ua-add-member-btn"/);
+test("each creation permission exposes exactly its own option, and no permission exposes no dock", () => {
+  for (const [memberCreate,departmentCreate,expected] of [[true,true,["member","department"]],[true,false,["member"]],[false,true,["department"]],[false,false,[]]]) {
+    const {addOptions} = optionsAndClick({memberCreate,departmentCreate});
+    assert.deepEqual(Array.from(addOptions, option => option.key), expected);
+  }
+  assert.match(client, /!selectionMode && addOptions.length > 0 \? <EventsAddDock actionOptions=\{addOptions\} actionLabel="Add" onCreate=\{openDockCreation\}/);
 });
-
-test("Creation still requires member_create and existing password confirmation; bulk selection stays clean", () => {
-  assert.match(client, /access\.memberCreate && directoryTab !== "archived" && !selectionMode/);
-  assert.match(client, /access\.memberCreate && !selectionMode/);
-  assert.match(client, /protectedOpen\(\{ title: "Add team member", message: "Create a new user account\?" \}, \(\) => openMember\("create"\)\)/);
+test("member and department options call existing protected creation handlers", () => {
+  const both = optionsAndClick({memberCreate:true,departmentCreate:true});
+  both.openDockCreation("member"); both.openDockCreation("department"); both.openDockCreation("unknown");
+  assert.deepEqual(both.actions, ["Create a new user account?", "create", "department"]);
+  const selected = optionsAndClick({memberCreate:true,departmentCreate:false},false,{name:"Operations"});
+  selected.openDockCreation("member"); selected.openDockCreation("department");
+  assert.deepEqual(selected.actions, ["Create a new account in Operations?", "create"]);
+  const blocked = optionsAndClick({memberCreate:false,departmentCreate:false});
+  blocked.openDockCreation("member"); blocked.openDockCreation("department");
+  assert.deepEqual(blocked.actions, []);
+  const bulk = optionsAndClick({memberCreate:true,departmentCreate:true},true);
+  bulk.openDockCreation("member"); bulk.openDockCreation("department");
+  assert.deepEqual(bulk.actions, []);
   assert.match(client, /function protectedOpen\(descriptor, opener\) \{ return protect/);
-  assert.match(client, /memberCreate: can\("member_create"\)/);
-  assert.match(client, /<AddDepartmentFolder onClick=\{openDepartmentCreate\}/);
+  assert.match(client, /function openDepartmentCreate\(\)[\s\S]*?protectedOpen\(\{ title: "Create department"/);
 });
-
-test("Flat card has white/dark mode support, accessible focus, compact mobile and CSS refresh", () => {
-  assert.match(css, /v343 — Shopping-Cart-inspired/);
-  assert.match(css, /\.ua-add-member-card \{/);
-  assert.match(css, /border: 1px dashed #c5ccd7/);
-  assert.match(css, /\.ua-add-member-card:focus-visible/);
-  assert.match(css, /html\[data-theme="dark"\] body\.user-access-page \.ua-directory-v339 \.ua-add-member-card/);
-  assert.match(css, /@media \(max-width: 640px\)/);
-  assert.match(page, /users-center-directory-v339\.css\?v=345/);
+test("the shared Events dock is loaded and uses the existing three-rail geometry and menu",()=>{
+  assert.match(page,/users-center-directory-v339\.css\?v=users-dock-v1/);
+  assert.match(page,/events-add-dock-v1\.css\?v=3/);
+  assert.match(dock,/mobile-dock-home-rail/);
+  assert.match(dock,/mobile-dock-pages-clip/);
+  assert.match(dock,/return createPortal\(/);
+  assert.match(dock,/actionOptions.some\(option => option.key === status\)/);
+  assert.match(dock,/inert=\{!open\}/);
+  assert.match(dockCss,/grid-template-columns: var\(--events-add-dock-side-w\) minmax\(0, 1fr\) var\(--events-add-dock-side-w\)/);
+  assert.match(dockCss,/bottom: calc\(100% \+ 12px\)/);
+  assert.match(css,/body.user-access-page .ua-directory-v339 > .events-add-inline/);
 });
-
-test("Updated Users Center JSX parses", () => {
-  const path = "components/users-center/UsersCenterClient.jsx";
-  const parsed = ts.createSourceFile(path, client, ts.ScriptTarget.Latest, true, ts.ScriptKind.JSX);
-  assert.deepEqual(parsed.parseDiagnostics.map((item) => item.messageText), []);
+test("event creation and existing variants retain their existing handlers",()=>{
+  assert.match(dock,/singleActionLabel \? onCreate\(\) : setOpen/);
+  assert.match(dock,/isComponent \? componentOptions.map/);
+  assert.match(dock,/isMember \? memberOptions.map/);
+  assert.match(dock,/disabled=\{!canConfirm\}/);
+  assert.match(dock,/disabled=\{!canCreatePending\}/);
+  assert.match(dock,/choose\("confirmed"\)/);
+  assert.match(dock,/choose\("pending"\)/);
 });

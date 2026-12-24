@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import ActionLoadingModal from "../ActionLoadingModal";
 import HeaderFolderBreadcrumb from "../HeaderFolderBreadcrumb";
 import PageApprovalWorkflows from "./PageApprovalWorkflows";
+import EventsAddDock from "../events/EventsAddDock";
 import BulkPageAccessModal from "./BulkPageAccessModal";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { cacheUsersCenterAuthorization, currentUsersCenterAuthorizationToken, requestJson, usersCenterMutation } from "./usersCenterClientShared";
@@ -207,27 +208,6 @@ function DepartmentFolder({ department, actionsOpen = false, onOpen, onActionsOp
   </article>;
 }
 
-function AddDepartmentFolder({ onClick }) {
-  return <button type="button" className="ua-add-member-card ua-add-department-card" onClick={onClick} aria-label="Add Department — create a department">
-    <span className="ua-add-member-card__copy"><strong>Add Department</strong><span>Create a new department</span></span>
-    <span className="ua-add-member-card__plus" aria-hidden="true"><UAIcon name="plus"/></span>
-  </button>;
-}
-
-/* Inline add action: share the same card footprint and grid placement as a
-   member, rather than a second toolbar button. The caller retains the existing
-   permission gate, password protection and department context. */
-function AddMemberCard({ onClick }) {
-  return <button type="button" className="ua-add-member-card ua-add-member-card--centered" onClick={onClick} aria-label="Add Member — create a new user account">
-    <span className="ua-add-member-card__plus" aria-hidden="true"><UAIcon name="plus"/></span>
-    <span className="ua-add-member-card__copy">
-      <strong>Add Member</strong>
-      <span>Create a new user account</span>
-    </span>
-  </button>;
-}
-
-
 /* Shared menu for selecting members and sorting both All Users and departments.
    Unlike a native select dropdown, this keeps every option inside the same
    Preferences surface, matching the orders control. */
@@ -357,6 +337,18 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
     return sorted;
   }, [filteredDepartments, directoryTab, sortMode]);
   const canReviewSignups = access.signupApprove || access.signupReject;
+  // Creation belongs to the page, not to the current list/filter. Keep each
+  // action independently permission-gated and avoid interrupting bulk selection.
+  const addOptions = [
+    ...(access.memberCreate ? [{ key: "member", label: "Add Member", icon: "user" }] : []),
+    ...(access.departmentCreate ? [{ key: "department", label: "Add Department", icon: "building" }] : []),
+  ];
+  function openDockCreation(key) {
+    if (selectionMode) return;
+    if (key === "member" && access.memberCreate) {
+      protectedOpen({ title: "Add team member", message: selectedDepartment ? `Create a new account in ${selectedDepartment.name}?` : "Create a new user account?" }, () => openMember("create"));
+    } else if (key === "department" && access.departmentCreate) openDepartmentCreate();
+  }
   function openSignups() {
     if (canReviewSignups) protectedOpen({ title: "Sign up requests", message: "Review account requests." }, () => setSignupOpen(true));
   }
@@ -489,14 +481,8 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
     <Toast value={toast} onClose={() => setToast(null)}/>
     <ActionLoadingModal state={memberDetailLoading ? { open: true, status: "loading", title: "Loading team member", message: "Loading the full account record…" } : null} zIndex={12040}/>
     {bootstrapWarnings.length ? <div className="ua-error">Some optional Users Center data loaded after the page opened. Refresh the page if a section looks incomplete.</div> : null}
+    {!selectionMode && addOptions.length > 0 ? <EventsAddDock actionOptions={addOptions} actionLabel="Add" onCreate={openDockCreation}/> : null}
     {!selectedDepartment ? <>
-      <header className="ua-directory-hero">
-        <div className="ua-directory-hero__copy">
-          <h2>Users Center</h2>
-          <p>Manage users, teams, and access permissions across the system.</p>
-        </div>
-        <div className="ua-directory-hero__art" aria-hidden="true"><UAIcon name="users"/></div>
-      </header>
       {canManageApprovalWorkflows ? <PageApprovalWorkflows/> : null}
       <div className="ua-directory-metrics" aria-label="Users Center overview">
         <div className="ua-directory-metric ua-directory-metric--primary"><UAIcon name="users"/><div><span>Total Users</span><strong>{directory.total}</strong></div></div>
@@ -513,8 +499,7 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
         </div>
         {isMemberDirectoryTab ? <div className="ua-directory-users" aria-label={directoryTab === "users" ? "All users" : directoryTab === "active" ? "Active users" : "Inactive users"}>
           {selectionMode && (access.pageAccess || access.featureAccess) ? <div className="ua-directory-bulkbar"><label><input type="checkbox" checked={visibleUsers.length > 0 && visibleUsers.every((member) => selectedMemberSet.has(member.id))} onChange={(event) => { const ids = visibleUsers.map((member) => member.id).filter(Boolean); setSelectedMemberIds((current) => event.target.checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id))); }} disabled={!visibleUsers.length}/> Select all visible</label><strong>{selectedMemberIds.length} selected</strong><button type="button" disabled={!selectedMemberIds.length} onClick={() => protectedOpen({ title: "Bulk access editing", message: `Edit access for ${selectedMemberIds.length} selected users?` }, () => setBulkAccessOpen(true))}><UAIcon name="shield"/> Edit Access</button></div> : null}
-          {(visibleUsers.length || (access.memberCreate && directoryTab !== "archived" && !selectionMode)) ? <div className="ua-directory-users__grid">
-            {access.memberCreate && directoryTab !== "archived" && !selectionMode ? <AddMemberCard onClick={() => protectedOpen({ title: "Add team member", message: "Create a new user account?" }, () => openMember("create"))}/> : null}
+          {visibleUsers.length ? <div className="ua-directory-users__grid">
             {visibleUsers.map((member) => <UserDirectoryCard
             key={member.id || `${member.name}-${member.directoryDepartment}`}
             member={member}
@@ -531,7 +516,6 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
             onSelect={(checked) => toggleMemberSelection(member.id, checked)}
           />)}</div> : <div className="ua-empty ua-directory-users__empty">{search ? "No matching users" : "No users in this view"}</div>}
         </div> : <div className="ua-folders">
-          {access.departmentCreate && directoryTab === "departments" && !search ? <AddDepartmentFolder onClick={openDepartmentCreate}/> : null}
           {visibleDepartments.map((department) => <DepartmentFolder
             key={department.id}
             department={department}
@@ -567,8 +551,7 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
           <UAIcon name="shield"/> Edit Access
         </button>
       </div> : null}
-      {(filteredMembers.length || (access.memberCreate && !selectionMode)) ? <div className="ua-members-grid">
-        {access.memberCreate && !selectionMode ? <AddMemberCard onClick={() => protectedOpen({ title: "Add team member", message: `Create a new account in ${selectedDepartment.name}?` }, () => openMember("create"))}/> : null}
+      {filteredMembers.length ? <div className="ua-members-grid">
         {filteredMembers.map((member) => <article className={`ua-member-card${selectedMemberSet.has(member.id) && selectionMode ? " is-selected" : ""}`} key={member.id}>
         <div className="ua-member-card__top">
           {selectionMode && (access.pageAccess || access.featureAccess) ? <label className="ua-directory-user-card__select ua-member-card__select" title={`Select ${member.name || "user"}`}>

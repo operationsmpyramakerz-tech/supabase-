@@ -6,11 +6,12 @@ import EventIcon from "./EventIcon";
 
 // Keep the existing authorized navigation list intact. The separate creation
 // rail is a portal into the real dock, mounted by the authorized page.
-export default function EventsAddDock({ onCreate, canConfirm, canCreatePending = true, memberOptions, componentOptions, singleActionLabel }) {
+export default function EventsAddDock({ onCreate, canConfirm, canCreatePending = true, memberOptions, componentOptions, singleActionLabel, actionOptions, actionLabel = "Add" }) {
+  const isAction = Array.isArray(actionOptions);
   const isComponent = Array.isArray(componentOptions);
   const isMember = Array.isArray(memberOptions);
   const noun = isComponent ? "component" : isMember ? "member" : "event";
-  const addLabel = isComponent ? "Add event component" : isMember ? "Add Member" : "Add New Event";
+  const addLabel = isAction ? actionLabel : isComponent ? "Add event component" : isMember ? "Add Member" : "Add New Event";
   const [host, setHost] = useState(null);
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -95,15 +96,21 @@ export default function EventsAddDock({ onCreate, canConfirm, canCreatePending =
   }, [open, host, isComponent]);
 
   const choose = (status) => {
-    if (!isComponent && !isMember && ((status === "confirmed" && !canConfirm) || (status === "pending" && !canCreatePending))) return;
+    if (isAction && !actionOptions.some(option => option.key === status)) return;
+    if (!isAction && !isComponent && !isMember && ((status === "confirmed" && !canConfirm) || (status === "pending" && !canCreatePending))) return;
     setOpen(false);
     onCreate(status);
   };
 
   const panel = singleActionLabel ? null : (
-    <div className={`events-add-menu${isComponent ? " events-add-menu--components" : ""}`} id={panelId} role="group" aria-label={isComponent ? "Add component type" : isMember ? "Add member role" : "Add event type"}
+    <div className={`events-add-menu${isComponent ? " events-add-menu--components" : ""}`} id={panelId} role="group" aria-label={isAction ? actionLabel : isComponent ? "Add component type" : isMember ? "Add member role" : "Add event type"}
       data-open={open} aria-hidden={!open} inert={!open}>
-      {isComponent ? componentOptions.map(({ key, label, icon }) => (
+      {isAction ? actionOptions.map(({ key, label, icon }) => (
+        <button type="button" key={key} className="events-add-menu__choice" onClick={() => choose(key)}>
+          <span className="events-add-menu__icon"><EventIcon name={icon} /></span>
+          <strong>{label}</strong>
+        </button>
+      )) : isComponent ? componentOptions.map(({ key, label, icon }) => (
         <button type="button" key={key} className="events-add-menu__choice" onClick={() => choose(key)}>
           <span className="events-add-menu__icon is-component"><EventIcon name={icon} /></span>
           <strong>{label}</strong>
@@ -145,7 +152,7 @@ export default function EventsAddDock({ onCreate, canConfirm, canCreatePending =
         className="events-add-dock__trigger"
         type="button"
         ref={trigger}
-        aria-label={singleActionLabel || (open ? `Close add ${noun} menu` : isComponent ? "Add event component" : isMember ? "Add member" : "Add new event")}
+        aria-label={singleActionLabel || (isAction ? (open ? "Close add menu" : actionLabel) : open ? `Close add ${noun} menu` : isComponent ? "Add event component" : isMember ? "Add member" : "Add new event")}
         aria-expanded={singleActionLabel ? undefined : open}
         aria-controls={singleActionLabel ? undefined : panelId}
         onClick={() => singleActionLabel ? onCreate() : setOpen(previous => !previous)}

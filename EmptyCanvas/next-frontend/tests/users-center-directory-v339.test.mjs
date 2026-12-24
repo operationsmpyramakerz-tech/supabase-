@@ -32,7 +32,7 @@ test('department navigation, long press edit/delete, and member permissions rema
   assert.match(client, /member-delete/);
   assert.match(client, /onOpenPageAccess=\{\(\) => setPageAccessOpen\(true\)\}/);
   assert.match(client, /onOpenSvAccess=\{\(\) => setSvAccessOpen\(true\)\}/);
-  assert.match(client, /<AddDepartmentFolder onClick=\{openDepartmentCreate\}/);
+  assert.match(client, /key === "department" && access\.departmentCreate\) openDepartmentCreate\(\)/);
 });
 test('search, sort and responsive columns are present', () => {
   assert.match(client, /aria-label="Preferences: select and sort"/);
