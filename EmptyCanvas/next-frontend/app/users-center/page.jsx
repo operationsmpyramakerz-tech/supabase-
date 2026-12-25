@@ -5,6 +5,7 @@ import { verifyApprovalPageAccess } from "../../lib/approval-page-access-server"
 import { redirect } from "next/navigation";
 import AppShell from "../../components/AppShell";
 import UsersCenterClient from "../../components/users-center/UsersCenterClient";
+import UsersCenterStyleGate from "../../components/users-center/UsersCenterStyleGate";
 import { getDirectAccountGate } from "../../lib/products-auth";
 import { featureGate } from "../../lib/feature-permissions-server";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
@@ -23,7 +24,7 @@ async function canOpenWorkflowEditor(account) {
 
 function WorkflowOnlyAccess({ account }) {
   return <AppShell account={account} title="Users Center" activePath="/next/users-center" bodyClass="user-access-page" pageStyles={PAGE_STYLES}>
-    <section className="ua-page-body ua-directory-v339"><PageApprovalWorkflows initiallyOpen/></section>
+    <UsersCenterStyleGate styles={PAGE_STYLES}><section className="ua-page-body ua-directory-v339"><PageApprovalWorkflows initiallyOpen/></section></UsersCenterStyleGate>
   </AppShell>;
 }
 
@@ -89,6 +90,7 @@ export default async function UsersCenterPage() {
       bodyClass="user-access-page"
       pageStyles={PAGE_STYLES}
     >
+      <UsersCenterStyleGate styles={PAGE_STYLES}>
       <UsersCenterClient
         account={gate.account}
         canManageApprovalWorkflows={canManageApprovalWorkflows}
@@ -96,6 +98,7 @@ export default async function UsersCenterPage() {
         initialSignupRequests={signup}
         bootstrapWarnings={warnings}
       />
+      </UsersCenterStyleGate>
     </AppShell>
   );
 }

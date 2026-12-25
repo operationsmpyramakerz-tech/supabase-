@@ -15,6 +15,7 @@ export default function EventsAddDock({ onCreate, canConfirm, canCreatePending =
   const addLabel = isAction ? actionLabel : isComponent ? "Add event component" : isMember ? "Add Member" : "Add New Event";
   const [host, setHost] = useState(null);
   const [open, setOpen] = useState(false);
+  const [showCircularFallback, setShowCircularFallback] = useState(false);
   const panelId = useId();
   const rail = useRef(null);
   const trigger = useRef(null);
@@ -96,6 +97,17 @@ export default function EventsAddDock({ onCreate, canConfirm, canCreatePending =
     };
   }, [open, host, isComponent]);
 
+  // Users Center uses a sidebar-only Add control. Give the persistent dock
+  // time to mount before offering the inline fallback on unusual hosts.
+  useEffect(() => {
+    if (!isCircularAction || host) {
+      setShowCircularFallback(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowCircularFallback(true), 800);
+    return () => window.clearTimeout(timer);
+  }, [host, isCircularAction]);
+
   const choose = (status) => {
     if (isAction && !actionOptions.some(option => option.key === status)) return;
     if (!isAction && !isComponent && !isMember && ((status === "confirmed" && !canConfirm) || (status === "pending" && !canCreatePending))) return;
@@ -137,6 +149,7 @@ export default function EventsAddDock({ onCreate, canConfirm, canCreatePending =
     </div>
   );
 
+  if (!host && isCircularAction && !showCircularFallback) return null;
   if (!host) return (
     <div className="events-add-inline" ref={rail}>
       <button type="button" className="agenda-add" ref={trigger} aria-expanded={singleActionLabel ? undefined : open}
