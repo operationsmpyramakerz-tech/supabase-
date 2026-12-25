@@ -113,12 +113,12 @@ function makeKey(prefix = "row") {
 }
 
 function normalizeTypes(value) {
-  const merged = [...STANDARD_EVENT_TYPES];
-  const seen = new Set(merged.map((item) => item.code));
+  const merged = [];
+  const seen = new Set();
   for (const item of Array.isArray(value) ? value : []) {
     const code = text(item?.code);
     const label = text(item?.label);
-    if (!code || !label || seen.has(code)) continue;
+    if (!code || !label || item?.isActive === false || seen.has(code)) continue;
     seen.add(code);
     merged.push({ code, label, isCustom: !!item?.isCustom || /^custom_/i.test(code) });
   }
@@ -245,7 +245,7 @@ function Field({ label, required, wide, children }) {
   );
 }
 
-function ModernSelect({ value, onChange, options = [], placeholder = "Select", disabled = false, searchable = false, ariaLabel = "Select option", variant = "" }) {
+function ModernSelect({ value, onChange, options = [], placeholder = "Select", disabled = false, searchable = false, ariaLabel = "Select option", variant = "", onManage, manageLabel = "Edit", selectedLabel = "" }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const rootRef = useRef(null);
@@ -285,11 +285,11 @@ function ModernSelect({ value, onChange, options = [], placeholder = "Select", d
 
   return (
     <div ref={rootRef} className={`events-modern-select next-event-modern-select${variant ? ` next-event-modern-select--${variant}` : ""}${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}>
-      <button type="button" className="events-modern-select__trigger" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)}>
+      <button type="button" className="events-modern-select__trigger" aria-label={ariaLabel} aria-haspopup={onManage ? "true" : "listbox"} aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)}>
         <span className={`next-event-select-trigger-copy${selected ? "" : " is-placeholder"}`}>
           {selected?.icon ? <span className="next-event-select-trigger-icon"><EventIcon name={selected.icon} /></span> : null}
           <span>
-            <strong>{selected?.label || placeholder}</strong>
+            <strong>{selectedLabel || selected?.label || placeholder}</strong>
             {selected?.meta ? <small>{selected.meta}</small> : null}
           </span>
         </span>
@@ -297,13 +297,16 @@ function ModernSelect({ value, onChange, options = [], placeholder = "Select", d
       </button>
       <div className="events-modern-select__menu next-event-modern-select__menu" hidden={!open}>
         {searchable && open ? <div className="next-event-select-search"><EventIcon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search…" autoFocus /></div> : null}
-        <div className="next-event-select-options" role="listbox">
+        <div className="next-event-select-options" role={onManage ? "group" : "listbox"}>
           {filtered.length ? filtered.map((option) => (
-            <button type="button" role="option" aria-selected={text(option.value) === text(value)} className={`events-modern-select__option${text(option.value) === text(value) ? " is-selected" : ""}`} key={option.value || option.label} onClick={() => { onChange(option.value); setOpen(false); }}>
+            <div key={option.value || option.label} className={onManage ? "event-type-option-row" : "event-type-plain-option"}>
+            <button type="button" role={onManage ? undefined : "option"} aria-selected={onManage ? undefined : text(option.value) === text(value)} aria-pressed={onManage ? text(option.value) === text(value) : undefined} className={`events-modern-select__option${text(option.value) === text(value) ? " is-selected" : ""}`} onClick={() => { onChange(option.value); setOpen(false); }}>
               {option.icon ? <span className="next-event-select-option-icon"><EventIcon name={option.icon} /></span> : null}
               <span className="next-event-select-option-copy"><strong>{option.label}</strong>{option.meta ? <small>{option.meta}</small> : null}</span>
               {text(option.value) === text(value) ? <span className="next-event-select-option-check"><EventIcon name="check" /></span> : null}
             </button>
+            {onManage ? <button type="button" className="event-type-option-manage" aria-label={`${manageLabel} ${option.label}`} title={`${manageLabel} ${option.label}`} onClick={() => { setOpen(false); onManage(option); }}><EventIcon name={manageLabel === "Delete" ? "trash-2" : "edit-3"} /></button> : null}
+            </div>
           )) : <div className="next-event-select-empty">No matching options</div>}
         </div>
       </div>
@@ -509,7 +512,7 @@ function ComponentPicker({ kind = "project", components, alreadySelected = [], o
 
 export default function EventRequestFormClient({
   account,
-  initialTypes = [],
+  initialTypes = null,
   initialComponents = [],
   initialEvents = [],
   initialRates = [],
@@ -529,13 +532,41 @@ export default function EventRequestFormClient({
   const createConfirmed = !editingId && selectedCreationStatus === "confirmed";
   const viewOnly = accessLevel === "view" && !(createConfirmed && featureAllowed(account, "events.requests.create_confirmed"));
   const canManageTypes = accessLevel !== "view" && featureAllowed(account, "events.requests.create_type");
-  const [form, setForm] = useState(() => initialForm(initialEvent, initialStartDate));
+  const canEditTypes = accessLevel !== "view" && featureAllowed(account, "events.requests.edit_type");
+  const canDeleteTypes = accessLevel !== "view" && featureAllowed(account, "events.requests.delete_type");
+  const [form, setForm] = useState(() => {
+    const value = initialForm(initialEvent, initialStartDate);
+    if (!editingId && !normalizeTypes(initialTypes).some(item => item.code === value.eventType)) value.eventType = "";
+    return value;
+  });
   const [step, setStep] = useState(initialStep);
   const stepIndex = visibleSteps.indexOf(step);
   const wizardHeadingRef = useRef(null);
   const dialogRef = useRef(null);
   const scrollRef = useRef(null);
   const [types, setTypes] = useState(() => normalizeTypes(initialTypes));
+  const [typesReady, setTypesReady] = useState(Array.isArray(initialTypes));
+  const [typesLoadError, setTypesLoadError] = useState("");
+  const [typeReload, setTypeReload] = useState(0);
+  const [typeEditor, setTypeEditor] = useState(null);
+  const [typeEditError, setTypeEditError] = useState("");
+  const [confirmTypeDelete, setConfirmTypeDelete] = useState(false);
+  const originalTypeLabel = text(initialEvent?.eventTypeCustom) || STANDARD_EVENT_TYPES.find(item => item.code === initialEvent?.eventType)?.label || text(initialEvent?.eventType);
+  const historicalType = !!editingId && form.eventType === text(initialEvent?.eventType);
+  const selectedTypeLabel = historicalType ? originalTypeLabel : types.find(item => item.code === form.eventType)?.label || "";
+  function applyTypeList(items, { chooseDefault = false } = {}) {
+    if (!Array.isArray(items)) throw new Error("Event type catalogue could not be loaded.");
+    const next = normalizeTypes(items);
+    setTypes(next);
+    setTypesReady(true);
+    setTypesLoadError("");
+    setForm(current => {
+      if (editingId && current.eventType === text(initialEvent?.eventType)) return current;
+      if (next.some(item => item.code === current.eventType)) return current;
+      return {...current,eventType:chooseDefault && next.some(item => item.code === "tech_day") ? "tech_day" : ""};
+    });
+    return next;
+  }
   const [components, setComponents] = useState(() => (Array.isArray(initialComponents) ? initialComponents : []).filter((item) => item?.isActive !== false));
   const [scheduledEvents, setScheduledEvents] = useState(() => Array.isArray(initialEvents) ? initialEvents : []);
   const [rates, setRates] = useState(() => Array.isArray(initialRates) ? initialRates : []);
@@ -586,17 +617,17 @@ export default function EventRequestFormClient({
     return () => { if (dialog.open) dialog.close(); };
   }, [inSheet]);
   useEffect(() => {
-    if (!inSheet) return;
+    if (!inSheet && typeReload === 0) return;
     const controller = new AbortController();
-    // Standard types are available immediately; add the authorized catalogue
-    // without delaying the sheet or loading components and rates it cannot use.
-    requestJson("/next/api/events/types", { signal: controller.signal })
+    setTypesReady(false);
+    setTypesLoadError("");
+    requestJson("/next/api/events/types?_fresh=1", { signal: controller.signal })
       .then(result => {
-        if (!controller.signal.aborted) setTypes(current => normalizeTypes([...current, ...(Array.isArray(result?.types) ? result.types : [])]));
+        if (!controller.signal.aborted) applyTypeList(result?.types, {chooseDefault:true});
       })
-      .catch(() => {});
+      .catch(error => { if (!controller.signal.aborted) setTypesLoadError(error?.message || "Could not load event types."); });
     return () => controller.abort();
-  }, [inSheet]);
+  }, [inSheet, typeReload]);
 
   const projectComponents = useMemo(() => components.filter((item) => text(item.category) === "project"), [components]);
   const marketingComponents = useMemo(() => components.filter((item) => text(item.category) === "marketing_material"), [components]);
@@ -716,7 +747,7 @@ export default function EventRequestFormClient({
   }
 
   async function saveCustomType() {
-    if (!canManageTypes) return;
+    if (!canManageTypes || !typesReady || savingType) return;
     const label = text(customTypeName);
     if (!label) return notify("info", "Event Type", "Enter a name for the new event type.");
     setSavingType(true);
@@ -725,9 +756,8 @@ export default function EventRequestFormClient({
         method: "POST",
         body: JSON.stringify({ action: "create-type", label }),
       });
-      const nextTypes = normalizeTypes([...(Array.isArray(types) ? types : []), ...(payload?.type ? [payload.type] : [])]);
-      setTypes(nextTypes);
-      updateField("eventType", text(payload?.type?.code) || nextTypes[nextTypes.length - 1]?.code || "tech_day");
+      applyTypeList(payload?.types);
+      updateField("eventType", text(payload?.type?.code));
       setCustomTypeName("");
       setCustomTypeOpen(false);
       notify("success", "Event Type", "The new event type was saved and selected.");
@@ -736,6 +766,33 @@ export default function EventRequestFormClient({
     } finally {
       setSavingType(false);
     }
+  }
+
+  function openTypeEditor(option) {
+    if (!typesReady || savingType || (!canEditTypes && !canDeleteTypes)) return;
+    setCustomTypeOpen(false);
+    setTypeEditor({code:option.value, originalLabel:option.label, label:option.label});
+    setConfirmTypeDelete(false);
+    setTypeEditError("");
+  }
+
+  async function saveTypeChange(remove = false) {
+    if (!typeEditor || savingType || (remove ? !canDeleteTypes || !confirmTypeDelete : !canEditTypes)) return;
+    if (!remove && !text(typeEditor.label)) return setTypeEditError("Enter an event type name.");
+    setSavingType(true);
+    setTypeEditError("");
+    try {
+      const payload = await requestJson("/next/api/events/mutations-direct", {
+        method:"POST",
+        body:JSON.stringify({action:remove?"delete-type":"edit-type",code:typeEditor.code,expectedLabel:typeEditor.originalLabel,label:typeEditor.label}),
+      });
+      applyTypeList(payload?.types);
+      setTypeEditor(null);
+      setConfirmTypeDelete(false);
+      notify("success","Event Type",remove?"Event type removed from the list.":"Event type updated.");
+    } catch (error) {
+      setTypeEditError(error?.message || "Could not update event type.");
+    } finally { setSavingType(false); }
   }
 
   async function refreshReferenceData() {
@@ -747,7 +804,7 @@ export default function EventRequestFormClient({
         requestJson(`/next/api/events?_ts=${Date.now()}`),
         requestJson(`/next/api/events/governorate-rates?includeInactive=0&_ts=${Date.now()}`),
       ]);
-      setTypes(normalizeTypes(typePayload?.types));
+      applyTypeList(typePayload?.types);
       setComponents(Array.isArray(componentPayload?.components) ? componentPayload.components : []);
       setScheduledEvents(Array.isArray(eventPayload?.events) ? eventPayload.events : []);
       setRates(Array.isArray(ratePayload?.rates) ? ratePayload.rates : []);
@@ -763,7 +820,8 @@ export default function EventRequestFormClient({
   function validateStep(index) {
     if (index === 0) {
       if (!text(form.eventName) || !text(form.organizationName) || !text(form.eventStartDate)) return "Enter the event name, organization and start date.";
-      if (!text(form.eventType)) return "Choose an event type.";
+      if (!typesReady) return "Wait for the event types to load.";
+      if (!text(form.eventType) || (!historicalType && !types.some(item => item.code === form.eventType))) return "Choose an event type.";
       if (basicOnly && text(form.governorate) && !GOVERNORATES.includes(form.governorate)) return "Select a valid governorate.";
       if (basicOnly && text(form.locationUrl) && (!isGoogleMapsUrl(form.locationUrl) || safeHttpUrl(form.locationUrl).length > 1000)) return "Enter a valid Google Maps location link.";
       const start = new Date(form.eventStartDate);
@@ -798,7 +856,7 @@ export default function EventRequestFormClient({
     return {
       eventName: text(form.eventName),
       eventType: text(form.eventType),
-      eventTypeCustom: types.find((item) => item.code === form.eventType)?.isCustom ? text(types.find((item) => item.code === form.eventType)?.label) : "",
+      eventTypeCustom: "", // Server resolves the catalogue label; the form cannot create a type implicitly.
       eventStartDate: toIso(form.eventStartDate),
       eventEndDate: toIso(form.eventEndDate),
       expectedAttendees: number(form.expectedAttendees),
@@ -1010,14 +1068,29 @@ export default function EventRequestFormClient({
                     icon: EVENT_TYPE_META[item.code]?.icon || "calendar",
                     meta: basicOnly ? "" : EVENT_TYPE_META[item.code]?.meta || "Custom event type",
                   }))}
-                  placeholder="Select event type"
-                  disabled={viewOnly}
+                  placeholder={typesReady ? "Select event type" : typesLoadError ? "Types unavailable" : "Loading types…"}
+                  selectedLabel={historicalType ? originalTypeLabel : ""}
+                  disabled={viewOnly || !typesReady || savingType}
+                  onManage={!viewOnly && (canEditTypes || canDeleteTypes) ? openTypeEditor : undefined}
+                  manageLabel={canEditTypes ? "Edit" : "Delete"}
                   ariaLabel="Event type"
                   variant="event-type"
                 />
-                {canManageTypes ? <button type="button" className={customTypeOpen ? "is-active" : ""} onClick={() => setCustomTypeOpen((current) => !current)}><EventIcon name="plus-circle" /><span>Add Type</span></button> : null}
+                {canManageTypes ? <button type="button" className={customTypeOpen ? "is-active" : ""} disabled={!typesReady || savingType} onClick={() => {setTypeEditor(null); setCustomTypeOpen((current) => !current);}}><EventIcon name="plus-circle" /><span>Add Type</span></button> : null}
               </div>
             </Field>
+            {typesLoadError ? <div className="event-type-load-error is-wide" role="alert">{typesLoadError} <button type="button" onClick={() => setTypeReload(n => n+1)}>Retry</button></div> : null}
+            {typeEditor ? <div className="event-type-editor is-wide" aria-label="Manage event type">
+              <div className="event-type-editor-head"><strong>{canEditTypes ? "Edit Event Type" : "Delete Event Type"}</strong><button type="button" aria-label="Close type editor" disabled={savingType} onClick={() => setTypeEditor(null)}><EventIcon name="x"/></button></div>
+              {confirmTypeDelete ? <p>Remove <strong>{typeEditor.originalLabel}</strong> from the list? Existing events will keep their type.</p> :
+              <label><span>Event Type</span><input aria-label="Event type name" value={typeEditor.label} disabled={!canEditTypes || savingType} onChange={event => setTypeEditor(current => ({...current,label:event.target.value}))} maxLength={80}/></label>}
+              {typeEditError ? <p role="alert" className="event-type-load-error">{typeEditError}</p> : null}
+              <div className="event-type-editor-actions">
+                {confirmTypeDelete ? <><button type="button" disabled={savingType} onClick={() => setConfirmTypeDelete(false)}>Cancel</button><button type="button" className="event-type-delete" disabled={savingType} onClick={() => saveTypeChange(true)}>{savingType ? "Deleting…" : "Confirm Delete"}</button></> :
+                <>{canDeleteTypes ? <button type="button" className="event-type-delete" disabled={savingType} onClick={() => {setConfirmTypeDelete(true);setTypeEditError("");}}><EventIcon name="trash-2"/> Delete</button> : null}
+                {canEditTypes ? <button type="button" className="event-type-save" disabled={savingType} onClick={() => saveTypeChange(false)}>{savingType ? "Saving…" : "Save"}</button> : null}</>}
+              </div>
+            </div> : null}
             {customTypeOpen ? (
               <div className="next-event-custom-type is-wide">
                 <label><span>New event type</span><input value={customTypeName} onChange={(event) => setCustomTypeName(event.target.value)} maxLength={80} placeholder="Example: Open Day" autoFocus /></label>
@@ -1129,7 +1202,7 @@ export default function EventRequestFormClient({
         {basicOnly ? <>
         <ReviewSection title="Basic Information" icon="clipboard" onEdit={() => goToStep(0)} disabled={submitting}>
           <ReviewFields items={[
-            ["Event Name", form.eventName], ["Event Type", types.find(item => item.code === form.eventType)?.label || form.eventType],
+            ["Event Name", form.eventName], ["Event Type", selectedTypeLabel || form.eventType],
             ["Start Date & Time", reviewDate(form.eventStartDate)], ["End Date & Time", reviewDate(form.eventEndDate)],
           ]} />
           {conflicts.length ? <div className="event-wizard-review-conflict">Schedule notice: {conflicts.length} event(s) overlap the selected date range.</div> : null}
@@ -1146,7 +1219,7 @@ export default function EventRequestFormClient({
         </> : <>
         <ReviewSection title="Event Details" icon="calendar" onEdit={() => goToStep(0)} disabled={submitting}>
           <ReviewFields items={[
-            ["Event Name", form.eventName], ["Event Type", types.find(item => item.code === form.eventType)?.label || form.eventType],
+            ["Event Name", form.eventName], ["Event Type", selectedTypeLabel || form.eventType],
             ["Start Date & Time", reviewDate(form.eventStartDate)], ["End Date & Time", reviewDate(form.eventEndDate)],
             ["Expected Attendees", form.expectedAttendees], ["School / Organization", form.organizationName],
             ["Contact Person", form.contactPerson], ["Contact Phone", form.contactPhone], ["Contact Email", form.contactEmail], ["Target Audience", form.audience],

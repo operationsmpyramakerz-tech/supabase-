@@ -206,3 +206,30 @@ body[data-theme="dark"] .event-wizard.next-event-form-page.event-wizard--add {
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+
+/* Event type management: selection and editing have separate touch targets. */
+.event-type-plain-option{display:contents}
+.event-wizard.next-event-form-page .event-type-option-row{display:flex;align-items:center;gap:3px;min-width:0}
+.event-wizard.next-event-form-page .event-type-option-row .events-modern-select__option{flex:1 1 0;min-width:0;padding-inline:7px;gap:7px}
+.event-wizard.next-event-form-page .event-type-option-row .next-event-select-option-copy{min-width:0;overflow-wrap:anywhere}
+.event-wizard.next-event-form-page .event-type-option-row .next-event-select-option-copy strong{white-space:normal;overflow-wrap:anywhere}
+.event-wizard.next-event-form-page .event-type-option-manage{flex:0 0 42px;width:42px;height:42px;display:grid;place-items:center;padding:0;border:1px solid #d7dadd;border-radius:12px;background:#fff;color:#25272b;cursor:pointer}
+.event-wizard.next-event-form-page .event-type-option-manage svg{width:18px;height:18px}
+.event-wizard.next-event-form-page .event-type-option-manage:hover{background:#fff1e5;border-color:#f97316;color:#a64509}
+.event-wizard.next-event-form-page .event-type-editor{display:grid;gap:10px;background:var(--wizard-surface);border:1.5px solid #9ca3af;border-radius:14px;padding:12px;min-width:0}
+.event-type-editor-head{display:flex;justify-content:space-between;align-items:center;color:var(--wizard-ink)}
+.event-type-editor-head button{width:40px;height:40px;border:0;background:transparent;display:grid;place-items:center;color:inherit}
+.event-type-editor-head svg,.event-type-editor-actions svg{width:18px;height:18px}
+.event-type-editor label{display:grid;gap:6px;min-width:0}
+.event-type-editor p{margin:0;line-height:1.5;font-size:.85rem;color:var(--wizard-ink)}
+.event-type-editor-actions{display:flex;gap:8px}
+.event-wizard.next-event-form-page .event-type-editor-actions button{display:flex;justify-content:center;align-items:center;gap:5px;min-height:44px;flex:1;border:1px solid #d1d5db;border-radius:10px;background:#fff;font-weight:800;color:#202124}
+.event-wizard.next-event-form-page .event-type-editor-actions button.event-type-delete{color:#fff;background:#b91c1c;border-color:#b91c1c}
+.event-wizard.next-event-form-page .event-type-editor-actions button.event-type-save{color:#fff;background:#202124;border-color:#202124}
+.event-type-load-error{color:#b91c1c;font-size:.82rem;overflow-wrap:anywhere}
+.event-type-load-error button{border:0;color:#a64509;background:transparent;text-decoration:underline;min-height:32px}
+/* The list uses the full field width, not only the trigger beside Add Type. */
+.event-wizard.next-event-form-page .next-event-type-control{position:relative}
+.event-wizard.next-event-form-page .next-event-type-control .next-event-modern-select--event-type{position:static}
+.event-wizard.next-event-form-page .next-event-type-control .next-event-modern-select__menu{left:0;right:0;top:calc(100% + 6px);width:auto;min-width:0}
+.event-wizard.next-event-form-page .next-event-type-control:has(> .next-event-modern-select:only-child){grid-template-columns:minmax(0,1fr)}

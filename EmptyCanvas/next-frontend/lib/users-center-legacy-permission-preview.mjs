@@ -10,6 +10,7 @@ const NEVER_INHERIT = new Set([
   'expenses.users.edit', // Password-free expense edits require an explicit grant.
   'events.requests.edit', 'events.requests.delete', 'events.requests.archive', // Password-free event actions must be explicitly granted.
   'events.requests.create_confirmed', // Create directly as Confirmed only by explicit grant.
+  'events.requests.create_type', 'events.requests.edit_type', 'events.requests.delete_type', // Shared event type catalog needs an explicit grant.
   'account.signature_settings_manage', // Global approval settings must never inherit Page Access.
   'preparing.stages.__granular', 'preparing.tabs.__granular',
   'orders.shopping.sources.__granular',

@@ -652,7 +652,17 @@ export const FEATURE_DEFINITIONS = Object.freeze(
   {
     "module": "events.requests",
     "key": "events.requests.create_type",
-    "label": "Manage event types"
+    "label": "Add Event Type"
+  },
+  {
+    "module": "events.requests",
+    "key": "events.requests.edit_type",
+    "label": "Edit Event Type"
+  },
+  {
+    "module": "events.requests",
+    "key": "events.requests.delete_type",
+    "label": "Delete Event Type"
   },
   {
     "module": "events.requests",
@@ -1194,6 +1204,14 @@ export function featureAllowed(account, key, { legacyAllowed = true, scopes = ["
   if (!isKnownFeature(key)) return false;
   // Password-free creation must not inherit bare Page Access or legacy Workflow.
   if (key === "events.requests.create_confirmed") legacyAllowed = false;
+  // Catalog changes apply to every event creator, never inherit broad page access.
+  if (["events.requests.create_type", "events.requests.edit_type", "events.requests.delete_type"].includes(key)) {
+    const state = account?.featureAccess;
+    const grant = state?.grants?.[key];
+    return state?.mode === "enforced" && grant?.allowed === true
+      && (grant.scope || "all") === "all"
+      && state.grants?.["events.requests.view"]?.allowed === true;
+  }
   // The other modules remain on their previous authorization model until
   // their UI + backend entry points have been audited and switched together.
   const state = account?.featureAccess;
@@ -1442,7 +1460,7 @@ export const ACTIVE_PILOT_FEATURE_KEYS = Object.freeze([
   "events.calendar.view",
   "events.requests.view", "events.requests.create", "events.requests.create_confirmed", "events.requests.edit",
   "events.requests.workflow", "events.requests.cancel", "events.requests.archive", "events.requests.delete",
-  "events.requests.create_type", "events.requests.governorate_rates", "events.requests.pdf",
+  "events.requests.create_type", "events.requests.edit_type", "events.requests.delete_type", "events.requests.governorate_rates", "events.requests.pdf",
   "events.components.view", "events.components.create", "events.components.edit",
   "events.components.delete", "events.components.upload",
   "events.team.view", "events.team.member_create", "events.team.member_edit",

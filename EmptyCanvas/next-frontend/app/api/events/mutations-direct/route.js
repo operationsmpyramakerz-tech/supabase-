@@ -7,6 +7,8 @@ import {
   createEventComponent,
   createEventRequest,
   createEventTypeOption,
+  changeEventTypeOption,
+  listEventTypes,
   deleteEventRequest,
   deleteEventComponent,
   eventWorkflowTransition,
@@ -71,6 +73,8 @@ const ACTION_PERMISSION = Object.freeze({
   "archive-event": "events.requests.archive",
   "delete-event": "events.requests.delete",
   "create-type": "events.requests.create_type",
+  "edit-type": "events.requests.edit_type",
+  "delete-type": "events.requests.delete_type",
   "save-governorate-rates": "events.requests.governorate_rates",
   "create-component": "events.components.create",
   "update-component": "events.components.edit",
@@ -111,7 +115,7 @@ export async function POST(request) {
     }
   }
 
-  if (detailedEventAction
+  if ((detailedEventAction || ["create-type", "edit-type", "delete-type"].includes(action))
       && (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "")
           || request.headers.get("sec-fetch-site") === "cross-site")) {
     return json({ ok:false, error:"Invalid event action request." }, { status:400 });
@@ -187,7 +191,14 @@ export async function POST(request) {
 
     if (action === "create-type") {
       const type = await createEventTypeOption(body?.label || body?.name);
-      return json({ ok: true, type, source: "supabase-next" }, { status: 201 });
+      return json({ ok: true, type, types: await listEventTypes({ force:true }), source: "supabase-next" }, { status: 201 });
+    }
+    if (action === "edit-type" || action === "delete-type") {
+      const type = await changeEventTypeOption({
+        code: text(body?.code), expectedLabel: text(body?.expectedLabel),
+        label: body?.label, remove: action === "delete-type",
+      });
+      return json({ ok:true, type, types:await listEventTypes({ force:true }), source:"supabase-next" });
     }
 
     if (action === "save-governorate-rates") {

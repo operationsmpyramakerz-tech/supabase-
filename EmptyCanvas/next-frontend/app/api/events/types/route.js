@@ -15,8 +15,7 @@ export async function GET(request) {
   if (!gate.ok) return json({ ok: false, error: gate.error || "Authentication required." }, { status: gate.status || 503 });
   const viewGate = featureGate(gate, "events.requests.view");
   if (!viewGate.ok) return json({ ok: false, error: viewGate.error }, { status: viewGate.status || 403 });
-  const url = new URL(request.url);
-  const force = url.searchParams.has("_ts") || url.searchParams.get("_fresh") === "1";
+  const force = true; // Changes must be reflected across server instances.
   try {
     return json({ ok: true, types: await listEventTypes({ force }), source: "supabase-next" });
   } catch (error) {

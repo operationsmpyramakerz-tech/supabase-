@@ -375,9 +375,9 @@ function serializeType(row = {}) {
   const code = normalizeType(row?.code);
   const label = text(row?.label, 80);
   return {
-    code: /^custom_/.test(code) ? code : "",
+    code: code !== "other" ? code : "",
     label,
-    isCustom: true,
+    isCustom: /^custom_/.test(code),
     isActive: row?.is_active !== false,
     createdAt: row?.created_at || null,
   };
@@ -525,7 +525,7 @@ export async function listEventComponents({ activeOnly = false, force = false } 
   return (Array.isArray(rows) ? rows : []).map(serializeComponent);
 }
 
-export async function listEventTypes({ force = false } = {}) {
+async function readEventTypeRows({ force = false } = {}) {
   const rows = await cached("event-types", REFERENCE_CACHE_TTL_MS, async () => {
     if (typeProjectionSupported !== false) {
       try {
@@ -543,12 +543,20 @@ export async function listEventTypes({ force = false } = {}) {
     }
     return await selectAll(typesTable(), { limit: 1000, order: "label.asc", profileName: "events.types-fallback" });
   }, { force });
-  const standard = STANDARD_TYPES.map((item) => ({ ...item }));
-  const seenCodes = new Set(standard.map((item) => item.code));
-  const custom = (Array.isArray(rows) ? rows : [])
-    .map(serializeType)
-    .filter((item) => item.code && item.label && item.isActive !== false && !seenCodes.has(item.code));
-  return [...standard, ...custom];
+  return (Array.isArray(rows) ? rows : []).map(serializeType).filter(item => item.code && item.label);
+}
+
+function availableEventTypes(rows) {
+  // A persisted row overrides its built-in default, including inactive tombstones.
+  const byCode = new Map(rows.map(item => [item.code,item]));
+  const result = STANDARD_TYPES.map(item => byCode.get(item.code) || item);
+  const standardCodes = new Set(STANDARD_TYPES.map(item => item.code));
+  return [...result, ...rows.filter(item => !standardCodes.has(item.code))]
+    .filter(item => item.isActive !== false);
+}
+
+export async function listEventTypes({ force = true } = {}) {
+  return availableEventTypes(await readEventTypeRows({ force }));
 }
 
 export async function listEventComponentCategories({ force = false } = {}) {
@@ -665,46 +673,75 @@ function labelKey(value) {
   return text(value, 80).toLocaleLowerCase().replace(/\s+/g, " ").trim();
 }
 
+function eventTypeError(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
+
 export async function createEventTypeOption(label) {
   const cleanLabel = text(label, 80);
-  if (!cleanLabel) {
-    const error = new Error("Event type name is required.");
-    error.status = 400;
-    throw error;
-  }
-  const existing = await listEventTypes({ force: true });
-  const same = existing.find((item) => labelKey(item.label) === labelKey(cleanLabel));
+  if (!cleanLabel) throw eventTypeError("Event type name is required.");
+  const rows = await readEventTypeRows({ force: true });
+  const existing = availableEventTypes(rows);
+  const same = existing.find(item => labelKey(item.label) === labelKey(cleanLabel));
   if (same) return same;
-  const used = new Set(existing.map((item) => item.code).filter(Boolean));
+  // Never reuse a retired code: historic events still reference it.
+  const used = new Set([...rows, ...STANDARD_TYPES].map(item => item.code));
   const row = await insert(typesTable(), { code: customCode(cleanLabel, "event_type", used), label: cleanLabel, is_active: true });
   clearEventsCache();
   const saved = serializeType(row || {});
-  if (!saved.code || !saved.label) {
-    const error = new Error("Event type could not be saved.");
-    error.status = 500;
-    throw error;
-  }
+  if (!saved.code || !saved.label) throw eventTypeError("Event type could not be saved.", 500);
   return saved;
 }
 
-async function resolveEventType(body = {}) {
-  const requested = normalizeType(body?.eventType || body?.event_type);
-  if (EVENT_TYPES.has(requested)) {
-    const customLabel = text(body?.eventTypeCustom || body?.event_type_custom, 80);
-    if (requested === "other" && customLabel) {
-      const custom = await createEventTypeOption(customLabel);
-      return { code: custom.code, label: custom.label };
+export async function changeEventTypeOption({ code, label, expectedLabel, remove = false }) {
+  const requested = typeCode(code);
+  if (requested !== code || requested === "other" || normalizeType(requested) !== requested)
+    throw eventTypeError("Invalid event type.");
+  const rows = await readEventTypeRows({ force: true });
+  const current = availableEventTypes(rows).find(item => item.code === requested);
+  if (!current || current.label !== expectedLabel)
+    throw eventTypeError("The event type changed. Reopen the list and try again.", 409);
+  const cleanLabel = remove ? current.label : text(label, 80);
+  if (!cleanLabel) throw eventTypeError("Event type name is required.");
+  if (!remove && availableEventTypes(rows).some(item => item.code !== requested && labelKey(item.label) === labelKey(cleanLabel)))
+    throw eventTypeError("An event type with this name already exists.", 409);
+  const stored = rows.find(item => item.code === requested);
+  const patch = { label: cleanLabel, is_active: !remove };
+  // Keep immutable codes and never alter existing event rows. Built-in types
+  // initially have no DB row; persisting an override also persists deletion.
+  if (!stored) {
+    try { await insert(typesTable(), { code: requested, ...patch }); }
+    catch (error) {
+      if (/23505|duplicate|unique/i.test(String(error?.details || error?.message)))
+        throw eventTypeError("The event type changed. Reopen the list and try again.", 409);
+      throw error;
     }
-    return { code: requested, label: null };
+  } else {
+    const params = new URLSearchParams({ code: `eq.${requested}`, label: `eq.${stored.label}`, is_active: "eq.true" });
+    const changed = await supabaseRequest(`/${encodeURIComponent(typesTable())}?${params}`, {
+      method:"PATCH", headers:{Prefer:"return=representation"}, body:patch, attempts:1,
+    });
+    if (!Array.isArray(changed) || !changed[0]) throw eventTypeError("The event type changed. Reopen the list and try again.", 409);
+  }
+  clearEventsCache();
+  return { code:requested, label:cleanLabel, isCustom:/^custom_/.test(requested), isActive:!remove };
+}
+
+async function resolveEventType(body = {}, existing = null) {
+  const raw = text(body?.eventType || body?.event_type, 72);
+  const requested = normalizeType(raw);
+  if (raw !== requested) throw eventTypeError("Choose an existing event type.");
+  // An unrelated edit must retain the exact historical category, including a
+  // category removed from the picker after this event was created.
+  if (existing && requested === normalizeType(existing.event_type)) {
+    return { code:requested, label:text(existing.event_type_custom,80) || null };
   }
   const options = await listEventTypes({ force: true });
-  const matched = options.find((item) => item.code === requested && item.isCustom);
-  if (!matched) {
-    const error = new Error("The selected event type is not available. Please select an existing type or add a new one under Other.");
-    error.status = 400;
-    throw error;
-  }
-  return { code: matched.code, label: matched.label };
+  const matched = options.find(item => item.code === requested);
+  if (!matched) throw eventTypeError("The selected event type is no longer available. Select another type.");
+  const original = STANDARD_TYPES.find(item => item.code === requested);
+  // Capture renamed built-ins and custom labels on the event for historical PDFs.
+  return { code:matched.code, label:original?.label === matched.label ? null : matched.label };
 }
 
 export async function createEventComponentCategoryOption(label) {
@@ -809,7 +846,7 @@ function workingCost(projects = [], marketingMaterials = [], venueRequirements =
   return roundMoney(projectCost + componentCost);
 }
 
-async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allowDeferred = false } = {}) {
+async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allowDeferred = false, existing = null } = {}) {
   const startDate = eventDateTime(body?.eventStartDate || body?.event_start_date);
   const endDate = eventDateTime(body?.eventEndDate || body?.event_end_date);
   if (!startDate) {
@@ -855,7 +892,7 @@ async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allow
     error.status = 400;
     throw error;
   }
-  const eventType = await resolveEventType(body);
+  const eventType = await resolveEventType(body, existing);
   const projects = normalizeProjects(basicOnly ? [] : body?.projects);
   const marketingMaterials = await resolveComponentRows(basicOnly ? [] : body?.marketingMaterials || body?.marketing_materials, "marketing_material");
   const venueRequirements = await resolveComponentRows(basicOnly ? [] : body?.venueRequirements || body?.venue_requirements, "venue_equipment");
@@ -928,7 +965,7 @@ export async function updateEventRequest(id, body = {}, account = {}) {
   const unmanaged = requested.filter(item => !managed.some(station =>
     station.componentId === item?.componentId || station.title?.toLowerCase() === String(item?.title || "").trim().toLowerCase()))
     .map(item => ({ ...item, plannedStation: false }));
-  const patch = await eventWriteRow({ ...body, projects: [...managed, ...unmanaged] }, account, { allowDeferred: eventTransportDeferred(existing) });
+  const patch = await eventWriteRow({ ...body, projects: [...managed, ...unmanaged] }, account, { allowDeferred: eventTransportDeferred(existing), existing });
   delete patch.status;
   delete patch.requester_name;
   delete patch.created_by_user_id;
