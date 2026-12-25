@@ -18,12 +18,12 @@ const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Event invitation · Operations Hub</title>
 <link rel="stylesheet" href="/next/css/event-staffing-invite-public-v1.css">
-<script src="/next/event-day-invitation-client-v1.js" defer></script></head>
+<script src="/next/event-day-invitation-client-v1.js?v=role-details-20261225" defer></script></head>
 <body><main aria-labelledby="event-title">
 <header>OPERATIONS HUB</header><section>
 <p class="kicker">EVENT INVITATION</p><h1 id="event-title">Event invitation</h1>
 <p id="state" role="status" aria-live="polite">Loading your invitation…</p>
-<div id="details" hidden><div class="shift"><strong id="date"></strong><p id="place"></p><p id="schedule"></p>
+<div id="details" hidden><div class="shift"><strong id="date"></strong><p id="place"></p><p id="schedule"></p><p id="role" hidden></p>
 <p><a id="location" rel="noopener noreferrer" target="_blank" hidden>Open map</a></p></div>
 <h2>Stations</h2><ul id="stations"></ul><h2>Agenda · Cairo time</h2><ul id="agenda"></ul></div>
 <div class="actions" id="actions" hidden><button type="button" id="decline">Decline invitation</button><button type="button" id="accept">Accept invitation</button></div>
@@ -59,7 +59,7 @@ export async function POST(request) {
   if (!validInviteToken(body?.token) || ![null, "accepted", "declined"].includes(body?.reply)) return json({ ok: false }, 400);
   const hash = hashDayInvitation(body.token);
   try {
-    const read = reply => rpc("erp_event_day_invite_reply_v1",{p_hash:hash,p_reply:reply},{attempts:1});
+    const read = reply => rpc("erp_event_day_invite_reply_v2",{p_hash:hash,p_reply:reply},{attempts:1});
     const row = await read(null);
     if (!row) return json({ok:false},404);
     const event = await getEvent(row.eventId);
@@ -67,6 +67,6 @@ export async function POST(request) {
     const details = await readDayInvitationDetails(event,row.day);
     const result = body.reply ? await read(body.reply) : row;
     if(!result) return json({ok:false},404);
-    return json({ok:true,reply:result.reply,details});
+    return json({ok:true,reply:result.reply,details:{...details,roleLabel:row.roleLabel || null}});
   } catch { return json({ok:false},503); }
 }

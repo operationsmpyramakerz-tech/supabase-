@@ -47,8 +47,8 @@ export function eligibleDayInviteRecipients(directory, history) {
 }
 
 export function dayInviteEmail(details, recipient, url) {
-  const subject = `Event invitation: ${details.name} · ${details.day}`;
-  const lead = `Can you join ${details.name} on ${details.day}?`;
+  const subject = `Event invitation: ${details.name} · ${details.day}${details.roleLabel ? " · "+details.roleLabel : ""}`;
+  const lead = `Can you join ${details.name} on ${details.day}${details.roleLabel ? " as part of the "+details.roleLabel+" team" : ""}?`;
   const site = [details.school,details.governorate].filter(Boolean).join(" · ");
   const window = details.starts ? `Event schedule: ${details.starts}${details.ends ? " – "+details.ends : ""} (Cairo)` : "";
   const instruction = "Open your personal invitation to see the stations and agenda, and accept or decline. Accepting confirms your availability, not a station assignment.";

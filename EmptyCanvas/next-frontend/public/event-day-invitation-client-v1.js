@@ -31,6 +31,7 @@
       byId("date").textContent=d.day;
       byId("place").textContent=[d.school,d.governorate].filter(Boolean).join(" · ");
       byId("schedule").textContent=[d.starts,d.ends].filter(Boolean).join(" – ");
+      const role=byId("role"); if(role) { role.hidden=!d.roleLabel; role.textContent=d.roleLabel ? "Role: "+d.roleLabel : ""; }
       const map=byId("location"); map.hidden=!d.mapUrl; if(d.mapUrl) map.href=d.mapUrl;
       list("stations",d.stations,"No stations listed yet.");
       list("agenda",d.slots.map(slot=>[`${slot.start}–${slot.end}`,slot.label,...slot.stations].filter(Boolean).join(" · ")),"No agenda items for this day yet.");

@@ -1,7 +1,33 @@
-.plan { display: grid; gap: 8px; min-width: 0; }
-.heading, .list li { display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
-.heading h4, .list p, .note { margin: 0; }
-.list p, .note { color: var(--staff-muted, #586174); font-size: .75rem; }
-.list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.list li { padding: 7px 9px; background: var(--staff-soft, #f5f6f8); border-radius: 10px; }
-.list li > div { min-width: 0; overflow-wrap: anywhere; }
+.plan{display:grid;gap:10px;min-width:0}
+.heading,.detailHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.heading{flex-wrap:wrap}.heading h4,.detailHeading h4{margin:0}
+.detailHeading h4{flex:1;min-width:0;overflow-wrap:anywhere}
+.note{margin:0;color:var(--staff-muted,#586174);font-size:.75rem}
+.list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.plan button.roleCard,.plan button.pickButton,.plan button.option{width:100%;display:flex;align-items:center;gap:9px;min-width:0;text-align:left;background:var(--staff-card,#fff);border:1px solid var(--staff-line,#e4e6eb);border-radius:13px;padding:10px;color:var(--staff-ink,#151515);cursor:pointer}
+.plan button.roleCard:active,.plan button.option:active{background:var(--staff-soft,#f6f7f9)}
+.roleIcon{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:11px;background:#fff2dd;color:#151515}
+.plan .roleIcon svg{width:19px;height:19px}
+.cardName{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+.cardName strong{font-size:.92rem}.cardName small{font-size:.7rem;color:var(--staff-muted,#586174);font-weight:500}
+.cardCost{flex:0 1 auto;display:flex;align-items:center;gap:3px;min-width:0;font-size:.74rem;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.plan .cardCost svg,.plan .pickButton>svg,.plan .option>svg{width:16px;height:16px;flex:none}
+.plan button.back{display:grid;place-items:center;flex:0 0 36px;height:36px;padding:0;background:transparent;border:1px solid var(--staff-line,#e4e6eb);border-radius:50%}
+.plan .back svg{width:18px;height:18px}
+.total{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#202124;color:white;padding:12px;border-radius:11px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.total span{font-size:.75rem}.total strong{font-size:.9rem;text-align:right}
+.metrics,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+.metrics>div{display:grid;gap:4px;background:var(--staff-soft,#f3f4f6);border-radius:11px;padding:10px;min-width:0;overflow-wrap:anywhere}.metrics dt,.field>span{font-size:.75rem;color:var(--staff-muted,#586174);font-weight:700}.metrics dd{margin:0;font-size:.95rem;font-weight:800}
+.fields label{min-width:0}.fields input{width:100%;min-width:0;box-sizing:border-box}
+.field,.picker{display:grid;gap:6px;min-width:0}
+.plan button.pickButton strong,.plan button.option strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.menu{display:grid;gap:7px;padding:9px;background:var(--staff-card,#fff);border:1px solid var(--staff-line,#dddfe3);border-radius:15px;box-shadow:0 8px 25px #00000015;animation:roleMenuIn .14s ease-out}
+.search{display:flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid #e1e3e7;border-radius:10px;background:var(--staff-soft,#f5f6f8)}
+.plan .search svg{width:18px;height:18px;flex:none}.plan .search input{border:0;background:transparent;flex:1;min-width:0;padding:3px;box-shadow:none}
+.options{display:grid;gap:4px;max-height:220px;overflow:auto;overscroll-behavior:contain}
+.plan button.option{padding:6px;border:0;border-radius:9px}.plan button.option[aria-pressed=true]{background:#fff2dd;color:#b64c00}
+.plan button.newRole{display:flex;align-items:center;justify-content:center;gap:7px;background:#202124;color:white;border-radius:10px;min-height:40px}
+.plan .newRole svg{width:18px;height:18px}
+@keyframes roleMenuIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.menu{animation:none}}
+@media(max-width:360px){.roleIcon{flex-basis:29px;height:29px}.plan button.roleCard{gap:5px;padding:7px}.cardCost{font-size:.65rem}.fields{grid-template-columns:1fr}}

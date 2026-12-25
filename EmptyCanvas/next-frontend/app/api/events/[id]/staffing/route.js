@@ -19,7 +19,7 @@ const PAGES = ["Event Calendar"];
 const errorStatus = { "22023": 400, "23514": 409, "23P01": 409, P0002: 404, "22P02": 400 };
 const json = (body, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const error = (message, status) => json({ ok: false, error: message }, status);
-const missingSchema = err => ["42P01","42883","PGRST202","PGRST205"].includes(err?.details?.code || err?.code);
+const missingSchema = err => ["42P01","42703","42883","PGRST202","PGRST204","PGRST205"].includes(err?.details?.code || err?.code);
 const inviteActions = ["invite-review", "invite-send"];
 const shiftActions = ["shift-target", "shift-replace"];
 const planActions = ["station-plan", "general-team-plan", "station-add"];
@@ -29,12 +29,18 @@ const publicationActions = ["portal-preview", "portal-publish"];
 const dailyPlanAction = "daily-plan";
 
 async function readDailyPlan(eventId, day) {
+  const scope={event_id:`eq.${eventId}`,duty_date:`eq.${day}`};
+  let costReady=true;
   const [needs, roles] = await Promise.all([
-    select("erp_event_staffing_needs", { event_id: `eq.${eventId}`, duty_date: `eq.${day}`, select: "role,needed" }),
+    select("erp_event_staffing_needs", {...scope,select:"role,needed,unit_cost"}).catch(async err=>{
+      if (!["42703","PGRST204"].includes(err?.details?.code || err?.code)) throw err;
+      costReady=false;
+      return (await select("erp_event_staffing_needs",{...scope,select:"role,needed"})).map(row=>({...row,unit_cost:null}));
+    }),
     select("erp_event_staffing_daily_roles", { event_id: `eq.${eventId}`, select: "id,label", order: "label.asc,id.asc", limit: "50" })
       .catch(err => { if (missingSchema(err)) return null; throw err; }),
   ]);
-  return { needs, dailyRoles: roles || [], dailyRolesReady: roles !== null };
+  return { needs, dailyRoles: roles || [], dailyRolesReady: roles !== null, costReady };
 }
 
 async function readPortal(eventId, day, editable) {
@@ -183,16 +189,20 @@ async function handle(request, params, write = false) {
         && (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site"))
         return error("Invalid staffing request.", 400);
       if (body.action === dailyPlanAction) {
-        const { role, label, needed, expected } = body.payload || {};
+        const { role, label, needed, expected, unitCost, expectedCost } = body.payload || {};
+        const validCost = v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1000000 && Math.abs(v * 100 - Math.round(v * 100)) < 0.00001;
+        if ((needed > 0 && !validCost(unitCost)) || (expectedCost !== null && !validCost(expectedCost)))
+          return error("Enter a valid cost per person (EGP).", 400);
         if (!Number.isInteger(needed) || needed < 0 || needed > 100 ||
           (expected !== null && (!Number.isInteger(expected) || expected < 0 || expected > 100)) ||
           !(typeof role === "string" && role.length <= 42 && label === null ||
             role === null && typeof label === "string" && label.length <= 48)) {
           return error("Pick a role and enter a whole number from 0 to 100.", 400);
         }
-        await rpc("erp_event_staffing_daily_plan_v1", {
+        await rpc("erp_event_staffing_daily_plan_v2", {
           p_event: event.id, p_day: day, p_role: role, p_label: label,
           p_needed: needed, p_expected: expected, p_actor: actor,
+          p_unit_cost: needed > 0 ? unitCost : null, p_expected_cost: expectedCost,
         }, { attempts: 1 });
         return json({ ok: true, ...await readDailyPlan(event.id, day) });
       }
@@ -283,7 +293,7 @@ async function handle(request, params, write = false) {
     if (wholeEvent && [403, 404, 503].includes(err?.status)) return error(err.message, err.status);
     if (planActions.includes(body?.action) && Number(err?.status) >= 400 && Number(err?.status) < 500 && !missingSchema(err) && !Object.hasOwn(errorStatus, code)) return error(err.message, err.status);
     if (Object.hasOwn(errorStatus, code)) return error(err.message, errorStatus[code]);
-    if (missingSchema(err) && body?.action === dailyPlanAction) return error("Apply the Daily Staffing SQL update first.", 503);
+    if (missingSchema(err) && body?.action === dailyPlanAction) return error("Apply the Staffing Role Costs SQL update first.", 503);
     if (missingSchema(err) && planActions.includes(body?.action)) return error("Apply the Event Station Planning SQL update first.", 503);
     if (missingSchema(err) && publicationActions.includes(body?.action)) return error("Apply the Event Team Publication Review SQL update first.", 503);
     if (missingSchema(err)) return error(Object.hasOwn(portalActions, body?.action) ? "Run the Event Team Member Portal SQL update first." : inviteActions.includes(body?.action) ? "Run the Staffing Invitations SQL update first." : shiftActions.includes(body?.action) ? "Run the Shift Coverage SQL update first." : "Staffing setup is required. Run the Staffing SQL update first.", 503);

@@ -19,6 +19,7 @@ export default function EventStaffingPanel({event,initialDay="",showGeneralTeam=
   const [plan,setPlan]=useState(null);
   const [busy,setBusy]=useState(false);
   const [sending,setSending]=useState(false);
+  const [selectedRole,setSelectedRole]=useState(null);
   const [error,setError]=useState("");
   const [version,refresh]=useState(0);
   const route=`/next/api/events/${encodeURIComponent(event.id)}`;
@@ -54,13 +55,17 @@ export default function EventStaffingPanel({event,initialDay="",showGeneralTeam=
   return <section className="event-staffing event-staffing--daily" aria-label="Event staffing">
     <div className="event-staffing-top"><h3>Daily staffing</h3>
       <input type="date" aria-label="Event day" min={from} max={to} value={day} disabled={busy || sending}
-        onChange={e=>{const next=e.target.value;if(next && next>=from && next<=to){setError("");setDay(next);}}}/></div>
+        onChange={e=>{const next=e.target.value;if(next && next>=from && next<=to){setError("");setSelectedRole(null);setDay(next);}}}/></div>
     {error && <div className="event-staffing-error" role="alert">{error} <button type="button" onClick={()=>{setError("");refresh(n=>n+1);}}>Refresh</button></div>}
-    <EventDayInvitations key={"invites:"+day} endpoint={`${route}/day-invitations`} day={day} onSending={setSending}
-      dailyPlan={data ? <EventStaffingDailyPlan data={data} busy={busy || sending} save={save} />
-        : !error && <p className="event-staffing-loading" role="status">Loading daily requirements…</p>} />
-    {generalCoverage.error && <div className="event-staffing-error" role="alert">Could not load General Team. <button type="button" onClick={generalCoverage.refresh}>Retry</button></div>}
-    {generalRoles.length > 0 && <section className="event-staffing-general" aria-label="General Team">
+    {data ? <div className="event-staffing-actions-card">
+      <EventStaffingDailyPlan key={day} data={data} busy={busy || sending} save={save} selectedRole={selectedRole} onSelect={setSelectedRole}/>
+    </div> : !error && <p className="event-staffing-loading" role="status">Loading daily requirements…</p>}
+    {data && data.costReady && selectedRole && data.needs.some(row=>row.role===selectedRole && row.needed>0) &&
+      <EventDayInvitations key={day+":"+selectedRole} endpoint={`${route}/day-invitations`} day={day} role={selectedRole} onSending={setSending}/>}
+    {data && !selectedRole &&
+      <EventDayInvitations key={day+":legacy"} endpoint={`${route}/day-invitations`} day={day} legacyOnly onSending={setSending}/>}
+    {!selectedRole && generalCoverage.error && <div className="event-staffing-error" role="alert">Could not load General Team. <button type="button" onClick={generalCoverage.refresh}>Retry</button></div>}
+    {!selectedRole && generalRoles.length > 0 && <section className="event-staffing-general" aria-label="General Team">
       <h4><EventIcon name="user" /> General Team</h4>
       <ul>{generalRoles.map(({role,confirmed,required}) => <li key={role}>
         <strong>{roleLabels.get(role) || role}</strong>

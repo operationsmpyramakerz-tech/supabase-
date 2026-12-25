@@ -18,8 +18,8 @@ async function request(url,options) {
   return body;
 }
 
-export default function EventDayInvitations({endpoint,day,onSending,dailyPlan}) {
-  const url=`${endpoint}?day=${encodeURIComponent(day)}`;
+export default function EventDayInvitations({endpoint,day,onSending,role=null,legacyOnly=false}) {
+  const url=`${endpoint}?day=${encodeURIComponent(day)}${role ? "&role="+encodeURIComponent(role) : ""}`;
   const [data,setData]=useState(null);
   const [directory,setDirectory]=useState(null);
   const [selection,setSelection]=useState(new Set());
@@ -72,7 +72,7 @@ export default function EventDayInvitations({endpoint,day,onSending,dailyPlan}) 
         if(!mounted.current) return;
         setNotice(`Sending… ${checked} of ${review.recipients.length} checked. Keep this page open.`);
         const result=await request(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({day,memberId:row.id,email:row.email,revision:review.revision})});
+          body:JSON.stringify({day,role,memberId:row.id,email:row.email,revision:review.revision})});
         checked++;
         if(result.delivery==="sent") sent++;
         else if(result.delivery==="skipped") skipped++;
@@ -88,9 +88,9 @@ export default function EventDayInvitations({endpoint,day,onSending,dailyPlan}) 
     }
   }
 
+  if(legacyOnly && (!data || !history.length)) return null;
   return <>
-    <div className="event-staffing-actions-card">
-      {dailyPlan}
+    {!legacyOnly && <div className="event-staffing-actions-card">
       <section className={styles.invites} aria-label="Event invitations">
         <header className={styles.heading}>
           <h4 className="event-staffing-row-title"><EventIcon name="mail" />Invitations</h4>
@@ -132,9 +132,9 @@ export default function EventDayInvitations({endpoint,day,onSending,dailyPlan}) 
           </div>
         </div>}
       </section>
-    </div>
+    </div>}
     <section className={styles.card} aria-label="Invitation responses">
-      <div className={styles.heading}><h4>Responses</h4>
+      <div className={styles.heading}><h4>{legacyOnly?"Existing day invitations":"Responses"}</h4>
         <button type="button" disabled={sending} onClick={()=>{setError("");refresh();}} aria-label="Refresh responses" title="Refresh responses" className={styles.refresh}><EventIcon name="refresh-cw" /></button></div>
       {data ? <>
         <dl className={styles.counts}>{Object.entries(counts).slice(0,3).map(([status,n])=><div key={status} data-tone={responseTone(status)}><dt>{status}</dt><dd>{n}</dd></div>)}</dl>
@@ -154,7 +154,7 @@ export default function EventDayInvitations({endpoint,day,onSending,dailyPlan}) 
                 </li>;
               })}
           </ul>
-        </> : null}
+        </> : <p>No invitations yet.</p>}
       </> : !error && <p role="status">Loading responses…</p>}
     </section>
   </>;

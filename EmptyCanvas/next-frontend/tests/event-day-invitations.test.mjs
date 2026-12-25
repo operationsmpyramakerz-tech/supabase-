@@ -44,11 +44,11 @@ test("day invite route requires an explicit, current review and sends to only th
   const event={id:eventId,eventName:"Synthetic event",eventStartDate:day,eventEndDate:day,status:"submitted"};
   const details=dayInviteDetails(event,day,{slots:[]});
   const sent=[],marks=[],issued=[];
-  let writable=true,verifyScope=true,mailConfigured=true;
+  let writable=true,verifyScope=true,mailConfigured=true,history=[];
   const {randomBytes,createHash}=await import("node:crypto");
   const hash=value=>createHash("sha256").update(value).digest("hex");
   globalThis.__dayInviteTest={
-    ...pure,randomBytes,
+    ...pure,randomBytes,STAFFING_ROLES:[{id:"instructor",label:"Instructors"},{id:"usher",label:"Ushers"}],
     getDirectAccountGate:async()=>gate,
     directPageMutationAccess:()=>writable,
     featureGate:g=>g,
@@ -60,13 +60,14 @@ test("day invite route requires an explicit, current review and sends to only th
       if(table==="erp_event_day_invites") {
         assert.equal(query.event_id,`eq.${eventId}`);
         assert.equal(query.duty_date,`eq.${day}`);
-        return [];
+        return history;
       }
+      if(table==="erp_event_staffing_needs") return query.role==="eq.instructor" ? [{role:"instructor"}] : [];
       assert.equal(query.is_active,"eq.true");
       return team;
     },
     rpc:async(name,args)=>{
-      if(name.endsWith("issue_v1")) {
+      if(name.endsWith("issue_v2")) {
         if(args.p_email!=="first@example.test") throw Object.assign(new Error(),{code:"23514"});
         if(issued.some(row=>row.p_member===args.p_member) && marks.at(-1)!=="not_sent") return false;
         issued.push(args);
@@ -114,5 +115,24 @@ test("day invite route requires an explicit, current review and sends to only th
     assert.equal(issued.at(-1).p_hash,hash(token));
     assert.equal((await (await send()).json()).delivery,"skipped");
     assert.equal(sent.length,1);
+    history=[{member_id:team[0].id,email:"first@example.test",delivery:"sent",reply:"accepted",role_key:"usher"},
+      {member_id:team[3].id,email:"second@example.test",delivery:"not_sent",reply:"pending",role_key:null}];
+    const rolePreview=await (await handler.GET(new Request(`${base}?day=${day}&role=instructor&directory=1`),context)).json();
+    assert.equal(rolePreview.history.length,0);
+    assert.equal(rolePreview.recipients.length,1);
+    assert.equal(rolePreview.recipients[0].id,team[3].id);
+    assert.equal(rolePreview.details.roleLabel,"Instructors");
+    const legacy=await (await handler.GET(new Request(`${base}?day=${day}`),context)).json();
+    assert.equal(legacy.history.length,1);
+    assert.equal(legacy.history[0].role_key,null);
+    assert.equal((await handler.GET(new Request(`${base}?day=${day}&role=usher`),context)).status,409);
+    assert.equal((await send({role:"instructor",revision:preview.revision})).status,409);
+    // Existing one-person-per-day protection remains; a new role-aware invite records the role.
+    issued.length=0;history=[];
+    assert.equal((await (await send({role:"instructor",revision:rolePreview.revision})).json()).delivery,"sent");
+    assert.equal(issued.at(-1).p_role,"instructor");
+    assert.equal(issued.at(-1).p_role_label,"Instructors");
+    assert.match(sent.at(-1).subject,/Instructors/);
+    assert.doesNotMatch(sent.at(-1).text,/unit_cost|EGP/);
   } finally { delete globalThis.__dayInviteTest; }
 });
