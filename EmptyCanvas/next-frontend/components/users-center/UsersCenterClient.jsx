@@ -340,7 +340,7 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
   // Creation belongs to the page, not to the current list/filter. Keep each
   // action independently permission-gated and avoid interrupting bulk selection.
   const addOptions = [
-    ...(access.memberCreate ? [{ key: "member", label: "Add Member", icon: "user" }] : []),
+    ...(access.memberCreate ? [{ key: "member", label: "Add Member", icon: "user-plus" }] : []),
     ...(access.departmentCreate ? [{ key: "department", label: "Add Department", icon: "building" }] : []),
   ];
   function openDockCreation(key) {
@@ -481,7 +481,7 @@ export default function UsersCenterClient({ account, initialDirectory, initialSi
     <Toast value={toast} onClose={() => setToast(null)}/>
     <ActionLoadingModal state={memberDetailLoading ? { open: true, status: "loading", title: "Loading team member", message: "Loading the full account record…" } : null} zIndex={12040}/>
     {bootstrapWarnings.length ? <div className="ua-error">Some optional Users Center data loaded after the page opened. Refresh the page if a section looks incomplete.</div> : null}
-    {!selectionMode && addOptions.length > 0 ? <EventsAddDock actionOptions={addOptions} actionLabel="Add" onCreate={openDockCreation}/> : null}
+    {!selectionMode && addOptions.length > 0 ? <EventsAddDock actionOptions={addOptions} actionLabel="Add" actionPresentation="circles" onCreate={openDockCreation}/> : null}
     {!selectedDepartment ? <>
       {canManageApprovalWorkflows ? <PageApprovalWorkflows/> : null}
       <div className="ua-directory-metrics" aria-label="Users Center overview">

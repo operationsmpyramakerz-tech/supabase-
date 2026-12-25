@@ -6,8 +6,9 @@ import EventIcon from "./EventIcon";
 
 // Keep the existing authorized navigation list intact. The separate creation
 // rail is a portal into the real dock, mounted by the authorized page.
-export default function EventsAddDock({ onCreate, canConfirm, canCreatePending = true, memberOptions, componentOptions, singleActionLabel, actionOptions, actionLabel = "Add" }) {
+export default function EventsAddDock({ onCreate, canConfirm, canCreatePending = true, memberOptions, componentOptions, singleActionLabel, actionOptions, actionLabel = "Add", actionPresentation = "list" }) {
   const isAction = Array.isArray(actionOptions);
+  const isCircularAction = isAction && actionPresentation === "circles";
   const isComponent = Array.isArray(componentOptions);
   const isMember = Array.isArray(memberOptions);
   const noun = isComponent ? "component" : isMember ? "member" : "event";
@@ -103,12 +104,12 @@ export default function EventsAddDock({ onCreate, canConfirm, canCreatePending =
   };
 
   const panel = singleActionLabel ? null : (
-    <div className={`events-add-menu${isComponent ? " events-add-menu--components" : ""}`} id={panelId} role="group" aria-label={isAction ? actionLabel : isComponent ? "Add component type" : isMember ? "Add member role" : "Add event type"}
+    <div className={`events-add-menu${isComponent ? " events-add-menu--components" : ""}${isCircularAction ? " events-add-menu--circles" : ""}`} id={panelId} role="group" aria-label={isAction ? actionLabel : isComponent ? "Add component type" : isMember ? "Add member role" : "Add event type"}
       data-open={open} aria-hidden={!open} inert={!open}>
       {isAction ? actionOptions.map(({ key, label, icon }) => (
-        <button type="button" key={key} className="events-add-menu__choice" onClick={() => choose(key)}>
+        <button type="button" key={key} className="events-add-menu__choice" aria-label={label} title={isCircularAction ? label : undefined} onClick={() => choose(key)}>
           <span className="events-add-menu__icon"><EventIcon name={icon} /></span>
-          <strong>{label}</strong>
+          {!isCircularAction ? <strong>{label}</strong> : null}
         </button>
       )) : isComponent ? componentOptions.map(({ key, label, icon }) => (
         <button type="button" key={key} className="events-add-menu__choice" onClick={() => choose(key)}>

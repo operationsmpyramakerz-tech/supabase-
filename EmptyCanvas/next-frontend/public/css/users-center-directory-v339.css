@@ -1873,3 +1873,101 @@ body.user-access-page:has(.events-add-dock > .events-add-menu[data-open="true"])
     transition: none;
   }
 }
+
+/* Approved Users Center float menu. Only this actionPresentation="circles"
+   variant changes: two individual dark circles, no labels/panel/bridges.
+   The 56px diameter is proportional to the original 46px orange Add accent.
+   The whole stack is centered on the right rail, never on its viewport edge. */
+body.user-access-page :is(.events-add-dock, .events-add-inline) > .events-add-menu--circles {
+  --ua-add-circle-radius: 28px;
+  --ua-add-circle-gap: 38px;
+  --ua-add-circle-bottom: 60px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  width: calc(var(--ua-add-circle-radius) * 2);
+  min-width: 0;
+  gap: var(--ua-add-circle-gap);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  pointer-events: none;
+}
+body.user-access-page .events-add-dock > .events-add-menu--circles {
+  top: auto;
+  left: calc(50% - var(--ua-add-circle-radius));
+  right: auto;
+  bottom: calc(100% + var(--ua-add-circle-bottom));
+  transform-origin: bottom center;
+}
+body.user-access-page :is(.events-add-dock, .events-add-inline) > .events-add-menu--circles[data-open="true"] {
+  pointer-events: none;
+}
+body.user-access-page .events-add-menu--circles > .events-add-menu__choice {
+  appearance: none;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: calc(var(--ua-add-circle-radius) * 2);
+  height: calc(var(--ua-add-circle-radius) * 2);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #24272d;
+  color: #fff;
+  box-shadow: 0 5px 13px rgba(15, 23, 42, .28);
+  transition: background .16s ease, transform .16s ease;
+  pointer-events: none;
+}
+body.user-access-page .events-add-menu--circles[data-open="true"] > .events-add-menu__choice {
+  pointer-events: auto;
+}
+body.user-access-page .events-add-menu--circles > .events-add-menu__choice:is(:hover,:focus-visible) {
+  background: #15171b;
+}
+body.user-access-page .events-add-menu--circles > .events-add-menu__choice:active {
+  transform: scale(.94);
+}
+body.user-access-page .events-add-menu--circles .events-add-menu__icon {
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  pointer-events: none;
+}
+body.user-access-page .events-add-menu--circles .events-add-menu__icon svg {
+  width: 25px !important;
+  height: 25px !important;
+  color: #fff;
+  stroke: currentColor;
+}
+body.user-access-page .ua-directory-v339 > .events-add-inline > .events-add-menu--circles {
+  --ua-add-circle-gap: 12px;
+  flex-direction: column;
+  transform-origin: top center;
+}
+@media (min-width: 769px) {
+  body.user-access-page :is(.events-add-dock, .events-add-inline) > .events-add-menu--circles {
+    --ua-add-circle-radius: 30px;
+  }
+}
+@media (max-height: 500px) {
+  body.user-access-page .events-add-dock > .events-add-menu--circles {
+    --ua-add-circle-gap: 12px;
+    --ua-add-circle-bottom: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.user-access-page .events-add-menu--circles > .events-add-menu__choice {
+    transition: none !important;
+  }
+}

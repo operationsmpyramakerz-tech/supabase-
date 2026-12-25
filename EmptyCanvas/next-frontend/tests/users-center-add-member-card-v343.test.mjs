@@ -34,7 +34,7 @@ test("each creation permission exposes exactly its own option, and no permission
     const {addOptions} = optionsAndClick({memberCreate,departmentCreate});
     assert.deepEqual(Array.from(addOptions, option => option.key), expected);
   }
-  assert.match(client, /!selectionMode && addOptions.length > 0 \? <EventsAddDock actionOptions=\{addOptions\} actionLabel="Add" onCreate=\{openDockCreation\}/);
+  assert.match(client, /!selectionMode && addOptions.length > 0 \? <EventsAddDock actionOptions=\{addOptions\} actionLabel="Add" actionPresentation="circles" onCreate=\{openDockCreation\}/);
 });
 test("member and department options call existing protected creation handlers", () => {
   const both = optionsAndClick({memberCreate:true,departmentCreate:true});
@@ -72,4 +72,29 @@ test("event creation and existing variants retain their existing handlers",()=>{
   assert.match(dock,/disabled=\{!canCreatePending\}/);
   assert.match(dock,/choose\("confirmed"\)/);
   assert.match(dock,/choose\("pending"\)/);
+});
+
+test("only the Users Center requests the circular icon-only presentation", () => {
+  assert.match(client, /actionPresentation="circles"/);
+  assert.match(client, /label: "Add Member", icon: "user-plus"/);
+  assert.match(client, /label: "Add Department", icon: "building"/);
+  assert.match(dock, /actionPresentation = "list"/);
+  assert.match(dock, /isAction && actionPresentation === "circles"/);
+  assert.match(dock, /aria-label=\{label\} title=\{isCircularAction \? label : undefined\}/);
+  assert.match(dock, /!isCircularAction \? <strong>\{label\}<\/strong> : null/);
+  assert.match(read("components/events/EventIcon.jsx"), /"user-plus":/);
+  assert.match(page, /users-dock-v1-circles/);
+});
+test("floating circles are equal, centered, separate, and do not intercept outside taps", () => {
+  const styles = css.slice(css.indexOf("/* Approved Users Center float menu."));
+  assert.match(styles, /--ua-add-circle-radius: 28px/);
+  assert.match(styles, /left: calc\(50% - var\(--ua-add-circle-radius\)\)/);
+  assert.match(styles, /flex-direction: column-reverse/);
+  assert.match(styles, /gap: var\(--ua-add-circle-gap\)/);
+  assert.match(styles, /width: calc\(var\(--ua-add-circle-radius\) \* 2\)/);
+  assert.match(styles, /height: calc\(var\(--ua-add-circle-radius\) \* 2\)/);
+  assert.match(styles, /border-radius: 50%/);
+  assert.match(styles, /background: transparent;\s*box-shadow: none/);
+  assert.match(styles, /data-open="true"\] > \.events-add-menu__choice \{\s*pointer-events: auto/);
+  assert.doesNotMatch(styles, /::before|::after/);
 });
