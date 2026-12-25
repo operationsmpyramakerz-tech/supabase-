@@ -975,7 +975,7 @@ export default function EventRequestFormClient({
   }
 
   const content = (
-    <section className={`events-shell events-shell--form next-event-form-page event-wizard${inSheet ? " event-create-sheet__surface" : ""}`}>
+    <section className={`events-shell events-shell--form next-event-form-page event-wizard${basicOnly ? " event-wizard--add" : ""}${inSheet ? " event-create-sheet__surface" : ""}`}>
       <Toast toast={toast} onClose={() => setToast(null)} />
 
       {bootstrapWarnings.length ? <div className="events-stage2k-notice next-event-form-warning">Some optional reference data could not be loaded. Refresh the catalogues before submitting if a list looks incomplete. <button type="button" className="event-wizard-refresh" disabled={refreshing || submitting} onClick={refreshReferenceData}>{refreshing ? "Refreshing…" : "Refresh catalogues"}</button></div> : null}
@@ -983,7 +983,7 @@ export default function EventRequestFormClient({
 
       <header className="event-wizard-intro" ref={wizardHeadingRef} tabIndex={-1}>
         <div className="event-wizard-intro-icon"><EventIcon name="calendar" /></div>
-        <div><h1 id={inSheet ? "event-create-sheet-title" : undefined}>{inSheet ? "Add Event" : editingId ? "Edit Event Request" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1><p>{editingId ? "Update your event details and resources." : createConfirmed ? "Create an event that is already confirmed." : "Create an event request for confirmation."}</p></div>
+        <div><h1 id={inSheet ? "event-create-sheet-title" : undefined}>{inSheet ? "Add Event" : editingId ? "Edit Event Request" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1>{!basicOnly ? <p>Update your event details and resources.</p> : null}</div>
         {inSheet ? <button type="button" className="event-create-sheet__close" aria-label="Close Add Event" disabled={submitting} onClick={sheet.onClose}><EventIcon name="x" /></button>
           : <a href="/next/events-calendar" className="event-wizard-back" aria-label="Back to Events"><EventIcon name="chevron-left" /> <span>Events</span></a>}
       </header>
@@ -1008,7 +1008,7 @@ export default function EventRequestFormClient({
                     value: item.code,
                     label: item.label,
                     icon: EVENT_TYPE_META[item.code]?.icon || "calendar",
-                    meta: EVENT_TYPE_META[item.code]?.meta || "Custom event type",
+                    meta: basicOnly ? "" : EVENT_TYPE_META[item.code]?.meta || "Custom event type",
                   }))}
                   placeholder="Select event type"
                   disabled={viewOnly}
@@ -1024,7 +1024,7 @@ export default function EventRequestFormClient({
                 <button type="button" onClick={saveCustomType} disabled={savingType}>{savingType ? "Saving…" : "Save type"}</button>
               </div>
             ) : null}
-            <Field label="Expected Attendees"><input type="number" min="0" step="1" value={form.expectedAttendees} onChange={(event) => updateField("expectedAttendees", event.target.value)} placeholder="0" disabled={viewOnly} /></Field>
+            {!basicOnly ? <Field label="Expected Attendees"><input type="number" min="0" step="1" value={form.expectedAttendees} onChange={(event) => updateField("expectedAttendees", event.target.value)} placeholder="0" disabled={viewOnly} /></Field> : null}
             <Field label="Start Date & Time" required><input type="datetime-local" value={form.eventStartDate} onChange={(event) => updateField("eventStartDate", event.target.value)} disabled={viewOnly} /></Field>
             <Field label="End Date & Time"><input type="datetime-local" value={form.eventEndDate} onChange={(event) => updateField("eventEndDate", event.target.value)} disabled={viewOnly} /></Field>
             {conflicts.length ? (
@@ -1046,6 +1046,7 @@ export default function EventRequestFormClient({
         </FormSection>
         <FormSection icon="user" title="Target Audience">
           <div className="events-form-grid next-event-form-grid">
+            {basicOnly ? <Field label="Expected Attendees" wide><input type="number" min="0" step="1" value={form.expectedAttendees} onChange={(event) => updateField("expectedAttendees", event.target.value)} placeholder="0" disabled={viewOnly} /></Field> : null}
             <Field label="Audience Profile" wide><textarea value={form.audience} onChange={(event) => updateField("audience", event.target.value)} rows={4} maxLength={1000} placeholder="Grades, parents, teachers, and expected audience profile…" disabled={viewOnly} /></Field>
           </div>
         </FormSection>
@@ -1124,18 +1125,34 @@ export default function EventRequestFormClient({
         </> : null}
         {step === 3 ? <>
         {sheet?.canChooseConfirmed ? <label className="event-create-sheet__confirmed"><input type="checkbox" checked={createConfirmed} onChange={event => setSelectedCreationStatus(event.target.checked ? "confirmed" : "pending")} disabled={submitting} /> <span>Create as confirmed</span></label> : null}
-        <div className="event-wizard-review-notice"><EventIcon name="clipboard" /><div><strong>{editingId ? "Review your changes" : createConfirmed ? "Ready to create confirmed event" : "Ready for confirmation"}</strong><p>{editingId ? "Check the event details before saving." : createConfirmed ? "The event will appear in the agenda as Confirmed after saving." : "After submission, the event will appear in the agenda as Pending Confirmation."}</p></div></div>
+        {!basicOnly ? <div className="event-wizard-review-notice"><EventIcon name="clipboard" /><div><strong>Review your changes</strong><p>Check the event details before saving.</p></div></div> : null}
+        {basicOnly ? <>
+        <ReviewSection title="Basic Information" icon="clipboard" onEdit={() => goToStep(0)} disabled={submitting}>
+          <ReviewFields items={[
+            ["Event Name", form.eventName], ["Event Type", types.find(item => item.code === form.eventType)?.label || form.eventType],
+            ["Start Date & Time", reviewDate(form.eventStartDate)], ["End Date & Time", reviewDate(form.eventEndDate)],
+          ]} />
+          {conflicts.length ? <div className="event-wizard-review-conflict">Schedule notice: {conflicts.length} event(s) overlap the selected date range.</div> : null}
+        </ReviewSection>
+        <ReviewSection title="Organization & Contacts" icon="map-pin" onEdit={() => goToStep(0)} disabled={submitting}>
+          <ReviewFields items={[
+            ["School / Organization", form.organizationName], ["Governorate", form.governorate], ["Location Link", form.locationUrl],
+            ["Contact Person", form.contactPerson], ["Contact Phone", form.contactPhone], ["Contact Email", form.contactEmail],
+          ]} />
+        </ReviewSection>
+        <ReviewSection title="Target Audience" icon="user" onEdit={() => goToStep(0)} disabled={submitting}>
+          <ReviewFields items={[["Expected Attendees", form.expectedAttendees], ["Audience Profile", form.audience]]} />
+        </ReviewSection>
+        </> : <>
         <ReviewSection title="Event Details" icon="calendar" onEdit={() => goToStep(0)} disabled={submitting}>
           <ReviewFields items={[
             ["Event Name", form.eventName], ["Event Type", types.find(item => item.code === form.eventType)?.label || form.eventType],
             ["Start Date & Time", reviewDate(form.eventStartDate)], ["End Date & Time", reviewDate(form.eventEndDate)],
             ["Expected Attendees", form.expectedAttendees], ["School / Organization", form.organizationName],
-            ...(basicOnly ? [["Governorate", form.governorate], ["Location Link", form.locationUrl]] : []),
             ["Contact Person", form.contactPerson], ["Contact Phone", form.contactPhone], ["Contact Email", form.contactEmail], ["Target Audience", form.audience],
           ]} />
           {conflicts.length ? <div className="event-wizard-review-conflict">Schedule notice: {conflicts.length} event(s) overlap the selected date range.</div> : null}
         </ReviewSection>
-        {basicOnly ? <p className="event-wizard-review-notice">Add stations and their staffing, logistics, and media after saving the event.</p> : <>
         <ReviewSection title="Projects & Activities" icon="cpu" onEdit={() => goToStep(1)} disabled={submitting}>
           <ReviewItems title="Projects" rows={projects} components={components} project />
           <ReviewItems title="Marketing Materials" rows={marketing} components={components} />

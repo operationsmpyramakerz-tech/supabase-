@@ -180,3 +180,29 @@ dialog.event-create-sheet {
 .event-wizard.next-event-form-page select.event-wizard-governorate-select:focus-visible {
   outline: 2px solid var(--wizard-accent); outline-offset: 2px;
 }
+
+/* Add Event only: three clearly separated cards, including Review & Save. */
+.event-wizard.next-event-form-page.event-wizard--add {
+  --wizard-section-frame: #8b919a;
+}
+body.dark-mode .event-wizard.next-event-form-page.event-wizard--add,
+body[data-theme="dark"] .event-wizard.next-event-form-page.event-wizard--add {
+  --wizard-section-frame: #818994;
+}
+.event-wizard.next-event-form-page.event-wizard--add .next-event-form {
+  gap: 12px;
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+.event-wizard.next-event-form-page.event-wizard--add .next-event-form-section {
+  border: 1.5px solid var(--wizard-section-frame);
+  box-shadow: none;
+  min-width: 0;
+}
+/* Real validation messages must remain readable instead of shrinking behind the footer. */
+.event-wizard.next-event-form-page.event-wizard--add .next-event-form-error {
+  min-height: min-content;
+  height: auto;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
