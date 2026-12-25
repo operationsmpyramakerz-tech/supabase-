@@ -98,3 +98,18 @@ test("floating circles are equal, centered, separate, and do not intercept outsi
   assert.match(styles, /data-open="true"\] > \.events-add-menu__choice \{\s*pointer-events: auto/);
   assert.doesNotMatch(styles, /::before|::after/);
 });
+
+test("icon-only circles override the inherited two-column text menu grid", () => {
+  const shared = dockCss.match(/\.events-add-menu \.events-add-menu__choice \{([\s\S]*?)\}/)[1];
+  assert.match(shared, /grid-template-columns: 36px minmax\(0, 1fr\)/);
+  const choice = css.match(/body\.user-access-page \.events-add-menu--circles > \.events-add-menu__choice \{([\s\S]*?)\}/)[1];
+  assert.match(choice, /grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(choice, /grid-template-rows: minmax\(0, 1fr\);/);
+  assert.match(choice, /gap: 0;/);
+  assert.match(choice, /place-items: center;/);
+  const icon = css.match(/body\.user-access-page \.events-add-menu--circles \.events-add-menu__icon \{([\s\S]*?)\}/)[1];
+  assert.match(icon, /place-self: center;/);
+  assert.match(icon, /margin: 0;/);
+  assert.match(icon, /padding: 0;/);
+  assert.match(page, /users-dock-v1-circles-centered-v2/);
+});

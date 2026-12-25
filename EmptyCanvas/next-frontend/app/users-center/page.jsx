@@ -15,7 +15,7 @@ export const revalidate = 0;
 
 const ACCESS_PAGES = ["Users Center", "User Access & Data", "User Access", "Team Members"];
 
-const PAGE_STYLES = ["/next/css/user-access.css?v=page-preferences-v415", "/next/css/users-center-directory-v339.css?v=users-dock-v1-circles", "/next/css/events-add-dock-v1.css?v=3"];
+const PAGE_STYLES = ["/next/css/user-access.css?v=page-preferences-v415", "/next/css/users-center-directory-v339.css?v=users-dock-v1-circles-centered-v2", "/next/css/events-add-dock-v1.css?v=3"];
 
 async function canOpenWorkflowEditor(account) {
   return canManageSignatureSettings(account) && await verifyApprovalPageAccess(account, APPROVAL_SETTINGS_PAGE);

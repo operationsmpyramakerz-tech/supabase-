@@ -1910,7 +1910,12 @@ body.user-access-page .events-add-menu--circles > .events-add-menu__choice {
   appearance: none;
   box-sizing: border-box;
   flex: 0 0 auto;
+  /* The shared text menu has a 36px icon column and a second text
+     column. Icon-only buttons must have one full-width cell instead. */
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
   place-items: center;
   width: calc(var(--ua-add-circle-radius) * 2);
   height: calc(var(--ua-add-circle-radius) * 2);
@@ -1937,6 +1942,9 @@ body.user-access-page .events-add-menu--circles > .events-add-menu__choice:activ
 body.user-access-page .events-add-menu--circles .events-add-menu__icon {
   display: grid;
   place-items: center;
+  place-self: center;
+  margin: 0;
+  padding: 0;
   width: auto;
   height: auto;
   border-radius: 0;
