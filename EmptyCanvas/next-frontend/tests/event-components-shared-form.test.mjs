@@ -10,7 +10,7 @@ test("both modes use one bottom sheet, close control and disclosure layout",()=>
   assert.doesNotMatch(form,/collapsed=\{creating\}|autoFocus=\{!creating\}|creating \? " event-component-add-overlay"/);
   assert.match(css,/event-component-form-overlay[\s\S]*align-items: flex-end !important/);
   assert.match(css,/is-sheet \{[\s\S]*margin: 0 !important/);
-  assert.ok(EVENT_COMPONENT_STYLES.includes("/next/css/event-components-compact-v1.css?v=shared-form-20261226"));
+  assert.ok(EVENT_COMPONENT_STYLES.includes("/next/css/event-components-compact-v1.css?v=frames-upload10-20261226"));
 });
 test("existing settings remain editable in one collapsed Edit-only section",()=>{
   const start=form.indexOf('<ComponentFormSection title="Component settings"');

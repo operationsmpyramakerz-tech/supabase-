@@ -1,7 +1,7 @@
 export const EVENT_COMPONENT_STYLES = Object.freeze([
   "/next/css/events.css?v=nav-20261016",
   "/next/css/events-add-dock-v1.css?v=3",
-  "/next/css/event-components-compact-v1.css?v=shared-form-20261226",
+  "/next/css/event-components-compact-v1.css?v=frames-upload10-20261226",
 ]);
 
 export function eventComponentStylesReady(doc, styles = EVENT_COMPONENT_STYLES) {

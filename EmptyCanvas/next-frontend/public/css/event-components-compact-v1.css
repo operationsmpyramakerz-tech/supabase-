@@ -611,3 +611,61 @@ html[data-theme="dark"] .event-component-sheet__more-panel button { color: #ff96
   width:100%; min-width:0; grid-column:1/-1; background:#121a2b !important; border:0 !important; color:#fff !important;
 }
 .event-component-form-overlay .next-event-component-cost-preview :is(small,span) { color:#e2e6ed !important; }
+
+/* Consistent, readable group frames in the shared Add/Edit bottom sheet. */
+.event-component-form-overlay .next-event-component-form.is-sheet {
+  --component-form-frame:#8b919a;
+}
+.event-component-form-overlay .component-add-section,
+.event-component-form-overlay .component-add-disclosure,
+.event-component-form-overlay .event-component-form-attachments {
+  border:2px solid var(--component-form-frame) !important;
+  border-radius:14px;
+  background:var(--add-surface);
+  box-sizing:border-box;
+}
+.event-component-form-overlay .component-add-section { padding:12px; }
+.event-component-form-overlay .component-add-disclosure,
+.event-component-form-overlay .component-add-disclosure + .component-add-disclosure,
+.event-component-form-overlay .component-add-disclosure + .event-component-form-attachments {
+  margin-top:10px;
+}
+.event-component-form-overlay .component-add-disclosure-content { border-top:1px solid var(--component-form-frame); }
+.event-component-form-overlay .event-component-form-attachments { padding:12px; }
+.event-component-form-overlay .event-component-form-attachments__upload {
+  display:grid;
+  grid-template-columns:42px minmax(0,1fr) 32px;
+  align-items:center;
+  gap:10px;
+  padding:11px 10px;
+  min-height:80px;
+  text-align:left;
+  white-space:normal;
+  background:var(--add-bg) !important;
+  color:var(--add-ink) !important;
+  border:1.5px dashed var(--component-form-frame) !important;
+  border-radius:12px;
+  box-shadow:none;
+}
+.event-component-form-attachments__upload-icon {
+  width:42px;height:46px;border-radius:11px;display:grid;place-items:center;
+  background:#fff2e7;color:#d75d14;flex:none;
+}
+.event-component-form-attachments__upload-icon svg { width:23px;height:23px; }
+.event-component-form-attachments__upload-copy { display:grid;gap:3px;min-width:0;text-align:start; }
+.event-component-form-attachments__upload-copy strong { font-size:14px;line-height:1.2;overflow-wrap:anywhere; }
+.event-component-form-attachments__upload-copy small { font-size:11px;line-height:1.3;color:#66707d;overflow-wrap:anywhere;font-weight:500; }
+.event-component-form-attachments__upload-action {
+  display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#121722;color:#fff;
+}
+.event-component-form-attachments__upload-action svg { width:19px;height:19px; }
+.event-component-form-attachments__spinner {
+  display:block; width:16px;height:16px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;
+  animation:event-component-attachment-spin .8s linear infinite;
+}
+@keyframes event-component-attachment-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce){.event-component-form-attachments__spinner{animation:none}}
+.event-component-form-overlay .event-component-form-attachments__upload:enabled:focus-visible { outline:2px solid #f47617;outline-offset:2px; }
+.event-component-form-overlay .event-component-form-attachments__upload[aria-busy="true"] {opacity:1;cursor:wait;}
+:is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-component-form-overlay .next-event-component-form.is-sheet { --component-form-frame:#838996; }
+:is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-component-form-attachments__upload-copy small {color:#c6cbd3;}

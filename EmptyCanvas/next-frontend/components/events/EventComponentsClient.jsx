@@ -7,6 +7,7 @@ import EventIcon from "./EventIcon";
 import EventsAddDock from "./EventsAddDock";
 import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import OrdersEmptyState from "../orders/OrdersEmptyState";
+import { EVENT_ATTACHMENT_EXTENSIONS, EVENT_ATTACHMENT_MAX_BYTES } from "../../lib/event-component-attachment-policy.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const ComponentFormModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.ComponentFormModal), { ssr: false });
@@ -145,10 +146,6 @@ async function requestJson(url, options = {}) {
   if (!response.ok || body?.ok === false) throw new Error(apiError(body, "The request failed."));
   return body;
 }
-
-const EVENT_ATTACHMENT_EXTENSIONS = new Set([
-  "pdf", "zip", "rar", "7z", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv",
-]);
 
 function fileExtension(name) {
   const match = text(name).toLowerCase().match(/\.([a-z0-9]{1,8})$/);
@@ -415,6 +412,7 @@ export default function EventComponentsClient({ account, initialComponents, init
   const [formMode, setFormMode] = useState("");
   const [form, setForm] = useState(EMPTY_FORM);
   const [formBusy, setFormBusy] = useState(false);
+  const [uploadingName, setUploadingName] = useState("");
   const [formError, setFormError] = useState("");
   const [authorization, setAuthorization] = useState(null);
   const [adminPassword, setAdminPassword] = useState("");
@@ -663,6 +661,11 @@ export default function EventComponentsClient({ account, initialComponents, init
       return;
     }
 
+    const oversized = files.find(file => !String(file.type || "").toLowerCase().startsWith("image/") && (file.size > EVENT_ATTACHMENT_MAX_BYTES || !file.size));
+    if (oversized) {
+      setFormError(`${oversized.name} must be non-empty and 10 MB or less.`);
+      return;
+    }
     const currentPhotos = Array.isArray(form.existingPhotoUrls) ? form.existingPhotoUrls.length : 0;
     const currentFiles = Array.isArray(form.existingAttachments) ? form.existingAttachments.length : 0;
     const incomingPhotos = files.filter((file) => String(file?.type || "").toLowerCase().startsWith("image/")).length;
@@ -680,7 +683,9 @@ export default function EventComponentsClient({ account, initialComponents, init
     setFormError("");
     try {
       const { compressImage, readBlobAsDataUrl } = await import("./EventComponentAssetProcessing");
+      const { uploadEventComponentDocument } = await import("./EventComponentDocumentUpload.mjs");
       for (const file of files) {
+        setUploadingName(file.name || "Attachment");
         const isImage = String(file?.type || "").toLowerCase().startsWith("image/");
         if (isImage) {
           const prepared = await compressImage(file);
@@ -703,19 +708,12 @@ export default function EventComponentsClient({ account, initialComponents, init
           continue;
         }
 
-        if (file.size > 2.6 * 1024 * 1024) {
-          throw new Error(`${file.name} is too large. Non-image files must be 2.6 MB or less.`);
-        }
-        const payload = await requestJson("/next/api/events/mutations-direct", {
-          method: "POST",
-          body: JSON.stringify({
-            action: "upload-file",
-            componentId: form.id || "",
-            authorizationToken,
-            dataUrl: await readBlobAsDataUrl(file),
-            fileName: file.name || "attachment",
-            size: file.size || 0,
+        const payload = await uploadEventComponentDocument(file, {
+          post: input => requestJson("/next/api/events/mutations-direct", {
+            method:"POST",
+            body:JSON.stringify({...input,componentId:form.id || "",authorizationToken}),
           }),
+          readDataUrl:readBlobAsDataUrl,
         });
         const uploaded = normalizeAttachment(payload?.file || {
           url: payload?.url,
@@ -732,6 +730,7 @@ export default function EventComponentsClient({ account, initialComponents, init
     } catch (error) {
       setFormError(error?.message || "Could not upload the selected files.");
     } finally {
+      setUploadingName("");
       setFormBusy(false);
     }
   }
@@ -957,6 +956,7 @@ export default function EventComponentsClient({ account, initialComponents, init
             form={form}
             categories={categories}
             busy={formBusy}
+            uploadingName={uploadingName}
             error={formError}
             onChange={patchForm}
             onAssets={canUpload ? handleAssets : null}

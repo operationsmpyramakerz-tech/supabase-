@@ -30,7 +30,8 @@ test("attachment action follows existing edit and upload permission flow",()=>{
   assert.match(client,/canUpload=\{canUpdate && canUpload\}/);
   assert.match(client,/onAddFiles=\{\(\) => requestForm\("edit", detail, "project", true\)\}/);
   assert.match(client,/existingAttachments:.*form\.existingAttachments/);
-  assert.match(client,/action: "upload-file"/);
+  assert.match(client,/uploadEventComponentDocument\(file/);
+  assert.match(read("../components/events/EventComponentDocumentUpload.mjs"),/action:"upload-file"/);
   assert.match(form,/accept="\.pdf,/);
   assert.match(form,/aria-label="Choose attachment files"/);
 });

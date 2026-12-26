@@ -130,7 +130,7 @@ function ComponentFormSection({ title, icon, children }) {
   );
 }
 
-export function ComponentFormModal({ mode, form, categories, busy, error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
+export function ComponentFormModal({ mode, form, categories, busy, uploadingName = "", error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
   const titleId = useId();
   const closeRef = useRef(null);
   const attachmentsRef = useRef(null);
@@ -258,11 +258,16 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
               <span>{attachments.length}/8</span>
             </div>
             {canUpload ? <>
-              <button type="button" className="event-component-form-attachments__upload" disabled={busy || attachments.length >= 8} onClick={() => fileInputRef.current?.click()}>
-                <EventIcon name="plus-circle"/><span>{busy ? "Working…" : "Upload files"}</span>
+              <button type="button" className="event-component-form-attachments__upload" aria-label="Upload files" aria-busy={!!uploadingName} disabled={busy || attachments.length >= 8} onClick={() => fileInputRef.current?.click()}>
+                <span className="event-component-form-attachments__upload-icon" aria-hidden="true"><EventIcon name="file-text"/></span>
+                <span className="event-component-form-attachments__upload-copy">
+                  <strong>{uploadingName ? "Uploading…" : attachments.length >= 8 ? "Attachment limit reached" : "Add attachments"}</strong>
+                  <small>{uploadingName || "PDF, Office files & more"}</small>
+                  <small>{uploadingName ? "Please wait" : "Max 10 MB per file"}</small>
+                </span>
+                <span className="event-component-form-attachments__upload-action" aria-hidden="true">{uploadingName ? <span className="event-component-form-attachments__spinner"/> : <EventIcon name="plus-circle"/>}</span>
               </button>
               <input ref={fileInputRef} type="file" aria-label="Choose attachment files" accept=".pdf,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple disabled={busy} onChange={onAssets} hidden/>
-              <small className="event-component-form-attachments__hint">PDF, Office files and more · Max 2.6 MB per file</small>
             </> : null}
             {attachments.length ? <ul className="event-component-sheet__attachment-list">
               {attachments.map((file, fileIndex) => <li className="event-component-form-attachments__item" key={file.url + fileIndex}>

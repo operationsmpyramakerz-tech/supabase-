@@ -23,6 +23,7 @@ import {
   updateEventRequest,
   uploadEventComponentAsset,
 } from "../../../../lib/events-data";
+import { prepareEventComponentFileUpload, completeEventComponentFileUpload } from "../../../../lib/event-component-direct-upload";
 import { verifyEventsAuthorizationToken } from "../../../../lib/events-action-auth";
 import { directPageMutationAccess } from "../../../../lib/order-action-auth";
 import { getDirectAccountGate } from "../../../../lib/products-auth";
@@ -56,7 +57,7 @@ function uuid(value) {
 }
 
 function actionPage(action = "") {
-  return ["create-component", "update-component", "set-component-status", "delete-component", "upload-photo", "upload-file"].includes(action)
+  return ["create-component", "update-component", "set-component-status", "delete-component", "upload-photo", "upload-file", "prepare-file-upload", "complete-file-upload"].includes(action)
     ? "Event Components"
     : "Event Requests";
 }
@@ -82,6 +83,8 @@ const ACTION_PERMISSION = Object.freeze({
   "delete-component": "events.components.delete",
   "upload-photo": "events.components.upload",
   "upload-file": "events.components.upload",
+  "prepare-file-upload": "events.components.upload",
+  "complete-file-upload": "events.components.upload",
 });
 
 export async function POST(request) {
@@ -235,6 +238,29 @@ export async function POST(request) {
       }
       await deleteEventComponent(body?.componentId || body?.id);
       return json({ ok: true, source: "supabase-next" });
+    }
+
+    if (action === "prepare-file-upload" || action === "complete-file-upload") {
+      if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "")
+          || request.headers.get("sec-fetch-site") === "cross-site")
+        return json({ok:false,error:"Invalid event attachment upload request."},{status:400});
+      const rawId = text(body?.componentId || body?.component_id);
+      const componentId = uuid(rawId);
+      if (rawId && !componentId) return json({ok:false,error:"Invalid component ID."},{status:400});
+      const editPermission = featureGate(gate, componentId ? "events.components.edit" : "events.components.create");
+      if (!editPermission.ok) return json({ok:false,error:editPermission.error},{status:editPermission.status || 403});
+      if (action === "prepare-file-upload") {
+        if (!hasEventComponentsAdminAccess(gate.account || {})) {
+          if (componentId) requireToken(body, gate.account, "events-component-edit", {componentId});
+          else requireToken(body, gate.account, "events-component-create");
+        }
+        const ticket = await prepareEventComponentFileUpload(gate.account,componentId,body);
+        return json({ok:true,...ticket},{status:201});
+      }
+      // The signed, short-lived reference proves that this account was
+      // authorized to begin the upload; the current permissions are rechecked.
+      const result = await completeEventComponentFileUpload(gate.account,componentId,body?.uploadRef);
+      return json({ok:true,...result},{status:201});
     }
 
     if (action === "upload-photo" || action === "upload-file") {
