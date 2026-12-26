@@ -134,6 +134,8 @@ function ComponentFormSection({ collapsed, title, icon, children }) {
 export function ComponentFormModal({ mode, form, categories, busy, error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
   const titleId = useId();
   const closeRef = useRef(null);
+  const attachmentsRef = useRef(null);
+  const fileInputRef = useRef(null);
   const creating = mode === "create";
   useEffect(() => {
     if (!creating) return;
@@ -143,6 +145,14 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
       if (lastFocused instanceof HTMLElement && lastFocused.isConnected) lastFocused.focus({ preventScroll: true });
     };
   }, [creating]);
+  useEffect(() => {
+    if (mode !== "edit" || !form.focusAttachments) return;
+    const frame = requestAnimationFrame(() => {
+      attachmentsRef.current?.scrollIntoView({ block: "center", behavior: "auto" });
+      attachmentsRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [mode, form.focusAttachments]);
   if (!mode) return null;
   const external = form.ownershipType === "external_rental";
   const unitCost = Math.max(0, number(form.operatingCost)) + (external ? Math.max(0, number(form.rentalCost)) : 0);
@@ -150,7 +160,6 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
   const existingPhotos = Array.isArray(form.existingPhotoUrls) ? form.existingPhotoUrls.filter(Boolean) : [];
   const photos = existingPhotos.map((src, index) => ({ src, kind: "existing", index }));
   const attachments = (Array.isArray(form.existingAttachments) ? form.existingAttachments : []).map(normalizeAttachment).filter(Boolean);
-  const assetCount = photos.length + attachments.length;
 
   return (
     <div className={`events-modal-overlay next-modal-layer${creating ? " event-component-add-overlay" : ""}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
@@ -261,45 +270,24 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
           </label>
 
           </ComponentFormSection>
-          <ComponentFormSection collapsed={creating} title="Attachments & availability" icon="paperclip">
+          <ComponentFormSection collapsed={creating} title="Photos & availability" icon="image">
           <div className="next-event-component-photo-field next-event-component-photo-field--modern wide">
-            <div className="next-event-component-photo-heading">
-              <span>Photos & files</span>
-              {assetCount ? <b>{photos.length} photo{photos.length === 1 ? "" : "s"} · {attachments.length} file{attachments.length === 1 ? "" : "s"}</b> : null}
-            </div>
+            <div className="next-event-component-photo-heading"><span>Photos</span><b>{photos.length}/8</b></div>
             {canUpload ? <label className="next-event-component-photo-dropzone">
-              <span className="next-event-component-photo-dropzone__icon"><EventIcon name="paperclip" /></span>
-              <strong>{assetCount ? "Add more photos or files" : "Choose photos or files"}</strong>
+              <span className="next-event-component-photo-dropzone__icon"><EventIcon name="image" /></span>
+              <strong>{photos.length ? "Add more photos" : "Choose photos"}</strong>
               <span className="next-event-component-photo-dropzone__action">Browse</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
-                multiple
-                onChange={onAssets}
-                hidden
-              />
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple onChange={onAssets} disabled={busy} hidden />
             </label> : null}
-            {assetCount ? (
-              <div className="next-event-component-photo-grid">
-                {photos.map((photo, photoIndex) => (
-                  <figure className="next-event-component-photo-thumb" key={`${photo.kind}-${photo.index}-${photo.src.slice(0, 24)}`}>
-                    <img src={photo.src} alt={`Component photo ${photoIndex + 1}`} />
-                    {photoIndex === 0 ? <span className="next-event-component-photo-primary">Card photo</span> : null}
-                    <button type="button" onClick={() => onRemovePhoto(photo.kind, photo.index)} aria-label={`Remove photo ${photoIndex + 1}`}>×</button>
-                  </figure>
-                ))}
-                {attachments.map((file, fileIndex) => (
-                  <figure className="next-event-component-file-thumb" key={`${file.url}-${fileIndex}`}>
-                    <span className="next-event-component-file-thumb__icon"><EventIcon name="file-text" /></span>
-                    <figcaption>
-                      <strong title={file.name}>{file.name}</strong>
-                      <small>{attachmentLabel(file)}</small>
-                    </figcaption>
-                    <button type="button" onClick={() => onRemoveAttachment(fileIndex)} aria-label={`Remove ${file.name}`}>×</button>
-                  </figure>
-                ))}
-              </div>
-            ) : null}
+            {photos.length ? <div className="next-event-component-photo-grid">
+              {photos.map((photo, photoIndex) => (
+                <figure className="next-event-component-photo-thumb" key={`${photo.kind}-${photo.index}-${photo.src.slice(0, 24)}`}>
+                  <img src={photo.src} alt={`Component photo ${photoIndex + 1}`} />
+                  {photoIndex === 0 ? <span className="next-event-component-photo-primary">Card photo</span> : null}
+                  <button type="button" disabled={busy} onClick={() => onRemovePhoto(photo.kind, photo.index)} aria-label={`Remove photo ${photoIndex + 1}`}>×</button>
+                </figure>
+              ))}
+            </div> : null}
           </div>
 
           <label className="next-event-component-checkbox wide">
@@ -307,6 +295,30 @@ export function ComponentFormModal({ mode, form, categories, busy, error, onChan
             <span>Available for new event requests</span>
           </label>
           </ComponentFormSection>
+          <section ref={attachmentsRef} tabIndex={-1} className="event-component-form-attachments wide" aria-label="Attachments">
+            <div className="event-component-form-attachments__head">
+              <h3><EventIcon name="paperclip"/>Attachments</h3>
+              <span>{attachments.length}/8</span>
+            </div>
+            {canUpload ? <>
+              <button type="button" className="event-component-form-attachments__upload" disabled={busy || attachments.length >= 8} onClick={() => fileInputRef.current?.click()}>
+                <EventIcon name="plus-circle"/><span>{busy ? "Working…" : "Upload files"}</span>
+              </button>
+              <input ref={fileInputRef} type="file" aria-label="Choose attachment files" accept=".pdf,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple disabled={busy} onChange={onAssets} hidden/>
+              <small className="event-component-form-attachments__hint">PDF, Office files and more · Max 2.6 MB per file</small>
+            </> : null}
+            {attachments.length ? <ul className="event-component-sheet__attachment-list">
+              {attachments.map((file, fileIndex) => <li className="event-component-form-attachments__item" key={file.url + fileIndex}>
+                <a href={file.url} target="_blank" rel="noopener noreferrer" className="event-component-sheet__attachment-row">
+                  <span className="event-component-sheet__attachment-icon"><EventIcon name="file-text"/></span>
+                  <span className="event-component-sheet__attachment-copy"><strong dir="auto">{file.name}</strong><small>{attachmentLabel(file)}</small></span>
+                  <EventIcon name="external-link"/>
+                </a>
+                {canUpload ? <button type="button" className="event-component-form-attachments__remove" disabled={busy} onClick={() => onRemoveAttachment(fileIndex)} aria-label={`Remove ${file.name}`}><EventIcon name="x"/></button> : null}
+              </li>)}
+            </ul> : <p className="event-component-sheet__attachments-empty">No attachments</p>}
+          </section>
+
         </div>
 
         {error ? <div className="events-form-error next-events-form-error" role="alert">{error}</div> : null}

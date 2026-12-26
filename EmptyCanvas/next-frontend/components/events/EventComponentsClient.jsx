@@ -12,7 +12,6 @@ import { featureAllowed } from "../../lib/feature-permissions-registry";
 const ComponentFormModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.ComponentFormModal), { ssr: false });
 const AuthorizationModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.AuthorizationModal), { ssr: false });
 const DeleteModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.DeleteModal), { ssr: false });
-const PhotoGalleryModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.PhotoGalleryModal), { ssr: false });
 
 const STANDARD_CATEGORIES = [
   { code: "project", label: "Project Resource" },
@@ -274,7 +273,7 @@ function ComponentPhotoViewer({ photos, name, onClose }) {
   );
 }
 
-function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClose, onEdit, onDelete, onOpenFiles, onToggleStatus, statusBusy, statusError }) {
+function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClose, onEdit, onDelete, canUpload, onAddFiles, onToggleStatus, statusBusy, statusError }) {
   const dialog = useRef(null);
   const titleId = useId();
   const actionsId = useId();
@@ -356,9 +355,24 @@ function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClos
               <h3 className="event-component-sheet__section-title">Description</h3>
               <p className="event-component-sheet__description" dir="auto">{text(component?.description) || "No description added yet."}</p>
             </section>
-            {attachments.length ? (
-              <button className="event-component-sheet__file" type="button" onClick={onOpenFiles}><EventIcon name="file-text" />View {attachments.length} {attachments.length === 1 ? "file" : "files"}</button>
-            ) : null}
+            <section className="event-component-sheet__attachments" aria-label="Attachments">
+              <div className="event-component-sheet__attachments-head">
+                <h3 className="event-component-sheet__section-title"><EventIcon name="paperclip"/>Attachments <span>{attachments.length}</span></h3>
+                {canUpload ? <button type="button" className="event-component-sheet__add-file" onClick={onAddFiles} disabled={statusBusy}><EventIcon name="plus-circle"/>Add files</button> : null}
+              </div>
+              {attachments.length ? <ul className="event-component-sheet__attachment-list">
+                {attachments.map((file, index) => <li key={file.url + index}>
+                  <a href={file.url} target="_blank" rel="noopener noreferrer" className="event-component-sheet__attachment-row">
+                    <span className="event-component-sheet__attachment-icon"><EventIcon name="file-text"/></span>
+                    <span className="event-component-sheet__attachment-copy">
+                      <strong dir="auto">{file.name}</strong>
+                      <small>{fileExtension(file.name).toUpperCase() || "FILE"}{file.size ? ` · ${file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(file.size / 1024)) + " KB"}` : ""}</small>
+                    </span>
+                    <EventIcon name="external-link"/>
+                  </a>
+                </li>)}
+              </ul> : <p className="event-component-sheet__attachments-empty">No attachments</p>}
+            </section>
             {link ? <a className="event-component-sheet__link" href={link} target="_blank" rel="noreferrer"><EventIcon name="external-link" />Open Link</a> : null}
           </div>
 
@@ -411,7 +425,6 @@ export default function EventComponentsClient({ account, initialComponents, init
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [toast, setToast] = useState(null);
-  const [galleryTarget, setGalleryTarget] = useState(null);
   const initialCreateHandled = useRef(false);
 
   useEffect(() => {
@@ -537,24 +550,24 @@ export default function EventComponentsClient({ account, initialComponents, init
     };
   }
 
-  function openAuthorizedForm(intent, component = null, tokenValue = "", createCategory = "project") {
-    setForm(component ? componentToForm(component) : { ...EMPTY_FORM, category: createCategory });
+  function openAuthorizedForm(intent, component = null, tokenValue = "", createCategory = "project", focusAttachments = false) {
+    setForm({ ...(component ? componentToForm(component) : { ...EMPTY_FORM, category: createCategory }), focusAttachments });
     setAuthorizationToken(text(tokenValue));
     setFormMode(intent);
     setFormError("");
   }
 
-  function requestForm(intent, component = null, createCategory = "project") {
+  function requestForm(intent, component = null, createCategory = "project", focusAttachments = false) {
     void import("./EventComponentsDialogs");
-    if (!canEdit || (intent === "create" ? !canCreate : !canUpdate)) {
+    if (!canEdit || (focusAttachments && !canUpload) || (intent === "create" ? !canCreate : !canUpdate)) {
       setToast({ type: "info", title: "View-only access", message: "Your Event Components permission does not allow catalogue changes." });
       return;
     }
     if (accessLevel === "admin") {
-      openAuthorizedForm(intent, component, "", createCategory);
+      openAuthorizedForm(intent, component, "", createCategory, focusAttachments);
       return;
     }
-    setAuthorization({ intent, component, createCategory });
+    setAuthorization({ intent, component, createCategory, focusAttachments });
     setAdminPassword("");
     setAuthError("");
   }
@@ -629,7 +642,7 @@ export default function EventComponentsClient({ account, initialComponents, init
       if (typeof next.desiredActive === "boolean") {
         await saveComponentStatus(next.component, next.desiredActive, verified.authorizationToken);
       } else {
-        openAuthorizedForm(next.intent, next.component, verified?.authorizationToken || "", next.createCategory);
+        openAuthorizedForm(next.intent, next.component, verified?.authorizationToken || "", next.createCategory, next.focusAttachments);
       }
     } catch (error) {
       setAuthError(error?.message || "Invalid Admin password.");
@@ -639,7 +652,7 @@ export default function EventComponentsClient({ account, initialComponents, init
   }
 
   async function handleAssets(event) {
-    if (!canUpload) return;
+    if (!canUpload || formBusy) return;
     const files = Array.from(event.target.files || []);
     event.target.value = "";
     if (!files.length) return;
@@ -798,6 +811,7 @@ export default function EventComponentsClient({ account, initialComponents, init
         }),
       });
       const saved = payload?.component;
+      if (!saved?.id) throw new Error("The component was not saved. Please retry.");
       if (saved?.id) {
         setComponents((current) => editing
           ? current.map((item) => text(item?.id) === text(saved.id) ? saved : item)
@@ -919,7 +933,7 @@ export default function EventComponentsClient({ account, initialComponents, init
         </div>
       </section>
 
-      {detail && !formMode && !authorization && !deleteTarget && !galleryTarget ? (
+      {detail && !formMode && !authorization && !deleteTarget ? (
         <ComponentDetails
           component={detail}
           categoryLabel={categoryMap.get(text(detail.category)) || "Other"}
@@ -931,11 +945,12 @@ export default function EventComponentsClient({ account, initialComponents, init
           statusError={statusError?.id === detail.id ? statusError.message : ""}
           onEdit={() => requestForm("edit", detail)}
           onDelete={() => { void import("./EventComponentsDialogs"); setDeleteTarget(detail); }}
-          onOpenFiles={() => { void import("./EventComponentsDialogs"); setGalleryTarget({ ...detail, photoUrls: [] }); }}
+          canUpload={canUpdate && canUpload}
+          onAddFiles={() => requestForm("edit", detail, "project", true)}
         />
       ) : null}
 
-      {formMode || galleryTarget || authorization ? createPortal(
+      {formMode || authorization ? createPortal(
         <div className="event-component-dialog-layer">
           <ComponentFormModal
             mode={formMode}
@@ -952,7 +967,6 @@ export default function EventComponentsClient({ account, initialComponents, init
             onSubmit={submitForm}
           />
 
-          <PhotoGalleryModal component={galleryTarget} onClose={() => setGalleryTarget(null)} />
 
           <AuthorizationModal
             authorization={authorization}

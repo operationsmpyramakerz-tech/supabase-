@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import AppShell from "../../components/AppShell";
+import EventComponentsStyleGate from "../../components/events/EventComponentsStyleGate";
+import { EVENT_COMPONENT_STYLES } from "../../lib/event-components-style-ready.mjs";
 import EventComponentsClient from "../../components/events/EventComponentsClient";
 import { loadDirectEventsPageData } from "../../lib/events-data";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
@@ -42,7 +44,8 @@ export default async function EventComponentsPage({ searchParams }) {
   }
 
   return (
-    <AppShell account={pageData.account} title="Events" eyebrow="Reusable event resources" activePath="/next/event-components" bodyClass="events-page events-components-page" pageStyles={["/next/css/events.css?v=nav-20261016", "/next/css/events-add-dock-v1.css?v=3", "/next/css/event-components-compact-v1.css?v=6"]}>
+    <AppShell account={pageData.account} title="Events" eyebrow="Reusable event resources" activePath="/next/event-components" bodyClass="events-page events-components-page" pageStyles={EVENT_COMPONENT_STYLES}>
+      <EventComponentsStyleGate>
       <EventComponentsClient
         account={pageData.account}
         initialComponents={Array.isArray(pageData.components) ? pageData.components : []}
@@ -50,6 +53,7 @@ export default async function EventComponentsPage({ searchParams }) {
         initialCreate={initialCreate}
         bootstrapWarnings={pageData.warnings || []}
       />
+      </EventComponentsStyleGate>
     </AppShell>
   );
 }
