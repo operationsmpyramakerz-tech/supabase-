@@ -45,7 +45,6 @@ const EMPTY_FORM = {
   rentalCost: "0",
   linkUrl: "",
   description: "",
-  isActive: true,
   existingPhotoUrls: [],
   existingAttachments: [],
 };
@@ -368,7 +367,7 @@ function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClos
                     <EventIcon name="external-link"/>
                   </a>
                 </li>)}
-              </ul> : <p className="event-component-sheet__attachments-empty">No attachments</p>}
+              </ul> : null}
             </section>
             {link ? <a className="event-component-sheet__link" href={link} target="_blank" rel="noreferrer"><EventIcon name="external-link" />Open Link</a> : null}
           </div>
@@ -413,6 +412,7 @@ export default function EventComponentsClient({ account, initialComponents, init
   const [form, setForm] = useState(EMPTY_FORM);
   const [formBusy, setFormBusy] = useState(false);
   const [uploadingName, setUploadingName] = useState("");
+  const [uploadingKind, setUploadingKind] = useState("");
   const [formError, setFormError] = useState("");
   const [authorization, setAuthorization] = useState(null);
   const [adminPassword, setAdminPassword] = useState("");
@@ -542,7 +542,6 @@ export default function EventComponentsClient({ account, initialComponents, init
       rentalCost: String(number(component?.rentalCost)),
       linkUrl: text(component?.linkUrl),
       description: text(component?.description),
-      isActive: component?.isActive !== false,
       existingPhotoUrls: (Array.isArray(component?.photoUrls) ? component.photoUrls : [component?.photoUrl]).map(safeUrl).filter(Boolean),
       existingAttachments: (Array.isArray(component?.attachments) ? component.attachments : []).map(normalizeAttachment).filter(Boolean),
     };
@@ -666,19 +665,6 @@ export default function EventComponentsClient({ account, initialComponents, init
       setFormError(`${oversized.name} must be non-empty and 10 MB or less.`);
       return;
     }
-    const currentPhotos = Array.isArray(form.existingPhotoUrls) ? form.existingPhotoUrls.length : 0;
-    const currentFiles = Array.isArray(form.existingAttachments) ? form.existingAttachments.length : 0;
-    const incomingPhotos = files.filter((file) => String(file?.type || "").toLowerCase().startsWith("image/")).length;
-    const incomingFiles = files.length - incomingPhotos;
-    if (currentPhotos + incomingPhotos > 8) {
-      setFormError("You can attach up to 8 photos to one component.");
-      return;
-    }
-    if (currentFiles + incomingFiles > 8) {
-      setFormError("You can attach up to 8 files to one component.");
-      return;
-    }
-
     setFormBusy(true);
     setFormError("");
     try {
@@ -687,6 +673,7 @@ export default function EventComponentsClient({ account, initialComponents, init
       for (const file of files) {
         setUploadingName(file.name || "Attachment");
         const isImage = String(file?.type || "").toLowerCase().startsWith("image/");
+        setUploadingKind(isImage ? "photo" : "file");
         if (isImage) {
           const prepared = await compressImage(file);
           const payload = await requestJson("/next/api/events/mutations-direct", {
@@ -731,6 +718,7 @@ export default function EventComponentsClient({ account, initialComponents, init
       setFormError(error?.message || "Could not upload the selected files.");
     } finally {
       setUploadingName("");
+      setUploadingKind("");
       setFormBusy(false);
     }
   }
@@ -796,7 +784,6 @@ export default function EventComponentsClient({ account, initialComponents, init
         existingAttachments: (Array.isArray(form.existingAttachments) ? form.existingAttachments : []).map(normalizeAttachment).filter(Boolean),
         linkUrl: link,
         description: text(form.description),
-        isActive: !!form.isActive,
       };
 
       const editing = formMode === "edit" && form.id;
@@ -957,6 +944,7 @@ export default function EventComponentsClient({ account, initialComponents, init
             categories={categories}
             busy={formBusy}
             uploadingName={uploadingName}
+            uploadingKind={uploadingKind}
             error={formError}
             onChange={patchForm}
             onAssets={canUpload ? handleAssets : null}

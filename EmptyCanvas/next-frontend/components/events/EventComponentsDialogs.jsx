@@ -117,12 +117,13 @@ function ModernDropdown({ value, options = [], onChange, disabled = false, ariaL
   );
 }
 
-function ComponentFormSection({ title, icon, children }) {
+function ComponentFormSection({ title, icon, count, children }) {
   return (
-    <details className="component-add-disclosure">
+    <details className={`component-add-disclosure${count !== undefined ? " has-count" : ""}`}>
       <summary>
         <span className="component-add-disclosure-icon"><EventIcon name={icon} /></span>
         <span>{title}</span>
+        {count !== undefined ? <span className="component-add-disclosure-count">{count}</span> : null}
         <EventIcon name="chevron-down" className="component-add-disclosure-chevron" />
       </summary>
       <div className="component-add-disclosure-content">{children}</div>
@@ -130,11 +131,32 @@ function ComponentFormSection({ title, icon, children }) {
   );
 }
 
-export function ComponentFormModal({ mode, form, categories, busy, uploadingName = "", error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
+// Use the same upload control for both asset types; file input accepts many items.
+function ComponentAssetUploader({ photo = false, busy, uploadingName, onAssets }) {
+  const inputRef = useRef(null);
+  const loading = Boolean(uploadingName);
+  return <>
+    <button type="button" className="event-component-form-attachments__upload"
+      aria-label={photo ? "Upload photos" : "Upload files"}
+      aria-busy={loading} disabled={busy} onClick={() => inputRef.current?.click()}>
+      <span className="event-component-form-attachments__upload-icon" aria-hidden="true"><EventIcon name={photo ? "image" : "file-text"}/></span>
+      <span className="event-component-form-attachments__upload-copy">
+        <strong>{loading ? "Uploading…" : photo ? "Add photos" : "Add attachments"}</strong>
+        <small>{uploadingName || (photo ? "JPG, PNG, WEBP & GIF" : "PDF, Office files & more")}</small>
+        <small>{loading ? "Please wait" : photo ? "Max 8 MB · GIF 2.6 MB" : "Max 10 MB per file"}</small>
+      </span>
+      <span className="event-component-form-attachments__upload-action" aria-hidden="true">{loading ? <span className="event-component-form-attachments__spinner"/> : <EventIcon name="plus-circle"/>}</span>
+    </button>
+    {photo
+      ? <input ref={inputRef} type="file" aria-label="Choose photos" accept="image/png,image/jpeg,image/webp,image/gif" multiple disabled={busy} onChange={onAssets} hidden/>
+      : <input ref={inputRef} type="file" aria-label="Choose attachment files" accept=".pdf,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple disabled={busy} onChange={onAssets} hidden/>}
+  </>;
+}
+
+export function ComponentFormModal({ mode, form, categories, busy, uploadingName = "", uploadingKind = "", error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
   const titleId = useId();
   const closeRef = useRef(null);
   const attachmentsRef = useRef(null);
-  const fileInputRef = useRef(null);
   const creating = mode === "create";
   useEffect(() => {
     if (!mode) return;
@@ -227,48 +249,26 @@ export function ComponentFormModal({ mode, form, categories, busy, uploadingName
           </label>
 
           </ComponentFormSection>
-          <ComponentFormSection title="Photos & availability" icon="image">
-          <div className="next-event-component-photo-field next-event-component-photo-field--modern wide">
-            <div className="next-event-component-photo-heading"><span>Photos</span><b>{photos.length}/8</b></div>
-            {canUpload ? <label className="next-event-component-photo-dropzone">
-              <span className="next-event-component-photo-dropzone__icon"><EventIcon name="image" /></span>
-              <strong>{photos.length ? "Add more photos" : "Choose photos"}</strong>
-              <span className="next-event-component-photo-dropzone__action">Browse</span>
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple onChange={onAssets} disabled={busy} hidden />
-            </label> : null}
-            {photos.length ? <div className="next-event-component-photo-grid">
-              {photos.map((photo, photoIndex) => (
-                <figure className="next-event-component-photo-thumb" key={`${photo.kind}-${photo.index}-${photo.src.slice(0, 24)}`}>
-                  <img src={photo.src} alt={`Component photo ${photoIndex + 1}`} />
-                  {photoIndex === 0 ? <span className="next-event-component-photo-primary">Card photo</span> : null}
-                  <button type="button" disabled={busy} onClick={() => onRemovePhoto(photo.kind, photo.index)} aria-label={`Remove photo ${photoIndex + 1}`}>×</button>
-                </figure>
-              ))}
-            </div> : null}
-          </div>
-
-          <label className="next-event-component-checkbox wide">
-            <input type="checkbox" checked={!!form.isActive} onChange={(event) => onChange("isActive", event.target.checked)} />
-            <span>Available for new event requests</span>
-          </label>
+          <ComponentFormSection title="Photos" icon="image" count={photos.length}>
+            <div className="event-component-form-photos wide">
+              {canUpload ? <ComponentAssetUploader photo busy={busy} uploadingName={uploadingKind === "photo" ? uploadingName : ""} onAssets={onAssets}/> : null}
+              {photos.length ? <div className="next-event-component-photo-grid">
+                {photos.map((photo, photoIndex) => (
+                  <figure className="next-event-component-photo-thumb" key={`${photo.kind}-${photo.index}-${photo.src.slice(0, 24)}`}>
+                    <img src={photo.src} alt={`Component photo ${photoIndex + 1}`} loading="lazy" decoding="async" />
+                    {photoIndex === 0 ? <span className="next-event-component-photo-primary">Card photo</span> : null}
+                    <button type="button" disabled={busy} onClick={() => onRemovePhoto(photo.kind, photo.index)} aria-label={`Remove photo ${photoIndex + 1}`}>×</button>
+                  </figure>
+                ))}
+              </div> : null}
+            </div>
           </ComponentFormSection>
           <section ref={attachmentsRef} tabIndex={-1} className="event-component-form-attachments wide" aria-label="Attachments">
             <div className="event-component-form-attachments__head">
               <h3><EventIcon name="paperclip"/>Attachments</h3>
-              <span>{attachments.length}/8</span>
+              <span>{attachments.length}</span>
             </div>
-            {canUpload ? <>
-              <button type="button" className="event-component-form-attachments__upload" aria-label="Upload files" aria-busy={!!uploadingName} disabled={busy || attachments.length >= 8} onClick={() => fileInputRef.current?.click()}>
-                <span className="event-component-form-attachments__upload-icon" aria-hidden="true"><EventIcon name="file-text"/></span>
-                <span className="event-component-form-attachments__upload-copy">
-                  <strong>{uploadingName ? "Uploading…" : attachments.length >= 8 ? "Attachment limit reached" : "Add attachments"}</strong>
-                  <small>{uploadingName || "PDF, Office files & more"}</small>
-                  <small>{uploadingName ? "Please wait" : "Max 10 MB per file"}</small>
-                </span>
-                <span className="event-component-form-attachments__upload-action" aria-hidden="true">{uploadingName ? <span className="event-component-form-attachments__spinner"/> : <EventIcon name="plus-circle"/>}</span>
-              </button>
-              <input ref={fileInputRef} type="file" aria-label="Choose attachment files" accept=".pdf,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple disabled={busy} onChange={onAssets} hidden/>
-            </> : null}
+            {canUpload ? <ComponentAssetUploader busy={busy} uploadingName={uploadingKind === "file" ? uploadingName : ""} onAssets={onAssets}/> : null}
             {attachments.length ? <ul className="event-component-sheet__attachment-list">
               {attachments.map((file, fileIndex) => <li className="event-component-form-attachments__item" key={file.url + fileIndex}>
                 <a href={file.url} target="_blank" rel="noopener noreferrer" className="event-component-sheet__attachment-row">
@@ -278,7 +278,7 @@ export function ComponentFormModal({ mode, form, categories, busy, uploadingName
                 </a>
                 {canUpload ? <button type="button" className="event-component-form-attachments__remove" disabled={busy} onClick={() => onRemoveAttachment(fileIndex)} aria-label={`Remove ${file.name}`}><EventIcon name="x"/></button> : null}
               </li>)}
-            </ul> : <p className="event-component-sheet__attachments-empty">No attachments</p>}
+            </ul> : null}
           </section>
           {!creating ? <ComponentFormSection title="Component settings" icon="tool">
           <div className="events-field next-field">

@@ -349,7 +349,6 @@ function serializeComponent(row = {}) {
       mime: text(item?.mime || item?.type, 120),
       size: number(item?.size, { min: 0, max: 50 * 1024 * 1024, fallback: 0, integer: true }),
     });
-    if (attachments.length >= 8) break;
   }
   return {
     id: String(row?.id || ""),
@@ -1124,7 +1123,6 @@ function photoUrlList(value, fallbackUrl = "") {
     if (!url || seen.has(url)) continue;
     seen.add(url);
     urls.push(url);
-    if (urls.length >= 8) break;
   }
   return urls;
 }
@@ -1143,7 +1141,6 @@ function attachmentList(value) {
       mime: text(candidate?.mime || candidate?.type, 120),
       size: number(candidate?.size, { min: 0, max: 50 * 1024 * 1024, fallback: 0, integer: true }),
     });
-    if (files.length >= 8) break;
   }
   return files;
 }
@@ -1170,11 +1167,6 @@ function componentPayload(body = {}, existing = null) {
   const attachments = hasAttachments
     ? attachmentList(body?.existingAttachments ?? body?.existing_attachments)
     : attachmentList(existing?.attachment_files || existing?.attachmentFiles || existing?.attachments);
-  if (photos.length > 8 || attachments.length > 8) {
-    const error = new Error("An event component can contain up to 8 photos and 8 files.");
-    error.status = 400;
-    throw error;
-  }
   const ownershipType = normalizeOwnership(body?.ownershipType || body?.ownership_type);
   return { name, linkUrl, photos, attachments, ownershipType };
 }
@@ -1194,7 +1186,7 @@ export async function createEventComponent(body = {}) {
     photo_urls: base.photos,
     attachment_files: base.attachments,
     link_url: base.linkUrl || null,
-    is_active: body?.isActive !== false,
+    is_active: true,
   });
   clearEventsCache();
   return serializeComponent(row || {});
@@ -1227,7 +1219,6 @@ export async function updateEventComponent(id, body = {}) {
     photo_urls: base.photos,
     attachment_files: base.attachments,
     link_url: base.linkUrl || null,
-    is_active: body?.isActive !== false,
   });
   clearEventsCache();
   return serializeComponent(row || existing);
