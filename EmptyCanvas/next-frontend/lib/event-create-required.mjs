@@ -19,7 +19,6 @@ export function validateEventCreation(input = {}, isLocationValid = () => false)
     ["locationUrl","location_url","Location Link",1000],
     ["contactPerson","contact_person","Contact Person",160],
     ["contactPhone","contact_phone","Contact Phone",80],
-    ["contactEmail","contact_email","Contact Email",200],
     ["expectedAttendees","expected_attendees","Expected Attendees"],
     ["audience","audience","Audience Profile",1000],
   ]) {
@@ -36,7 +35,9 @@ export function validateEventCreation(input = {}, isLocationValid = () => false)
   if (!isLocationValid(clean(v("locationUrl","location_url")))) return error("locationUrl","Enter a valid Google Maps location link.");
   const phone=clean(v("contactPhone","contact_phone"));
   if (!/^\+?[0-9 ()-]+$/.test(phone) || phone.replace(/\D/g,"").length<7) return error("contactPhone","Enter a valid contact phone number.");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(v("contactEmail","contact_email")))) return error("contactEmail","Enter a valid contact email address.");
+  const email=clean(v("contactEmail","contact_email"));
+  if (email.length>200) return error("contactEmail","Contact Email must be 200 characters or fewer.");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return error("contactEmail","Enter a valid contact email address.");
   const count=Number(v("expectedAttendees","expected_attendees"));
   if (!Number.isInteger(count) || count<0 || count>1000000) return error("expectedAttendees","Enter a whole number of attendees from 0 to 1,000,000.");
   return null;

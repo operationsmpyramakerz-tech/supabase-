@@ -4,12 +4,19 @@ import {readFileSync} from "node:fs";
 import {validateEventCreation,eventGovernorateValue,OTHER_EVENT_OPTION,OTHER_GOVERNORATE_OPTION} from "../lib/event-create-required.mjs";
 const valid={eventName:"Tech workshop",eventType:"tech_day",eventStartDate:"2026-12-29T09:00:00Z",eventEndDate:"2026-12-29T15:00:00Z",organizationName:"Test school",governorate:"Cairo",locationUrl:"https://maps.app.goo.gl/test",contactPerson:"Test person",contactPhone:"01012345678",contactEmail:"school@example.test",expectedAttendees:120,audience:"Grade 5"};
 const map = v=>v.startsWith("https://maps.app.goo.gl/");
-test("every displayed Add Event field is required",()=>{
+test("every displayed Add Event field except contact email is required",()=>{
  assert.equal(validateEventCreation(valid,map),null);
  assert.equal(validateEventCreation({...valid,expectedAttendees:0},map),null);
- for (const field of Object.keys(valid)) {
+ for (const field of Object.keys(valid).filter(key=>key!=="contactEmail")) {
   assert.equal(validateEventCreation({...valid,[field]:" "},map)?.field,field);
  }
+});
+test("Contact Email is optional but is validated when provided",()=>{
+ const {contactEmail,...withoutEmail}=valid;
+ for(const body of [withoutEmail,{...valid,contactEmail:""},{...valid,contactEmail:"  "},{...valid,contactEmail:null},{...withoutEmail,contact_email:"email@example.com"}]) assert.equal(validateEventCreation(body,map),null);
+ assert.equal(validateEventCreation({...valid,contactEmail:"bad"},map)?.field,"contactEmail");
+ assert.equal(validateEventCreation({...withoutEmail,contact_email:"bad"},map)?.field,"contactEmail");
+ assert.equal(validateEventCreation({...valid,contactEmail:"a".repeat(200)+"@a.com"},map)?.field,"contactEmail");
 });
 test("custom governorate uses its real name, dates and contact details are checked",()=>{
  const governorate=eventGovernorateValue(OTHER_GOVERNORATE_OPTION,"  New area  ");
@@ -28,6 +35,8 @@ test("server checks creation before saving; existing event editing is preserved"
  assert.match(form,/payload: payload\(eventTypeCode\)/);
  assert.match(form,/governorate: governorateLabel/);
  assert.doesNotMatch(form,/<span>Add Type<\/span>|select aria-label="Governorate"/);
+ assert.match(form,/<Field label="Contact Email" wide field="contactEmail" invalidField=\{invalidField\}><input type="email"/);
+
 });
 test("actual server row writer persists custom governorate without transport and rejects incomplete new record",async()=>{
  const data=readFileSync(new URL("../lib/events-data.js",import.meta.url),"utf8");
@@ -41,7 +50,11 @@ test("actual server row writer persists custom governorate without transport and
  const record=await write({...valid,eventType:"custom_open_day",governorate:"New area"},{},{basicOnly:true});
  assert.equal(record.governorate,"New area");assert.equal(record.event_type,"custom_open_day");assert.equal(record.event_type_custom,"Open Day");assert.equal(record.transport_calculation,"pending");
  assert.equal(record.contact_email,valid.contactEmail);assert.equal(record.expected_attendees,120);
- for (const key of Object.keys(valid)) await assert.rejects(write({...valid,[key]:""},{},{basicOnly:true}),{status:400});
+ for (const key of Object.keys(valid).filter(key=>key!=="contactEmail")) await assert.rejects(write({...valid,[key]:""},{},{basicOnly:true}),{status:400});
+ const {contactEmail,...withoutEmail}=valid;
+ for(const body of [withoutEmail,{...valid,contactEmail:""},{...valid,contactEmail:"" ,contact_email:"invalid"}]) assert.equal((await write(body,{},{basicOnly:true})).contact_email,null);
+ assert.equal((await write({...withoutEmail,contact_email:"new@example.com"},{},{basicOnly:true})).contact_email,"new@example.com");
+ await assert.rejects(write({...valid,contactEmail:"invalid"},{},{basicOnly:true}),{status:400});
  const legacy=await write({eventName:"Legacy",eventType:"tech_day",eventStartDate:valid.eventStartDate},{},{allowDeferred:true,existing:{id:"old"}});
  assert.equal(legacy.event_name,"Legacy");assert.equal(legacy.contact_email,null);
 });

@@ -907,7 +907,7 @@ async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allow
     organization_name: text(body?.organizationName || body?.organization_name, 240) || null,
     contact_person: text(body?.contactPerson || body?.contact_person, 160) || null,
     contact_phone: text(body?.contactPhone || body?.contact_phone, 80) || null,
-    contact_email: text(body?.contactEmail || body?.contact_email, 200) || null,
+    contact_email: text(body?.contactEmail ?? body?.contact_email, 200) || null,
     event_start_date: startDate,
     event_end_date: endDate,
     expected_attendees: number(body?.expectedAttendees || body?.expected_attendees, { min: 0, max: 1000000, fallback: 0, integer: true }),
