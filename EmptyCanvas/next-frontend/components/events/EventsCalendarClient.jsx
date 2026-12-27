@@ -15,7 +15,7 @@ import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { eventRequestCardAllowed, eventRequestScopeFor } from "../../lib/event-request-scope.mjs";
 import { eventCalendarSummary } from "../../lib/events-read-policy";
 import { eventConfirmation, eventConfirmationLabel } from "../../lib/event-confirmation.mjs";
-import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, calendarMonthCells, isScheduledEvent, calendarWeekDays, shiftCalendarWeek, eventOverlapsDays, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
+import { localDay, startOfDay, dateKey, sameDay, startDate, endDate, calendarMonthCells, isScheduledEvent, calendarWeekDays, shiftCalendarWeek, CALENDAR_FIRST_YEAR, CALENDAR_LAST_YEAR } from "../../lib/event-calendar-dates.mjs";
 
 import { eventTicketDates, eventTicketState } from "../../lib/event-ticket.mjs";
 
@@ -178,7 +178,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
   const selectedDate = useMemo(() => localDay(selectedKey) || today, [selectedKey, today]);
   const scheduled = useMemo(() => events.filter(isScheduledEvent), [events]);
   const week = useMemo(() => calendarWeekDays(selectedDate), [selectedDate]);
-  const weekStart = week[0], weekEnd = week[6];
+  const weekStart = week[0];
   const selectedDayNumber = selectedDate.getDate();
   const selectedMonthAndYear = `${formatDate(selectedDate, { month: "short" })} ${selectedDate.getFullYear()}`;
   const selectedDateLabel = `${selectedDayNumber} ${selectedMonthAndYear}`;
@@ -202,9 +202,9 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
       </div>)}
     </div>;
   }
-  const inWeek = event => eventOverlapsDays(event, weekStart, weekEnd);
-  // Past is the full history; only Upcoming follows the displayed week.
-  const lists = { upcoming: upcoming.filter(inWeek), past, archived };
+  // Both Upcoming and Past show the complete timeline; the week strip is
+  // for browsing dates and calendar markers, not restricting the list.
+  const lists = { upcoming, past, archived };
   const tabs = [
     { key: "upcoming", label: "Upcoming", icon: "calendar" },
     { key: "past", label: "Past", icon: "clock" },

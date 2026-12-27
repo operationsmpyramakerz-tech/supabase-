@@ -393,18 +393,25 @@ body:is(.dark-mode, [data-theme="dark"]) .agenda-v2.events-calendar-shell .event
 .event-detail-sheet-buttons :is(a,button):focus-visible,.event-details-chrome-icon:focus-visible,.event-details-menu-items button:focus-visible {
   outline:2px solid #e86213;outline-offset:2px;
 }
-.event-details-menu-items {
-  position:absolute;top:calc(100% + 3px);left:0;display:grid;min-width:170px;padding:5px;
-  border:1px solid var(--ed-border);border-radius:12px;background:var(--ed-surface);box-shadow:0 10px 28px #0002;
+/* The grid's first column is only 44px. Size the popover independently of
+   that trigger and the generic min-width reset inside Event Details. */
+.event-detail-v2--sheet .event-details-action-menu > .event-details-menu-items {
+  position:absolute;top:calc(100% + 3px);left:0;z-index:10;
+  display:grid;grid-template-columns:minmax(0,1fr);box-sizing:border-box;
+  width:min(190px,calc(100vw - 36px))!important;min-width:0;max-width:none;
+  padding:5px;border:1px solid var(--ed-border);border-radius:12px;
+  background:var(--ed-surface,#fff);box-shadow:0 10px 28px #0002;isolation:isolate;
 }
-.event-details-menu-items button {
-  display:flex;align-items:center;gap:8px;white-space:nowrap;font:inherit;font-size:.82rem;font-weight:750;
+.event-detail-v2--sheet .event-details-menu-items > button {
+  display:flex;align-items:center;justify-content:flex-start;gap:8px;
+  width:100%;min-width:0;box-sizing:border-box;text-align:left;
+  white-space:nowrap;font:inherit;font-size:.82rem;font-weight:750;
   min-height:42px;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:var(--ed-ink);cursor:pointer;
 }
-.event-details-menu-items button:hover {background:var(--ed-soft);}
-.event-details-menu-items button.event-detail-danger {color:#a62929;}
-html:is([data-theme="dark"],.ops-theme-dark) .event-details-menu-items button.event-detail-danger {color:#ffd1d1;}
-.event-details-menu-items svg {height:17px;width:17px;}
+.event-detail-v2--sheet .event-details-menu-items > button:hover {background:var(--ed-soft);}
+.event-detail-v2--sheet .event-details-menu-items > button.event-detail-danger {color:#a62929;}
+html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-details-menu-items > button.event-detail-danger {color:#ffd1d1;}
+.event-details-menu-items svg {height:17px;width:17px;flex:none;}
 .event-history-native {
   box-sizing:border-box;width:min(94vw,472px);max-height:min(80dvh,680px);margin:auto;padding:0;
   overflow:auto;overscroll-behavior:contain;border:1px solid var(--ed-border);border-radius:18px;
