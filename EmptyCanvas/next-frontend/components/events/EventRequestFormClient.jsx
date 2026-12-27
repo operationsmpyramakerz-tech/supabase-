@@ -246,10 +246,11 @@ function Field({ label, required, wide, field, invalidField, children }) {
   );
 }
 
-function ModernSelect({ value, onChange, options = [], placeholder = "Select", disabled = false, searchable = false, ariaLabel = "Select option", variant = "", onManage, manageLabel = "Edit", selectedLabel = "" }) {
+function ModernSelect({ value, onChange, options = [], placeholder = "Select", disabled = false, searchable = false, ariaLabel = "Select option", variant = "", onManage, manageLabel = "Edit", selectedLabel = "", customInput = null }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const rootRef = useRef(null);
+  const customRef = useRef(null);
   const normalized = useMemo(() => options.map((option) => typeof option === "string"
     ? { value: option, label: option, icon: "", meta: "" }
     : {
@@ -260,6 +261,7 @@ function ModernSelect({ value, onChange, options = [], placeholder = "Select", d
         special: !!option?.special,
       }), [options]);
   const selected = normalized.find((option) => text(option.value) === text(value));
+  const editingCustom = !!(customInput && selected?.special);
   const filtered = useMemo(() => {
     const needle = lower(query);
     if (!needle) return normalized;
@@ -285,28 +287,53 @@ function ModernSelect({ value, onChange, options = [], placeholder = "Select", d
     };
   }, [open]);
 
+  useEffect(() => {
+    if (open && editingCustom) customRef.current?.focus();
+  }, [open, editingCustom]);
+
+  function renderCustomInput() {
+    return <input ref={customRef} className="event-inline-other-input" aria-label={customInput.label}
+      required value={customInput.value} maxLength={customInput.maxLength}
+      placeholder={customInput.placeholder} disabled={disabled}
+      onChange={event => customInput.onChange(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          setOpen(false);
+        }
+      }}/>;
+  }
+
   return (
     <div ref={rootRef} className={`events-modern-select next-event-modern-select${variant ? ` next-event-modern-select--${variant}` : ""}${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}>
-      <button type="button" className="events-modern-select__trigger" aria-label={ariaLabel} aria-haspopup={onManage ? "true" : "listbox"} aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)}>
+      {editingCustom && !open ? <div className="events-modern-select__trigger event-inline-other-trigger">
+        <span className="next-event-select-trigger-icon"><EventIcon name={selected.icon || "plus-circle"} /></span>
+        {renderCustomInput()}
+        <button type="button" className="next-event-select-chevron event-inline-other-toggle" aria-label={ariaLabel} aria-haspopup="true" aria-expanded={false} disabled={disabled} onClick={() => setOpen(true)}><EventIcon name="chevron-down"/></button>
+      </div> : <button type="button" className="events-modern-select__trigger" aria-label={ariaLabel} aria-haspopup={onManage || (editingCustom && open) ? "true" : "listbox"} aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)}>
         <span className={`next-event-select-trigger-copy${selected ? "" : " is-placeholder"}`}>
           {(selected?.icon || variant === "governorate") ? <span className="next-event-select-trigger-icon"><EventIcon name={selected?.icon || "map-pin"} /></span> : null}
           <span>
-            <strong>{selectedLabel || selected?.label || placeholder}</strong>
+            <strong>{(editingCustom && text(customInput.value)) || selectedLabel || selected?.label || placeholder}</strong>
             {selected?.meta ? <small>{selected.meta}</small> : null}
           </span>
         </span>
         <span className="next-event-select-chevron" aria-hidden="true"><EventIcon name="chevron-down" /></span>
-      </button>
+      </button>}
       <div className="events-modern-select__menu next-event-modern-select__menu" hidden={!open}>
         {searchable && open ? <div className="next-event-select-search"><EventIcon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search…" aria-label={`Search ${ariaLabel}`} autoFocus /></div> : null}
-        <div className="next-event-select-options" role={onManage ? "group" : "listbox"}>
+        <div className="next-event-select-options" role={onManage || editingCustom ? "group" : "listbox"}>
           {filtered.length ? filtered.map((option) => (
             <div key={option.value || option.label} className={option.special ? "event-special-option" : onManage ? "event-type-option-row" : "event-type-plain-option"}>
-            <button type="button" role={onManage ? undefined : "option"} aria-selected={onManage ? undefined : text(option.value) === text(value)} aria-pressed={onManage ? text(option.value) === text(value) : undefined} className={`events-modern-select__option${text(option.value) === text(value) ? " is-selected" : ""}`} onClick={() => { onChange(option.value); setOpen(false); }}>
+            {open && editingCustom && option.special ? <div className="events-modern-select__option is-selected event-inline-other-row">
+              <span className="next-event-select-option-icon"><EventIcon name={option.icon || "plus-circle"}/></span>
+              {renderCustomInput()}
+              <button type="button" className="event-inline-other-done" aria-label={`Use ${customInput.label}`} onClick={() => setOpen(false)}><EventIcon name="check"/></button>
+            </div> : <button type="button" role={onManage || editingCustom ? undefined : "option"} aria-selected={onManage || editingCustom ? undefined : text(option.value) === text(value)} aria-pressed={onManage || editingCustom ? text(option.value) === text(value) : undefined} className={`events-modern-select__option${text(option.value) === text(value) ? " is-selected" : ""}`} onClick={() => { onChange(option.value); if (option.special && customInput) { setQuery(""); } else setOpen(false); }}>
               {option.icon ? <span className="next-event-select-option-icon"><EventIcon name={option.icon} /></span> : null}
               <span className="next-event-select-option-copy"><strong>{option.label}</strong>{option.meta ? <small>{option.meta}</small> : null}</span>
               {text(option.value) === text(value) ? <span className="next-event-select-option-check"><EventIcon name="check" /></span> : null}
-            </button>
+            </button>}
             {onManage && !option.special ? <button type="button" className="event-type-option-manage" aria-label={`${manageLabel} ${option.label}`} title={`${manageLabel} ${option.label}`} onClick={() => { setOpen(false); onManage(option); }}><EventIcon name={manageLabel === "Delete" ? "trash-2" : "edit-3"} /></button> : null}
             </div>
           )) : <div className="next-event-select-empty">No matching options</div>}
@@ -640,7 +667,7 @@ export default function EventRequestFormClient({
       const fields = scrollRef.current?.querySelectorAll(`[data-event-field="${invalidField}"]`);
       const field = fields?.[fields.length - 1];
       field?.scrollIntoView({block:"center",behavior:"smooth"});
-      field?.querySelector("input,textarea,button")?.focus({preventScroll:true});
+      (field?.querySelector(".event-inline-other-input") || field?.querySelector("input,textarea,button"))?.focus({preventScroll:true});
     });
     return () => cancelAnimationFrame(frame);
   }, [invalidField, step, basicOnly]);
@@ -1093,6 +1120,7 @@ export default function EventRequestFormClient({
                   manageLabel={canEditTypes ? "Edit" : "Delete"}
                   ariaLabel="Event type"
                   variant="event-type"
+                  customInput={{label:"New event type",value:customTypeName,maxLength:80,placeholder:"Enter event type",onChange:value=>{setCustomTypeName(value);setInvalidField("");setError("");}}}
                 />
 
               </div>
@@ -1109,9 +1137,6 @@ export default function EventRequestFormClient({
                 {canEditTypes ? <button type="button" className="event-type-save" disabled={savingType} onClick={() => saveTypeChange(false)}>{savingType ? "Saving…" : "Save"}</button> : null}</>}
               </div>
             </div> : null}
-            {customTypeOpen && !typeEditor ? <Field label="New event type" required wide field="eventType" invalidField={invalidField}>
-              <input aria-label="New event type" required value={customTypeName} onChange={event => {setCustomTypeName(event.target.value);setInvalidField("");setError("");}} maxLength={80} placeholder="Example: Open Day" disabled={viewOnly || savingType}/>
-            </Field> : null}
             {!basicOnly ? <Field label="Expected Attendees"><input type="number" min="0" step="1" value={form.expectedAttendees} onChange={(event) => updateField("expectedAttendees", event.target.value)} placeholder="0" disabled={viewOnly} /></Field> : null}
             <Field label="Start Date & Time" required field="eventStartDate" invalidField={invalidField}><input required={basicOnly} type="datetime-local" value={form.eventStartDate} onChange={(event) => updateField("eventStartDate", event.target.value)} disabled={viewOnly} /></Field>
             <Field label="End Date & Time" required={basicOnly} field="eventEndDate" invalidField={invalidField}><input required={basicOnly} type="datetime-local" value={form.eventEndDate} onChange={(event) => updateField("eventEndDate", event.target.value)} disabled={viewOnly} /></Field>
@@ -1129,11 +1154,9 @@ export default function EventRequestFormClient({
               <Field label="Governorate" required wide field="governorate" invalidField={invalidField}>
                 <ModernSelect value={form.governorate} onChange={value => {updateField("governorate",value);if(value!==OTHER_GOVERNORATE_OPTION)setCustomGovernorate("");}}
                   options={[...GOVERNORATES.map(name=>({value:name,label:name,icon:"map-pin"})),{value:OTHER_GOVERNORATE_OPTION,label:"Other",icon:"plus-circle",special:true}]}
-                  placeholder="Select governorate" searchable disabled={viewOnly} ariaLabel="Governorate" variant="governorate"/>
+                  placeholder="Select governorate" searchable disabled={viewOnly} ariaLabel="Governorate" variant="governorate"
+                  customInput={{label:"Governorate name",value:customGovernorate,maxLength:120,placeholder:"Enter governorate",onChange:value=>{setCustomGovernorate(value);setInvalidField("");setError("");}}}/>
               </Field>
-              {form.governorate === OTHER_GOVERNORATE_OPTION ? <Field label="Governorate name" required wide field="governorate" invalidField={invalidField}>
-                <input required aria-label="Governorate name" value={customGovernorate} onChange={event=>{setCustomGovernorate(event.target.value);setInvalidField("");setError("");}} maxLength={120} placeholder="Enter governorate name" disabled={viewOnly}/>
-              </Field> : null}
             </> : null}
             {basicOnly ? <Field label="Location Link" wide required={basicOnly} field="locationUrl" invalidField={invalidField}><input required={basicOnly} type="url" aria-label="Location Link" value={form.locationUrl} onChange={event => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /></Field> : null}
             <Field label="Contact Person" required={basicOnly} field="contactPerson" invalidField={invalidField}><input required={basicOnly} value={form.contactPerson} onChange={(event) => updateField("contactPerson", event.target.value)} maxLength={160} placeholder="Full name" disabled={viewOnly} /></Field>

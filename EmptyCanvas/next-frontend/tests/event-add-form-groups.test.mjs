@@ -26,5 +26,5 @@ test("Remove create-only explanations without removing required-field and failur
 test("Frame rules only scope to Add Event and both routes load the new stylesheet version",()=>{
   assert.match(css,/\.event-wizard.next-event-form-page.event-wizard--add \.next-event-form-section\s*\{[\s\S]*?border: 1\.5px solid var\(--wizard-section-frame\)/);
   assert.match(css,/\.event-wizard.next-event-form-page.event-wizard--add \.next-event-form\s*\{[\s\S]*?grid-auto-rows: max-content/);
-  for(const path of ["app/events/new/page.jsx","app/events-calendar/page.jsx"])assert.match(read(path),/event-request-wizard\.css\?v=event-required-other-20261227/);
+  for(const path of ["app/events/new/page.jsx","app/events-calendar/page.jsx"])assert.match(read(path),/event-request-wizard\.css\?v=event-inline-other-20261227/);
 });

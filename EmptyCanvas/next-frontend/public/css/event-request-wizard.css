@@ -272,3 +272,35 @@ body[data-theme="dark"] .event-wizard.next-event-form-page.event-wizard--add {
   color:var(--wizard-accent-ink) !important; transform:none;
 }
 .event-wizard.next-event-form-page :is(.next-event-modern-select--governorate,.next-event-modern-select--event-type).is-open .next-event-select-chevron svg {transform:rotate(180deg);}
+
+
+/* The scrollable sections establish their own stacking contexts. The sticky
+   action bar must always paint above dropdowns, even while an input is focused. */
+.event-create-sheet .event-wizard.next-event-form-page .next-event-form-section {
+  isolation:isolate; z-index:0;
+}
+.event-create-sheet .event-wizard-actions { z-index:1000; isolation:isolate; }
+.event-wizard.next-event-form-page.event-wizard--add :is(.next-event-modern-select--governorate,.next-event-modern-select--event-type) {
+  position:static; z-index:auto;
+}
+.event-wizard.next-event-form-page.event-wizard--add .next-event-form-field:focus-within {z-index:auto;}
+.event-wizard.next-event-form-page .event-inline-other-trigger,
+.event-wizard.next-event-form-page .event-inline-other-row {
+  display:flex; align-items:center; gap:8px; cursor:default; min-width:0;
+}
+.event-wizard.next-event-form-page .next-event-form-field input.event-inline-other-input {
+  flex:1 1 0; min-width:0; width:0; min-height:34px;
+  padding:5px 4px; border:0; border-radius:5px;
+  background:transparent; box-shadow:none; font-weight:700;
+  color:var(--wizard-ink); text-transform:none;
+}
+.event-wizard.next-event-form-page .next-event-form-field input.event-inline-other-input:focus {
+  background:var(--wizard-surface); box-shadow:0 0 0 1px var(--wizard-accent);
+}
+.event-wizard.next-event-form-page .event-inline-other-toggle,
+.event-wizard.next-event-form-page .event-inline-other-done {
+  display:grid; place-items:center; flex:0 0 30px; width:30px; height:30px;
+  padding:0; border:0; border-radius:8px; background:var(--wizard-soft);
+  color:var(--wizard-accent-ink); cursor:pointer;
+}
+.event-wizard.next-event-form-page .event-inline-other-done svg {width:16px;height:16px;}

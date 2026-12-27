@@ -45,3 +45,14 @@ test("actual server row writer persists custom governorate without transport and
  const legacy=await write({eventName:"Legacy",eventType:"tech_day",eventStartDate:valid.eventStartDate},{},{allowDeferred:true,existing:{id:"old"}});
  assert.equal(legacy.event_name,"Legacy");assert.equal(legacy.contact_email,null);
 });
+test("Other edits in the dropdown itself and sheet footer has its own stacking layer",()=>{
+ const form=readFileSync(new URL("../components/events/EventRequestFormClient.jsx",import.meta.url),"utf8");
+ const css=readFileSync(new URL("../public/css/event-request-wizard.css",import.meta.url),"utf8");
+ assert.match(form,/editingCustom && !open \? <div className="events-modern-select__trigger event-inline-other-trigger"/);
+ assert.match(form,/open && editingCustom && option.special \? <div className="events-modern-select__option is-selected event-inline-other-row"/);
+ assert.doesNotMatch(form,/<Field label="(?:New event type|Governorate name)"/);
+ assert.match(form,/customInput=\{\{label:"New event type"/);
+ assert.match(form,/customInput=\{\{label:"Governorate name"/);
+ assert.match(css,/\.event-create-sheet \.event-wizard\.next-event-form-page \.next-event-form-section \{\s*isolation:isolate; z-index:0/);
+ assert.match(css,/\.event-create-sheet \.event-wizard-actions \{ z-index:1000; isolation:isolate/);
+});
