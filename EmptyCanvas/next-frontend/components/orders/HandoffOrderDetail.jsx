@@ -162,9 +162,16 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
     document.body.appendChild(link); link.click(); link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  const preparing = !accounts && confirming && canDecide;
+  const receivingWithdrawal = confirming && canReceiveWithdrawal;
+  const preparing = !accounts && !withdrawalReturn && confirming && canDecide;
+  const receiptTrigger = useRef(null);
+  const wasReceiving = useRef(false);
+  useEffect(() => {
+    if (wasReceiving.current && !receivingWithdrawal) receiptTrigger.current?.focus({ preventScroll: true });
+    wasReceiving.current = receivingWithdrawal;
+  }, [receivingWithdrawal]);
   const purchasing = procurement && procurementAction==="purchase" && confirmProcurement;
-  const nested = historyOpen && canHistory || downloadOpen && canExport;
+  const nested = receivingWithdrawal || historyOpen && canHistory || downloadOpen && canExport;
   const renderItem = item => {
     const url = safeHandoffComponentUrl(item.url);
     const unit = procurementUnitPrice(prices,item.id);
@@ -191,15 +198,15 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   };
   return <>
     {createPortal(<div className="next-classic-orders-parity next-classic-operations-parity handoff-detail-portal">
-      <div ref={overlay} className={`co-modal-overlay is-open ${layout.operationsOverlay} handoff-detail-overlay`} onMouseDown={event => { if(event.target === event.currentTarget && !busy) onClose(); }}>
-      <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog`} role="dialog" aria-modal={nested ? undefined : true} aria-hidden={nested || undefined} aria-labelledby={headingId} aria-busy={loadingContent || undefined}>
+      <div ref={overlay} className={`co-modal-overlay is-open ${layout.operationsOverlay} handoff-detail-overlay`} onMouseDown={event => { if(event.target === event.currentTarget && !busy && !receivingWithdrawal) onClose(); }}>
+      <section className={`co-modal-dialog next-operations-order-modal ${layout.redesign} handoff-detail-dialog`} role="dialog" aria-modal={nested ? undefined : true} aria-hidden={nested || undefined} inert={receivingWithdrawal || undefined} aria-labelledby={headingId} aria-busy={loadingContent || undefined}>
         <span className="co-modal-type-badge" style={{"--co-order-type-accent":accent,"--co-order-type-accent-dark":accentDark}} aria-hidden="true"><ClassicOrderIcon name={icon}/></span>
         {procurement && procurementManagement ? <div className="procurement-menu-slot" ref={setProcurementMenuTarget} /> : null}
         <button type="button" ref={close} className={layout.operationsClose} aria-label="Close order details" disabled={busy} onClick={onClose}><ClassicOrderIcon name="x"/></button>
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
         {purchasing ? <WarehousePreparationForm procurement prices={prices} key={order.revision} order={order} busy={busy}
           error={procurementError} onCancel={()=>setConfirmProcurement(false)}
-          onConfirm={(_,quantities)=>onProcurementConfirm(quantities)}/> : preparing && withdrawalReturn ? <WarehouseReturnReceiptForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
+          onConfirm={(_,quantities)=>onProcurementConfirm(quantities)}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
         <div className="co-modal-scroll-region">
           {procurement && !loadingContent && procurementManagement ?
             <ProcurementManagement {...procurementManagement} order={order} busy={busy} menuTarget={procurementMenuTarget} /> : null}
@@ -257,7 +264,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           </button>
         </footer> : null}
         {!loadingContent && (canDecide || error) ? <footer className="oh-action-footer">
-          {error ? <p className="oh-error" role="alert">{error}</p> : null}
+          {error && !receivingWithdrawal ? <p className="oh-error" role="alert">{error}</p> : null}
           {referralOpen && canRefer ? <div className="oh-confirm"><div>
             <button type="button" disabled={busy} onClick={() => {setReferralOpen(false); onClearError?.();}}>Cancel</button>
             <button type="button" className="oh-primary oh-procurement-button" disabled={busy} onClick={async () => {
@@ -266,7 +273,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           </div></div> : canDecide ? confirming && accounts ?
             <AccountsSignatureConfirm key={order.revision} orderNumber={String(order.orderNumber)} revision={order.revision} busy={busy}
               onCancel={() => {setConfirming(false); onClearError?.();}} onConfirm={version => onConfirm(order, version)} /> : <div className={canRefer ? "oh-preparation-actions" : undefined}>
-              <button type="button" className="oh-primary" disabled={busy} onClick={() => {onClearError?.(); setConfirming(true);}}>{accounts ? "Sign & Approve" : withdrawalReturn ? "Received in Warehouse" : "Mark as Ready for Pickup"}</button>
+              <button type="button" ref={withdrawalReturn ? receiptTrigger : undefined} className="oh-primary" disabled={busy} onClick={() => {onClearError?.(); setConfirming(true);}}>{accounts ? "Sign & Approve" : withdrawalReturn ? "Received in Warehouse" : "Mark as Ready for Pickup"}</button>
               {canRefer ? <button type="button" className="oh-primary oh-procurement-button" disabled={busy} onClick={() => {
                 onClearError?.(); setReferralOpen(true);
               }}>Send to Procurement</button> : null}
@@ -275,6 +282,8 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         </>}
       </section>
     </div></div>, document.body)}
+    {receivingWithdrawal ? <WarehouseReturnReceiptForm key={order.revision} order={order} busy={busy} error={error}
+      onCancel={() => {if (!busy) {setConfirming(false); onClearError?.();}}} onConfirm={onConfirm}/> : null}
     {historyOpen && canHistory ? <OrderHistoryTimeline number={String(order.orderNumber)} label={`ORD-${order.orderNumber}`} audience={procurement ? "procurement" : accounts ? "accounts" : "warehouse"} referralId={procurement ? order.referralId : undefined} onClose={() => setHistoryOpen(false)}/> : null}
     {downloadOpen && canExport ? createPortal(<OrderDownloadModal open title={`Download ORD-${order.orderNumber}`}
       defaultSignatureLabels={String(order.type).toLowerCase().includes("withdraw") ? withdrawalSignatures : signatures}

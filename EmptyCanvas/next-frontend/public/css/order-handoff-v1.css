@@ -209,3 +209,22 @@ body.operations-orders-page .operations-receive-portal .operations-receive-sheet
 .operations-pickup-issue-history > div {padding:8px 10px;border:1px solid #e5e7eb;border-radius:10px}
 .operations-pickup-issue-history p {margin:0 0 4px;white-space:pre-wrap;font-size:14px}
 .operations-pickup-issue-history small {color:#526174}
+
+/* Warehouse withdrawal receipt is a second sheet over the order, with the
+   same shared quantity controls and safe-area layout as Operations. */
+body.order-handoff-page .warehouse-return-receive-portal .handoff-detail-overlay {
+  z-index:12001!important;
+}
+body.order-handoff-page .warehouse-return-receive-portal .operations-receive-sheet {
+  position:relative!important;
+}
+body.order-handoff-page .warehouse-return-receive-portal .operations-receive-sheet > .co-modal-type-badge {
+  position:absolute!important;top:-40px!important;left:50%!important;right:auto!important;
+  transform:translateX(-50%)!important;display:grid!important;place-items:center;
+  width:56px!important;height:56px!important;padding:0!important;margin:0!important;
+  border:0!important;border-radius:19px;background:linear-gradient(145deg,#ef4444,#b91c1c)!important;
+  color:#fff!important;z-index:2;pointer-events:none;
+}
+body.order-handoff-page .warehouse-return-receive-portal .operations-receive-sheet > .co-modal-type-badge svg {
+  width:28px!important;height:28px!important;color:#fff!important;flex:none;
+}
