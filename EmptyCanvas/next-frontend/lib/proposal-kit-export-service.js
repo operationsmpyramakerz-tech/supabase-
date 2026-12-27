@@ -716,11 +716,12 @@ function collectPdfBuffer(doc) {
   });
 }
 
-function drawStats(doc, { left, contentW, bottom, totals }) {
+function drawStats(doc, { left, contentW, bottom, totals, includeTotalCost = true }) {
   const ensure = (height) => { if (doc.y + height > bottom) doc.addPage(); };
   ensure(58);
   const gap = 10;
-  const width = (contentW - gap * 2) / 3;
+  const count = includeTotalCost ? 3 : 2;
+  const width = (contentW - gap * (count - 1)) / count;
   const y = doc.y;
   const draw = (index, label, value) => {
     const x = left + index * (width + gap);
@@ -730,7 +731,7 @@ function drawStats(doc, { left, contentW, bottom, totals }) {
   };
   draw(0, "TOTAL ITEMS", `${totals.items} item${totals.items === 1 ? "" : "s"}`);
   draw(1, "TOTAL QUANTITY", totals.quantity);
-  draw(2, "TOTAL COST", moneyText(totals.total));
+  if (includeTotalCost) draw(2, "TOTAL COST", moneyText(totals.total));
   doc.y = y + 62;
 }
 
@@ -844,7 +845,7 @@ async function renderSinglePdf(context, columns) {
   if (!context.rows.length) doc.fillColor(COLORS.muted).font("Helvetica").fontSize(11).text("No components yet.", left, doc.y);
   else drawGroupedTable(doc, { grouped: context.groupedRows, mode: context.groupMode, columns: pdfColumnsForContent(columns, contentW), left, contentW, bottom });
   doc.moveDown(1.2);
-  drawStats(doc, { left, contentW, bottom, totals: context.totals });
+  drawStats(doc, { left, contentW, bottom, totals: context.totals, includeTotalCost: context.scope !== "kit" || columns.some(col => col.key === "totalPrice") });
   doc.end();
   return await bufferPromise;
 }
@@ -984,7 +985,7 @@ async function renderExcel(context, columns, includeTotalQty) {
   const summaryRows = [
     ["Total requested items", Number(context.totals.items || 0)],
     ["Total quantity", Number(context.totals.quantity || 0)],
-    ["Total cost", Number(context.totals.total || 0)],
+    ...(context.scope !== "kit" || columns.some(col => col.key === "totalPrice") ? [["Total cost", Number(context.totals.total || 0)]] : []),
   ];
   summaryRows.forEach(([name, value], index) => {
     const rowIndex = 4 + index;

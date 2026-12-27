@@ -278,6 +278,27 @@ function ModernSelect({ label, value, options, placeholder = "Select", searchabl
 }
 
 export function KitDownloadModal({ columns, onToggleColumn, onDownload, onClose }) {
+  const [downloading, setDownloading] = useState("");
+  const [error, setError] = useState("");
+  const controller = useRef(null);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  const startDownload = async (kind) => {
+    if (controller.current) return;
+    const request = new AbortController();
+    controller.current = request;
+    setDownloading(kind);
+    setError("");
+    try {
+      await onDownload(kind, request.signal);
+      if (!request.signal.aborted) onClose();
+    } catch (cause) {
+      if (!request.signal.aborted) setError(cause?.message || "The kit could not be downloaded. Please try again.");
+    } finally {
+      controller.current = null;
+      if (!request.signal.aborted) setDownloading("");
+    }
+  };
   return (
     <Modal
       title="Download kit"
@@ -292,18 +313,19 @@ export function KitDownloadModal({ columns, onToggleColumn, onDownload, onClose 
           <div>
             {EXPORT_COLUMNS.map(([key, label]) => (
               <label key={key}>
-                <input type="checkbox" checked={columns.includes(key)} onChange={() => onToggleColumn(key)} />
+                <input type="checkbox" checked={columns.includes(key)} disabled={Boolean(downloading)} onChange={() => onToggleColumn(key)} />
                 <span>{label}</span>
               </label>
             ))}
           </div>
         </div>
-        <div className="proposal-download-modal__actions products-modal__actions">
-          <button type="button" className="products-btn products-btn--dark" onClick={() => onDownload("pdf")}>
-            <FeatherIcon name="file" /><span>Download PDF</span>
+        {error ? <div className="next-proposals-error products-form-error" role="alert">{error}</div> : null}
+        <div className="proposal-download-modal__actions products-modal__actions" aria-busy={Boolean(downloading)}>
+          <button type="button" className="products-btn products-btn--dark" disabled={Boolean(downloading)} onClick={() => startDownload("pdf")}>
+            <FeatherIcon name="file" /><span>{downloading === "pdf" ? "Preparing PDF…" : "Download PDF"}</span>
           </button>
-          <button type="button" className="products-btn products-btn--dark" onClick={() => onDownload("excel")}>
-            <FeatherIcon name="grid" /><span>Download Excel</span>
+          <button type="button" className="products-btn products-btn--dark" disabled={Boolean(downloading)} onClick={() => startDownload("excel")}>
+            <FeatherIcon name="grid" /><span>{downloading === "excel" ? "Preparing Excel…" : "Download Excel"}</span>
           </button>
         </div>
       </div>

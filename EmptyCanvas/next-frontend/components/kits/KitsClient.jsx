@@ -9,6 +9,7 @@ import SaveProgressModal, { useSaveProgress } from "../SaveProgressModal";
 import ActionLoadingModal, { useActionLoading } from "../ActionLoadingModal";
 import { confirmDelete } from "../../lib/client-confirm";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
+import { downloadKitFile } from "./kit-download.mjs";
 
 const KitDownloadModal = dynamic(() => import("./KitDialogs").then((module) => module.KitDownloadModal), { ssr: false });
 const SendKitToStockModal = dynamic(() => import("./KitDialogs").then((module) => module.SendKitToStockModal), { ssr: false });
@@ -620,13 +621,11 @@ export default function KitsClient({ account, initialCatalog, initialKits, initi
     setSortMenuOpen(false);
   };
 
-  const downloadKit = (type) => {
+  const downloadKit = async (type, signal) => {
     const kit = activeDetail?.kit;
-    if (!kit?.id) return;
-    const columns = exportColumns.length ? exportColumns.join(",") : EXPORT_COLUMNS.map(([key]) => key).join(",");
-    const params = new URLSearchParams({ columns, groupBy });
-    openDownload(`/next/api/products/export-direct?scope=kit&id=${encodeURIComponent(kit.id)}&kind=${encodeURIComponent(type)}&${params.toString()}`);
-    setDownloadMenuOpen(false);
+    if (!kit?.id) throw new Error("Kit ID is missing.");
+    const columns = exportColumns.length ? exportColumns : EXPORT_COLUMNS.map(([key]) => key);
+    await downloadKitFile({ id: kit.id, name: kit.name, kind: type, columns, groupBy, signal });
   };
 
   const openSendToStock = () => {
