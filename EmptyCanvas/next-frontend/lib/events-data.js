@@ -1,6 +1,6 @@
 import "server-only";
 import { eventHistoryActorHeaders, eventHistoryEntries } from "./event-history-policy.mjs";
-import { GOVERNORATES } from "./event-team-form-fields.mjs";
+import { validateEventCreation } from "./event-create-required.mjs";
 import { isTrustedLegacyAdmin } from "./admin-identity-policy.mjs";
 
 import { getDirectAccountGate } from "./products-auth";
@@ -846,6 +846,10 @@ function workingCost(projects = [], marketingMaterials = [], venueRequirements =
 }
 
 async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allowDeferred = false, existing = null } = {}) {
+  if (!existing) {
+    const issue = validateEventCreation(body, value => !!googleMapsUrl(value, 1000));
+    if (issue) throw Object.assign(new Error(issue.message), { status: 400 });
+  }
   const startDate = eventDateTime(body?.eventStartDate || body?.event_start_date);
   const endDate = eventDateTime(body?.eventEndDate || body?.event_end_date);
   if (!startDate) {
@@ -866,11 +870,6 @@ async function eventWriteRow(body = {}, account = {}, { basicOnly = false, allow
   }
   const rawLocation = text(body?.locationUrl || body?.location_url, 2000);
   const governorate = text(body?.governorate, 120);
-  if (basicOnly && governorate && !GOVERNORATES.includes(governorate)) {
-    const error = new Error("Select a valid governorate.");
-    error.status = 400;
-    throw error;
-  }
   // Selecting the event's governorate does not quote or commit transport.
   const deferTransport = basicOnly || allowDeferred;
   const locationUrl = googleMapsUrl(rawLocation, 2000);

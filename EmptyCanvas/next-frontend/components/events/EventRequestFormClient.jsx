@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { navigateWithinApp } from "../../lib/client-navigation";
 import EventIcon from "./EventIcon";
+import { OTHER_EVENT_OPTION, OTHER_GOVERNORATE_OPTION, eventGovernorateValue, validateEventCreation } from "../../lib/event-create-required.mjs";
 import { GOVERNORATES } from "../../lib/event-team-form-fields.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
@@ -236,9 +237,9 @@ function Toast({ toast, onClose }) {
   );
 }
 
-function Field({ label, required, wide, children }) {
+function Field({ label, required, wide, field, invalidField, children }) {
   return (
-    <div className={`events-field next-event-form-field${wide ? " events-field--wide is-wide" : ""}`}>
+    <div data-event-field={field} className={`events-field next-event-form-field${wide ? " events-field--wide is-wide" : ""}${field && invalidField === field ? " event-field-invalid" : ""}`}>
       <span>{label}{required ? <em>*</em> : null}</span>
       {children}
     </div>
@@ -256,12 +257,13 @@ function ModernSelect({ value, onChange, options = [], placeholder = "Select", d
         label: text(option?.label) || text(option?.value),
         icon: text(option?.icon),
         meta: text(option?.meta),
+        special: !!option?.special,
       }), [options]);
   const selected = normalized.find((option) => text(option.value) === text(value));
   const filtered = useMemo(() => {
     const needle = lower(query);
     if (!needle) return normalized;
-    return normalized.filter((option) => lower(option.label).includes(needle));
+    return normalized.filter((option) => option.special || lower(option.label).includes(needle));
   }, [normalized, query]);
 
   useEffect(() => {
@@ -287,7 +289,7 @@ function ModernSelect({ value, onChange, options = [], placeholder = "Select", d
     <div ref={rootRef} className={`events-modern-select next-event-modern-select${variant ? ` next-event-modern-select--${variant}` : ""}${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}>
       <button type="button" className="events-modern-select__trigger" aria-label={ariaLabel} aria-haspopup={onManage ? "true" : "listbox"} aria-expanded={open} disabled={disabled} onClick={() => setOpen((current) => !current)}>
         <span className={`next-event-select-trigger-copy${selected ? "" : " is-placeholder"}`}>
-          {selected?.icon ? <span className="next-event-select-trigger-icon"><EventIcon name={selected.icon} /></span> : null}
+          {(selected?.icon || variant === "governorate") ? <span className="next-event-select-trigger-icon"><EventIcon name={selected?.icon || "map-pin"} /></span> : null}
           <span>
             <strong>{selectedLabel || selected?.label || placeholder}</strong>
             {selected?.meta ? <small>{selected.meta}</small> : null}
@@ -296,16 +298,16 @@ function ModernSelect({ value, onChange, options = [], placeholder = "Select", d
         <span className="next-event-select-chevron" aria-hidden="true"><EventIcon name="chevron-down" /></span>
       </button>
       <div className="events-modern-select__menu next-event-modern-select__menu" hidden={!open}>
-        {searchable && open ? <div className="next-event-select-search"><EventIcon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search…" autoFocus /></div> : null}
+        {searchable && open ? <div className="next-event-select-search"><EventIcon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search…" aria-label={`Search ${ariaLabel}`} autoFocus /></div> : null}
         <div className="next-event-select-options" role={onManage ? "group" : "listbox"}>
           {filtered.length ? filtered.map((option) => (
-            <div key={option.value || option.label} className={onManage ? "event-type-option-row" : "event-type-plain-option"}>
+            <div key={option.value || option.label} className={option.special ? "event-special-option" : onManage ? "event-type-option-row" : "event-type-plain-option"}>
             <button type="button" role={onManage ? undefined : "option"} aria-selected={onManage ? undefined : text(option.value) === text(value)} aria-pressed={onManage ? text(option.value) === text(value) : undefined} className={`events-modern-select__option${text(option.value) === text(value) ? " is-selected" : ""}`} onClick={() => { onChange(option.value); setOpen(false); }}>
               {option.icon ? <span className="next-event-select-option-icon"><EventIcon name={option.icon} /></span> : null}
               <span className="next-event-select-option-copy"><strong>{option.label}</strong>{option.meta ? <small>{option.meta}</small> : null}</span>
               {text(option.value) === text(value) ? <span className="next-event-select-option-check"><EventIcon name="check" /></span> : null}
             </button>
-            {onManage ? <button type="button" className="event-type-option-manage" aria-label={`${manageLabel} ${option.label}`} title={`${manageLabel} ${option.label}`} onClick={() => { setOpen(false); onManage(option); }}><EventIcon name={manageLabel === "Delete" ? "trash-2" : "edit-3"} /></button> : null}
+            {onManage && !option.special ? <button type="button" className="event-type-option-manage" aria-label={`${manageLabel} ${option.label}`} title={`${manageLabel} ${option.label}`} onClick={() => { setOpen(false); onManage(option); }}><EventIcon name={manageLabel === "Delete" ? "trash-2" : "edit-3"} /></button> : null}
             </div>
           )) : <div className="next-event-select-empty">No matching options</div>}
         </div>
@@ -553,7 +555,12 @@ export default function EventRequestFormClient({
   const [confirmTypeDelete, setConfirmTypeDelete] = useState(false);
   const originalTypeLabel = text(initialEvent?.eventTypeCustom) || STANDARD_EVENT_TYPES.find(item => item.code === initialEvent?.eventType)?.label || text(initialEvent?.eventType);
   const historicalType = !!editingId && form.eventType === text(initialEvent?.eventType);
-  const selectedTypeLabel = historicalType ? originalTypeLabel : types.find(item => item.code === form.eventType)?.label || "";
+  const [customTypeName, setCustomTypeName] = useState("");
+  const [customGovernorate, setCustomGovernorate] = useState("");
+  const [invalidField, setInvalidField] = useState("");
+  const customTypeOpen = form.eventType === OTHER_EVENT_OPTION;
+  const selectedTypeLabel = customTypeOpen ? text(customTypeName) : historicalType ? originalTypeLabel : types.find(item => item.code === form.eventType)?.label || "";
+  const governorateLabel = eventGovernorateValue(form.governorate, customGovernorate);
   function applyTypeList(items, { chooseDefault = false } = {}) {
     if (!Array.isArray(items)) throw new Error("Event type catalogue could not be loaded.");
     const next = normalizeTypes(items);
@@ -562,7 +569,7 @@ export default function EventRequestFormClient({
     setTypesLoadError("");
     setForm(current => {
       if (editingId && current.eventType === text(initialEvent?.eventType)) return current;
-      if (next.some(item => item.code === current.eventType)) return current;
+      if (next.some(item => item.code === current.eventType) || (canManageTypes && current.eventType === OTHER_EVENT_OPTION)) return current;
       return {...current,eventType:chooseDefault && next.some(item => item.code === "tech_day") ? "tech_day" : ""};
     });
     return next;
@@ -590,8 +597,6 @@ export default function EventRequestFormClient({
   const [venueRequirements, setVenueRequirements] = useState(() => (Array.isArray(initialEvent?.venueRequirements) ? initialEvent.venueRequirements : []).map((item, index) => ({
     key: `venue-initial-${index}`, componentId: text(item.componentId), quantity: item.quantity ?? 1, notes: text(item.notes),
   })));
-  const [customTypeOpen, setCustomTypeOpen] = useState(false);
-  const [customTypeName, setCustomTypeName] = useState("");
   const [componentPickerKind, setComponentPickerKind] = useState("");
   const [savingType, setSavingType] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -629,6 +634,17 @@ export default function EventRequestFormClient({
     return () => controller.abort();
   }, [inSheet, typeReload]);
 
+  useEffect(() => {
+    if (!invalidField || step !== 0 || !basicOnly) return;
+    const frame = requestAnimationFrame(() => {
+      const fields = scrollRef.current?.querySelectorAll(`[data-event-field="${invalidField}"]`);
+      const field = fields?.[fields.length - 1];
+      field?.scrollIntoView({block:"center",behavior:"smooth"});
+      field?.querySelector("input,textarea,button")?.focus({preventScroll:true});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [invalidField, step, basicOnly]);
+
   const projectComponents = useMemo(() => components.filter((item) => text(item.category) === "project"), [components]);
   const marketingComponents = useMemo(() => components.filter((item) => text(item.category) === "marketing_material"), [components]);
   const venueComponents = useMemo(() => components.filter((item) => text(item.category) === "venue_equipment"), [components]);
@@ -665,6 +681,7 @@ export default function EventRequestFormClient({
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
     if (error) setError("");
+    if (invalidField === name) setInvalidField("");
   }
 
   function addProject() {
@@ -746,31 +763,26 @@ export default function EventRequestFormClient({
     updateComponentRow(kind, key, { componentId, quantity: component?.defaultQuantity ?? 1 });
   }
 
+  // Other is a draft selection until Save Event. The existing permission-
+  // guarded catalogue action creates/reuses the type before the event write.
   async function saveCustomType() {
-    if (!canManageTypes || !typesReady || savingType) return;
+    if (!canManageTypes || !typesReady || savingType) throw new Error("You do not have permission to add an event type.");
     const label = text(customTypeName);
-    if (!label) return notify("info", "Event Type", "Enter a name for the new event type.");
-    setSavingType(true);
-    try {
-      const payload = await requestJson("/next/api/events/mutations-direct", {
-        method: "POST",
-        body: JSON.stringify({ action: "create-type", label }),
-      });
-      applyTypeList(payload?.types);
-      updateField("eventType", text(payload?.type?.code));
-      setCustomTypeName("");
-      setCustomTypeOpen(false);
-      notify("success", "Event Type", "The new event type was saved and selected.");
-    } catch (saveError) {
-      notify("error", "Event Type", saveError?.message || "Could not save the event type.");
-    } finally {
-      setSavingType(false);
-    }
+    if (!label) throw new Error("Enter a name for the new event type.");
+    const result = await requestJson("/next/api/events/mutations-direct", {
+      method: "POST",
+      body: JSON.stringify({ action: "create-type", label }),
+    });
+    const code = text(result?.type?.code);
+    const next = applyTypeList(result?.types);
+    if (!code || !next.some(item => item.code === code)) throw new Error("The new event type was not saved. Please retry.");
+    updateField("eventType", code);
+    setCustomTypeName("");
+    return code;
   }
 
   function openTypeEditor(option) {
     if (!typesReady || savingType || (!canEditTypes && !canDeleteTypes)) return;
-    setCustomTypeOpen(false);
     setTypeEditor({code:option.value, originalLabel:option.label, label:option.label});
     setConfirmTypeDelete(false);
     setTypeEditError("");
@@ -819,10 +831,14 @@ export default function EventRequestFormClient({
 
   function validateStep(index) {
     if (index === 0) {
-      if (!text(form.eventName) || !text(form.organizationName) || !text(form.eventStartDate)) return "Enter the event name, organization and start date.";
+      if (!basicOnly && (!text(form.eventName) || !text(form.organizationName) || !text(form.eventStartDate))) return "Enter the event name, organization and start date.";
       if (!typesReady) return "Wait for the event types to load.";
-      if (!text(form.eventType) || (!historicalType && !types.some(item => item.code === form.eventType))) return "Choose an event type.";
-      if (basicOnly && text(form.governorate) && !GOVERNORATES.includes(form.governorate)) return "Select a valid governorate.";
+      if (customTypeOpen && (!canManageTypes || !text(customTypeName))) { setInvalidField("eventType"); return "Enter a new event type."; }
+      if (!text(form.eventType) || (!customTypeOpen && !historicalType && !types.some(item => item.code === form.eventType))) { setInvalidField("eventType"); return "Choose an event type."; }
+      if (basicOnly) {
+        const issue = validateEventCreation({...form, eventType:customTypeOpen ? customTypeName : form.eventType, governorate:governorateLabel}, isGoogleMapsUrl);
+        if (issue) { setInvalidField(issue.field); return issue.message; }
+      }
       if (basicOnly && text(form.locationUrl) && (!isGoogleMapsUrl(form.locationUrl) || safeHttpUrl(form.locationUrl).length > 1000)) return "Enter a valid Google Maps location link.";
       const start = new Date(form.eventStartDate);
       const end = form.eventEndDate ? new Date(form.eventEndDate) : null;
@@ -844,6 +860,7 @@ export default function EventRequestFormClient({
     if (submitting) return;
     setStep(index);
     setError(message);
+    if (!message) setInvalidField("");
     // Scroll the actual app scroll container, not just the window.
     requestAnimationFrame(() => {
       if (inSheet) scrollRef.current?.scrollTo({ top: 0 });
@@ -852,10 +869,10 @@ export default function EventRequestFormClient({
     });
   }
 
-  function payload() {
+  function payload(eventTypeCode = form.eventType) {
     return {
       eventName: text(form.eventName),
-      eventType: text(form.eventType),
+      eventType: text(eventTypeCode),
       eventTypeCustom: "", // Server resolves the catalogue label; the form cannot create a type implicitly.
       eventStartDate: toIso(form.eventStartDate),
       eventEndDate: toIso(form.eventEndDate),
@@ -879,7 +896,7 @@ export default function EventRequestFormClient({
       venueRequirements: venueRequirements.map((item) => componentPayload(item)).filter((item) => item.componentId && item.name),
       venueName: text(form.venueName),
       venueType: text(form.venueType),
-      governorate: text(form.governorate),
+      governorate: governorateLabel,
       locationUrl: text(form.locationUrl),
       venueSetupTime: toIso(form.venueSetupTime),
       requiresPower: !!form.requiresPower,
@@ -915,7 +932,7 @@ export default function EventRequestFormClient({
     if (submitting) return;
     if (stepIndex < visibleSteps.length - 1) {
       const validationError = viewOnly ? "" : validateStep(step);
-      if (validationError) { setError(validationError); return; }
+      if (validationError) { setError(validationError); if (basicOnly) navigator.vibrate?.(80); return; }
       goToStep(visibleSteps[stepIndex + 1]);
       return;
     }
@@ -927,13 +944,14 @@ export default function EventRequestFormClient({
     setError("");
     setSubmitting(true);
     try {
+      const eventTypeCode = customTypeOpen ? await saveCustomType() : form.eventType;
       const saved = await requestJson("/next/api/events/mutations-direct", {
         method: "POST",
         body: JSON.stringify({
           action: editingId ? "update-event" : "create-event",
           eventId: editingId || "",
           ...(!editingId ? { creationStatus: createConfirmed ? "confirmed" : "pending", basicOnly: true } : {}),
-          payload: payload(),
+          payload: payload(eventTypeCode),
         }),
       });
       notify("success", "Events", editingId ? "Event request updated successfully." : createConfirmed ? "Confirmed event created successfully." : "Event request submitted successfully.");
@@ -1052,22 +1070,22 @@ export default function EventRequestFormClient({
           </button>
         ); })}
       </nav>
-      <form className="next-event-form" ref={scrollRef} onSubmit={submit}>
+      <form className="next-event-form" ref={scrollRef} onSubmit={submit} noValidate={basicOnly}>
         {step === 0 ? <>
         <FormSection icon="clipboard" title="Basic Information">
           <div className="events-form-grid next-event-form-grid">
-            <Field label="Event Name" required wide><input value={form.eventName} onChange={(event) => updateField("eventName", event.target.value)} maxLength={240} placeholder="Example: Green Valley School Tech Day 2026" disabled={viewOnly} /></Field>
-            <Field label="Event Type" required>
+            <Field label="Event Name" required wide field="eventName" invalidField={invalidField}><input required={basicOnly} value={form.eventName} onChange={(event) => updateField("eventName", event.target.value)} maxLength={240} placeholder="Example: Green Valley School Tech Day 2026" disabled={viewOnly} /></Field>
+            <Field label="Event Type" required field="eventType" invalidField={invalidField}>
               <div className="next-event-type-control">
                 <ModernSelect
                   value={form.eventType}
-                  onChange={(value) => updateField("eventType", value)}
-                  options={types.map((item) => ({
+                  onChange={(value) => { setTypeEditor(null); updateField("eventType", value); if (value !== OTHER_EVENT_OPTION) setCustomTypeName(""); }}
+                  options={[...types.map((item) => ({
                     value: item.code,
                     label: item.label,
                     icon: EVENT_TYPE_META[item.code]?.icon || "calendar",
                     meta: basicOnly ? "" : EVENT_TYPE_META[item.code]?.meta || "Custom event type",
-                  }))}
+                  })), ...(canManageTypes ? [{value:OTHER_EVENT_OPTION,label:"Other",icon:"plus-circle",special:true}] : [])]}
                   placeholder={typesReady ? "Select event type" : typesLoadError ? "Types unavailable" : "Loading types…"}
                   selectedLabel={historicalType ? originalTypeLabel : ""}
                   disabled={viewOnly || !typesReady || savingType}
@@ -1076,7 +1094,7 @@ export default function EventRequestFormClient({
                   ariaLabel="Event type"
                   variant="event-type"
                 />
-                {canManageTypes ? <button type="button" className={customTypeOpen ? "is-active" : ""} disabled={!typesReady || savingType} onClick={() => {setTypeEditor(null); setCustomTypeOpen((current) => !current);}}><EventIcon name="plus-circle" /><span>Add Type</span></button> : null}
+
               </div>
             </Field>
             {typesLoadError ? <div className="event-type-load-error is-wide" role="alert">{typesLoadError} <button type="button" onClick={() => setTypeReload(n => n+1)}>Retry</button></div> : null}
@@ -1091,15 +1109,12 @@ export default function EventRequestFormClient({
                 {canEditTypes ? <button type="button" className="event-type-save" disabled={savingType} onClick={() => saveTypeChange(false)}>{savingType ? "Saving…" : "Save"}</button> : null}</>}
               </div>
             </div> : null}
-            {customTypeOpen ? (
-              <div className="next-event-custom-type is-wide">
-                <label><span>New event type</span><input value={customTypeName} onChange={(event) => setCustomTypeName(event.target.value)} maxLength={80} placeholder="Example: Open Day" autoFocus /></label>
-                <button type="button" onClick={saveCustomType} disabled={savingType}>{savingType ? "Saving…" : "Save type"}</button>
-              </div>
-            ) : null}
+            {customTypeOpen && !typeEditor ? <Field label="New event type" required wide field="eventType" invalidField={invalidField}>
+              <input aria-label="New event type" required value={customTypeName} onChange={event => {setCustomTypeName(event.target.value);setInvalidField("");setError("");}} maxLength={80} placeholder="Example: Open Day" disabled={viewOnly || savingType}/>
+            </Field> : null}
             {!basicOnly ? <Field label="Expected Attendees"><input type="number" min="0" step="1" value={form.expectedAttendees} onChange={(event) => updateField("expectedAttendees", event.target.value)} placeholder="0" disabled={viewOnly} /></Field> : null}
-            <Field label="Start Date & Time" required><input type="datetime-local" value={form.eventStartDate} onChange={(event) => updateField("eventStartDate", event.target.value)} disabled={viewOnly} /></Field>
-            <Field label="End Date & Time"><input type="datetime-local" value={form.eventEndDate} onChange={(event) => updateField("eventEndDate", event.target.value)} disabled={viewOnly} /></Field>
+            <Field label="Start Date & Time" required field="eventStartDate" invalidField={invalidField}><input required={basicOnly} type="datetime-local" value={form.eventStartDate} onChange={(event) => updateField("eventStartDate", event.target.value)} disabled={viewOnly} /></Field>
+            <Field label="End Date & Time" required={basicOnly} field="eventEndDate" invalidField={invalidField}><input required={basicOnly} type="datetime-local" value={form.eventEndDate} onChange={(event) => updateField("eventEndDate", event.target.value)} disabled={viewOnly} /></Field>
             {conflicts.length ? (
               <div className="events-date-conflict next-event-conflict is-wide">
                 <span>i</span><div><strong>Schedule notice</strong><p>{conflicts.length} event{conflicts.length === 1 ? " is" : "s are"} already scheduled across the selected date range: {conflicts.slice(0, 3).map((item) => item.eventCode || item.eventName || "Untitled event").join(", ")}.</p></div>
@@ -1109,18 +1124,27 @@ export default function EventRequestFormClient({
         </FormSection>
         <FormSection icon="map-pin" title="Organization & Contacts">
           <div className="events-form-grid next-event-form-grid">
-            <Field label="School / Organization" required wide><input value={form.organizationName} onChange={(event) => updateField("organizationName", event.target.value)} maxLength={240} placeholder="Example: Green Valley International School" disabled={viewOnly} /></Field>
-            {basicOnly ? <Field label="Governorate" wide><select aria-label="Governorate" className="event-wizard-governorate-select" value={form.governorate} onChange={event => updateField("governorate", event.target.value)} autoComplete="address-level1" disabled={viewOnly}><option value="">Select governorate</option>{GOVERNORATES.map(name => <option key={name} value={name}>{name}</option>)}</select></Field> : null}
-            {basicOnly ? <Field label="Location Link" wide><input type="url" aria-label="Location Link" value={form.locationUrl} onChange={event => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /></Field> : null}
-            <Field label="Contact Person"><input value={form.contactPerson} onChange={(event) => updateField("contactPerson", event.target.value)} maxLength={160} placeholder="Full name" disabled={viewOnly} /></Field>
-            <Field label="Contact Phone"><input type="tel" value={form.contactPhone} onChange={(event) => updateField("contactPhone", event.target.value)} maxLength={80} placeholder="01xxxxxxxxx" disabled={viewOnly} /></Field>
-            <Field label="Contact Email" wide><input type="email" value={form.contactEmail} onChange={(event) => updateField("contactEmail", event.target.value)} maxLength={200} placeholder="name@school.edu.eg" disabled={viewOnly} /></Field>
+            <Field label="School / Organization" required wide field="organizationName" invalidField={invalidField}><input required={basicOnly} value={form.organizationName} onChange={(event) => updateField("organizationName", event.target.value)} maxLength={240} placeholder="Example: Green Valley International School" disabled={viewOnly} /></Field>
+            {basicOnly ? <>
+              <Field label="Governorate" required wide field="governorate" invalidField={invalidField}>
+                <ModernSelect value={form.governorate} onChange={value => {updateField("governorate",value);if(value!==OTHER_GOVERNORATE_OPTION)setCustomGovernorate("");}}
+                  options={[...GOVERNORATES.map(name=>({value:name,label:name,icon:"map-pin"})),{value:OTHER_GOVERNORATE_OPTION,label:"Other",icon:"plus-circle",special:true}]}
+                  placeholder="Select governorate" searchable disabled={viewOnly} ariaLabel="Governorate" variant="governorate"/>
+              </Field>
+              {form.governorate === OTHER_GOVERNORATE_OPTION ? <Field label="Governorate name" required wide field="governorate" invalidField={invalidField}>
+                <input required aria-label="Governorate name" value={customGovernorate} onChange={event=>{setCustomGovernorate(event.target.value);setInvalidField("");setError("");}} maxLength={120} placeholder="Enter governorate name" disabled={viewOnly}/>
+              </Field> : null}
+            </> : null}
+            {basicOnly ? <Field label="Location Link" wide required={basicOnly} field="locationUrl" invalidField={invalidField}><input required={basicOnly} type="url" aria-label="Location Link" value={form.locationUrl} onChange={event => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /></Field> : null}
+            <Field label="Contact Person" required={basicOnly} field="contactPerson" invalidField={invalidField}><input required={basicOnly} value={form.contactPerson} onChange={(event) => updateField("contactPerson", event.target.value)} maxLength={160} placeholder="Full name" disabled={viewOnly} /></Field>
+            <Field label="Contact Phone" required={basicOnly} field="contactPhone" invalidField={invalidField}><input required={basicOnly} type="tel" value={form.contactPhone} onChange={(event) => updateField("contactPhone", event.target.value)} maxLength={80} placeholder="01xxxxxxxxx" disabled={viewOnly} /></Field>
+            <Field label="Contact Email" wide required={basicOnly} field="contactEmail" invalidField={invalidField}><input required={basicOnly} type="email" value={form.contactEmail} onChange={(event) => updateField("contactEmail", event.target.value)} maxLength={200} placeholder="name@school.edu.eg" disabled={viewOnly} /></Field>
           </div>
         </FormSection>
         <FormSection icon="user" title="Target Audience">
           <div className="events-form-grid next-event-form-grid">
-            {basicOnly ? <Field label="Expected Attendees" wide><input type="number" min="0" step="1" value={form.expectedAttendees} onChange={(event) => updateField("expectedAttendees", event.target.value)} placeholder="0" disabled={viewOnly} /></Field> : null}
-            <Field label="Audience Profile" wide><textarea value={form.audience} onChange={(event) => updateField("audience", event.target.value)} rows={4} maxLength={1000} placeholder="Grades, parents, teachers, and expected audience profile…" disabled={viewOnly} /></Field>
+            {basicOnly ? <Field label="Expected Attendees" wide required field="expectedAttendees" invalidField={invalidField}><input required type="number" min="0" max="1000000" step="1" value={form.expectedAttendees} onChange={(event) => updateField("expectedAttendees", event.target.value)} placeholder="0" disabled={viewOnly} /></Field> : null}
+            <Field label="Audience Profile" wide required={basicOnly} field="audience" invalidField={invalidField}><textarea required={basicOnly} value={form.audience} onChange={(event) => updateField("audience", event.target.value)} rows={4} maxLength={1000} placeholder="Grades, parents, teachers, and expected audience profile…" disabled={viewOnly} /></Field>
           </div>
         </FormSection>
 
@@ -1209,7 +1233,7 @@ export default function EventRequestFormClient({
         </ReviewSection>
         <ReviewSection title="Organization & Contacts" icon="map-pin" onEdit={() => goToStep(0)} disabled={submitting}>
           <ReviewFields items={[
-            ["School / Organization", form.organizationName], ["Governorate", form.governorate], ["Location Link", form.locationUrl],
+            ["School / Organization", form.organizationName], ["Governorate", governorateLabel], ["Location Link", form.locationUrl],
             ["Contact Person", form.contactPerson], ["Contact Phone", form.contactPhone], ["Contact Email", form.contactEmail],
           ]} />
         </ReviewSection>
