@@ -43,3 +43,27 @@ test("oversized files and failed uploads never create an attachment",async()=>{
   await assert.rejects(uploadEventComponentDocument(file,{post:async()=>{calls++;return {uploadRef:"signed.ref",upload:{method:"PUT",signedUrl:"https://storage.example/upload"}}},fetchStorage:async()=>({ok:false,status:413})}),/Storage rejected/);
   assert.equal(calls,1);
 });
+
+test("XHR progress uses sent byte counts and never equates 100% with a successful response",async()=>{
+  const {xhrUpload}=await import("../components/events/EventComponentDocumentUpload.mjs");
+  const values=[];
+  let xhr;
+  const promise=xhrUpload("/test",{body:new Blob([new Uint8Array(1000)]),onProgress:v=>values.push(v),createRequest:()=>xhr={
+    upload:{},open(){},setRequestHeader(){},send(){},
+  }});
+  xhr.upload.onprogress({loaded:250,total:1000,lengthComputable:true});
+  xhr.upload.onprogress({loaded:750,total:1000,lengthComputable:true});
+  xhr.upload.onload();
+  assert.deepEqual(values,[25,75,100]);
+  xhr.status=500;xhr.responseText='{"error":"failed"}';xhr.onload();
+  assert.equal((await promise).ok,false);
+});
+test("progress callback is routed to small JSON uploads and the binary direct upload",async()=>{
+  const events=[];
+  const onProgress=v=>events.push(v);
+  const small=new File(["%PDF-1.4"],"Small.pdf",{type:"application/pdf"});
+  await uploadEventComponentDocument(small,{onProgress,post:async(input,progress)=>{assert.equal(input.action,"upload-file");progress(50);return {file:{url:"https://storage.example/s",size:small.size}}},readDataUrl:async()=>"data:application/pdf;base64,JVBERg=="});
+  const large=new File([new Uint8Array(EVENT_ATTACHMENT_PROXY_MAX_BYTES+1)],"Large.pdf",{type:"application/pdf"});
+  await uploadEventComponentDocument(large,{onProgress,post:async input=>input.action==="prepare-file-upload"?{uploadRef:"signed.ref",upload:{signedUrl:"https://storage.example/u",method:"PUT"}}:{file:{url:"https://storage.example/l",size:large.size}},fetchStorage:async(url,options)=>{options.onProgress(63);return {ok:true}}});
+  assert.deepEqual(events,[50,63]);
+});

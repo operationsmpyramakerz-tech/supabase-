@@ -596,7 +596,7 @@ html[data-theme="dark"] .event-component-sheet__more-panel button { color: #ff96
 :is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) :is(.event-component-sheet__attachments-empty,.event-component-form-attachments__hint,.event-component-sheet__attachment-copy small,.event-component-sheet__attachments-head h3 span,.event-component-form-attachments__head > span) { color:#bfc5ce; }
 
 
-/* Edit-only catalogue fields stay available without crowding the Add-style sheet. */
+/* Shared catalogue fields stay available in the collapsed settings section. */
 .event-component-form-overlay .component-add-disclosure + .event-component-form-attachments { margin-top: 8px; }
 .event-component-form-overlay .component-add-disclosure-content > * { min-width:0; }
 .event-component-form-overlay .next-event-modern-select__trigger {
@@ -659,12 +659,6 @@ html[data-theme="dark"] .event-component-sheet__more-panel button { color: #ff96
   display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#121722;color:#fff;
 }
 .event-component-form-attachments__upload-action svg { width:19px;height:19px; }
-.event-component-form-attachments__spinner {
-  display:block; width:16px;height:16px;border:2px solid #ffffff55;border-top-color:#fff;border-radius:50%;
-  animation:event-component-attachment-spin .8s linear infinite;
-}
-@keyframes event-component-attachment-spin { to { transform:rotate(360deg); } }
-@media(prefers-reduced-motion:reduce){.event-component-form-attachments__spinner{animation:none}}
 .event-component-form-overlay .event-component-form-attachments__upload:enabled:focus-visible { outline:2px solid #f47617;outline-offset:2px; }
 .event-component-form-overlay .event-component-form-attachments__upload[aria-busy="true"] {opacity:1;cursor:wait;}
 :is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-component-form-overlay .next-event-component-form.is-sheet { --component-form-frame:#838996; }
@@ -683,3 +677,49 @@ html[data-theme="dark"] .event-component-sheet__more-panel button { color: #ff96
 .event-component-form-overlay .component-add-disclosure-count + .component-add-disclosure-chevron { margin-inline-start:0; }
 .event-component-form-overlay .event-component-form-photos .next-event-component-photo-grid { margin-top:10px; }
 :is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-component-form-overlay .component-add-disclosure-count {color:#bfc5ce;}
+
+/* Shared Add/Edit upload progress reflects bytes sent, then awaits verification. */
+.event-component-form-overlay .event-component-form-attachments__upload.is-uploading {
+  grid-template-columns:42px minmax(0,1fr) 42px;
+  width:100%; box-sizing:border-box; gap:7px 10px;
+  opacity:1; cursor:wait;
+}
+.event-component-upload-percent {
+  font-size:14px; line-height:1; font-weight:850; color:#dd6517; text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+.event-component-form-overlay progress.event-component-upload-progress {
+  grid-column:1/-1; display:block; width:100%; height:8px;
+  appearance:none; border:0; border-radius:999px; overflow:hidden;
+  background:#dfe3e8; accent-color:#f97316;
+}
+.event-component-upload-progress::-webkit-progress-bar {background:#dfe3e8;border-radius:999px;}
+.event-component-upload-progress::-webkit-progress-value {background:#f97316;border-radius:999px;}
+.event-component-upload-progress::-moz-progress-bar {background:#f97316;border-radius:999px;}
+
+/* A compact, centered remove icon, not the generic large form button. */
+.event-component-form-overlay .next-event-component-form .next-event-component-photo-thumb > .event-component-form-photo-remove,
+.event-component-form-overlay .next-event-component-form .event-component-form-attachments__remove {
+  display:grid !important; place-items:center !important; flex:0 0 32px;
+  width:32px !important; min-width:32px !important; max-width:32px;
+  height:32px !important; min-height:32px !important; max-height:32px;
+  margin:0 !important; padding:0 !important; line-height:1 !important;
+  border-radius:8px !important; box-sizing:border-box;
+}
+.event-component-form-overlay .next-event-component-form .next-event-component-photo-thumb > .event-component-form-photo-remove {
+  position:absolute; top:6px; right:6px; background:rgba(15,23,42,.78) !important;
+  border:1px solid #ffffffac !important; color:white !important;
+}
+.event-component-form-overlay .next-event-component-form .event-component-form-attachments__item {
+  padding:3px 7px 3px 3px; gap:4px; background:var(--add-bg);
+  border:1px solid var(--add-border); border-radius:10px; align-items:center;
+}
+.event-component-form-overlay .next-event-component-form .event-component-form-attachments__item .event-component-sheet__attachment-row {
+  flex:1 1 0; width:auto; min-width:0; border:none; background:transparent;
+}
+.event-component-form-overlay .next-event-component-form .event-component-form-attachments__remove {
+  background:transparent !important; border:0 !important; color:#b91c1c !important;
+}
+.event-component-form-overlay :is(.event-component-form-photo-remove,.event-component-form-attachments__remove) svg {
+  display:block; width:16px !important; height:16px !important; margin:0; flex:none;
+}

@@ -117,9 +117,10 @@ function ModernDropdown({ value, options = [], onChange, disabled = false, ariaL
   );
 }
 
-function ComponentFormSection({ title, icon, count, children }) {
+function ComponentFormSection({ title, icon, count, initiallyOpen = false, children }) {
+  const [open, setOpen] = useState(initiallyOpen);
   return (
-    <details className={`component-add-disclosure${count !== undefined ? " has-count" : ""}`}>
+    <details open={open} onToggle={event => setOpen(event.currentTarget.open)} className={`component-add-disclosure${count !== undefined ? " has-count" : ""}`}>
       <summary>
         <span className="component-add-disclosure-icon"><EventIcon name={icon} /></span>
         <span>{title}</span>
@@ -132,28 +133,33 @@ function ComponentFormSection({ title, icon, count, children }) {
 }
 
 // Use the same upload control for both asset types; file input accepts many items.
-function ComponentAssetUploader({ photo = false, busy, uploadingName, onAssets }) {
+function ComponentAssetUploader({ photo = false, busy, uploadingName, uploadPercent = 0, uploadPosition = "", onAssets }) {
   const inputRef = useRef(null);
   const loading = Boolean(uploadingName);
+  const label = photo ? "Upload photos" : "Upload files";
+  const content = <>
+    <span className="event-component-form-attachments__upload-icon" aria-hidden="true"><EventIcon name={photo ? "image" : "file-text"}/></span>
+    <span className="event-component-form-attachments__upload-copy">
+      <strong>{loading ? (uploadPercent >= 100 ? "Verifying…" : "Uploading…") : photo ? "Add photos" : "Add attachments"}</strong>
+      <small>{uploadingName || (photo ? "JPG, PNG, WEBP & GIF" : "PDF, Office files & more")}</small>
+      {loading ? <small>{uploadPosition ? `File ${uploadPosition}` : "Please wait"}</small> : <small>{photo ? "Max 8 MB · GIF 2.6 MB" : "Max 10 MB per file"}</small>}
+    </span>
+    {loading
+      ? <span className="event-component-upload-percent">{uploadPercent}%</span>
+      : <span className="event-component-form-attachments__upload-action" aria-hidden="true"><EventIcon name="plus-circle"/></span>}
+    {loading ? <progress className="event-component-upload-progress" aria-label={`${uploadingName} upload progress`} max={100} value={uploadPercent}/> : null}
+  </>;
   return <>
-    <button type="button" className="event-component-form-attachments__upload"
-      aria-label={photo ? "Upload photos" : "Upload files"}
-      aria-busy={loading} disabled={busy} onClick={() => inputRef.current?.click()}>
-      <span className="event-component-form-attachments__upload-icon" aria-hidden="true"><EventIcon name={photo ? "image" : "file-text"}/></span>
-      <span className="event-component-form-attachments__upload-copy">
-        <strong>{loading ? "Uploading…" : photo ? "Add photos" : "Add attachments"}</strong>
-        <small>{uploadingName || (photo ? "JPG, PNG, WEBP & GIF" : "PDF, Office files & more")}</small>
-        <small>{loading ? "Please wait" : photo ? "Max 8 MB · GIF 2.6 MB" : "Max 10 MB per file"}</small>
-      </span>
-      <span className="event-component-form-attachments__upload-action" aria-hidden="true">{loading ? <span className="event-component-form-attachments__spinner"/> : <EventIcon name="plus-circle"/>}</span>
-    </button>
+    {loading
+      ? <div className="event-component-form-attachments__upload is-uploading" aria-busy="true">{content}</div>
+      : <button type="button" className="event-component-form-attachments__upload" aria-label={label} disabled={busy} onClick={() => inputRef.current?.click()}>{content}</button>}
     {photo
       ? <input ref={inputRef} type="file" aria-label="Choose photos" accept="image/png,image/jpeg,image/webp,image/gif" multiple disabled={busy} onChange={onAssets} hidden/>
       : <input ref={inputRef} type="file" aria-label="Choose attachment files" accept=".pdf,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" multiple disabled={busy} onChange={onAssets} hidden/>}
   </>;
 }
 
-export function ComponentFormModal({ mode, form, categories, busy, uploadingName = "", uploadingKind = "", error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
+export function ComponentFormModal({ mode, form, categories, busy, uploadingName = "", uploadingKind = "", uploadPercent = 0, uploadPosition = "", error, onChange, onAssets, canUpload = true, onRemovePhoto, onRemoveAttachment, onClose, onSubmit }) {
   const titleId = useId();
   const closeRef = useRef(null);
   const attachmentsRef = useRef(null);
@@ -228,13 +234,6 @@ export function ComponentFormModal({ mode, form, categories, busy, uploadingName
             <input type="number" min="0" step="0.01" value={form.defaultQuantity} onChange={(event) => onChange("defaultQuantity", event.target.value)} />
           </label>
 
-          {creating && isNewCategory ? (
-            <label className="next-field wide next-event-component-new-category">
-              <span>New category name *</span>
-              <input value={form.customCategory} maxLength={80} onChange={(event) => onChange("customCategory", event.target.value)} placeholder="Example: Safety Equipment" required />
-            </label>
-          ) : null}
-
           </div>
 
           <ComponentFormSection title="Description & reference" icon="file-text">
@@ -251,13 +250,13 @@ export function ComponentFormModal({ mode, form, categories, busy, uploadingName
           </ComponentFormSection>
           <ComponentFormSection title="Photos" icon="image" count={photos.length}>
             <div className="event-component-form-photos wide">
-              {canUpload ? <ComponentAssetUploader photo busy={busy} uploadingName={uploadingKind === "photo" ? uploadingName : ""} onAssets={onAssets}/> : null}
+              {canUpload ? <ComponentAssetUploader photo busy={busy} uploadingName={uploadingKind === "photo" ? uploadingName : ""} uploadPercent={uploadPercent} uploadPosition={uploadPosition} onAssets={onAssets}/> : null}
               {photos.length ? <div className="next-event-component-photo-grid">
                 {photos.map((photo, photoIndex) => (
                   <figure className="next-event-component-photo-thumb" key={`${photo.kind}-${photo.index}-${photo.src.slice(0, 24)}`}>
                     <img src={photo.src} alt={`Component photo ${photoIndex + 1}`} loading="lazy" decoding="async" />
                     {photoIndex === 0 ? <span className="next-event-component-photo-primary">Card photo</span> : null}
-                    <button type="button" disabled={busy} onClick={() => onRemovePhoto(photo.kind, photo.index)} aria-label={`Remove photo ${photoIndex + 1}`}>×</button>
+                    <button type="button" disabled={busy} onClick={() => onRemovePhoto(photo.kind, photo.index)} aria-label={`Remove photo ${photoIndex + 1}`} className="event-component-form-photo-remove"><EventIcon name="x"/></button>
                   </figure>
                 ))}
               </div> : null}
@@ -268,7 +267,7 @@ export function ComponentFormModal({ mode, form, categories, busy, uploadingName
               <h3><EventIcon name="paperclip"/>Attachments</h3>
               <span>{attachments.length}</span>
             </div>
-            {canUpload ? <ComponentAssetUploader busy={busy} uploadingName={uploadingKind === "file" ? uploadingName : ""} onAssets={onAssets}/> : null}
+            {canUpload ? <ComponentAssetUploader busy={busy} uploadingName={uploadingKind === "file" ? uploadingName : ""} uploadPercent={uploadPercent} uploadPosition={uploadPosition} onAssets={onAssets}/> : null}
             {attachments.length ? <ul className="event-component-sheet__attachment-list">
               {attachments.map((file, fileIndex) => <li className="event-component-form-attachments__item" key={file.url + fileIndex}>
                 <a href={file.url} target="_blank" rel="noopener noreferrer" className="event-component-sheet__attachment-row">
@@ -280,7 +279,7 @@ export function ComponentFormModal({ mode, form, categories, busy, uploadingName
               </li>)}
             </ul> : null}
           </section>
-          {!creating ? <ComponentFormSection title="Component settings" icon="tool">
+          <ComponentFormSection title="Component settings" icon="tool" initiallyOpen={creating && isNewCategory}>
           <div className="events-field next-field">
             <span>Category *</span>
             <ModernDropdown
@@ -328,7 +327,7 @@ export function ComponentFormModal({ mode, form, categories, busy, uploadingName
             <strong>{money(unitCost)}</strong>
             <span>{external ? `${money(form.rentalCost)} rental + ${money(form.operatingCost)} operating` : `${money(form.operatingCost)} operating`}</span>
           </div>
-          </ComponentFormSection> : null}
+          </ComponentFormSection>
 
 
         </div>

@@ -8,6 +8,7 @@ import EventsAddDock from "./EventsAddDock";
 import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import OrdersEmptyState from "../orders/OrdersEmptyState";
 import { EVENT_ATTACHMENT_EXTENSIONS, EVENT_ATTACHMENT_MAX_BYTES } from "../../lib/event-component-attachment-policy.mjs";
+import { uploadEventComponentDocument, xhrUpload } from "./EventComponentDocumentUpload.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 
 const ComponentFormModal = dynamic(() => import("./EventComponentsDialogs").then((module) => module.ComponentFormModal), { ssr: false });
@@ -125,8 +126,8 @@ function apiError(body, fallback) {
   return text(body?.error || body?.message) || fallback;
 }
 
-async function requestJson(url, options = {}) {
-  const response = await fetch(url, {
+async function requestJson(url, options = {}, onUploadProgress) {
+  const requestOptions = {
     credentials: "include",
     cache: "no-store",
     ...options,
@@ -134,7 +135,10 @@ async function requestJson(url, options = {}) {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
       ...(options.headers || {}),
     },
-  });
+  };
+  const response = onUploadProgress
+    ? await xhrUpload(url, {...requestOptions, onProgress:onUploadProgress})
+    : await fetch(url, requestOptions);
 
   if (response.status === 401) {
     window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
@@ -269,7 +273,7 @@ function ComponentPhotoViewer({ photos, name, onClose }) {
   );
 }
 
-function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClose, onEdit, onDelete, canUpload, onAddFiles, onToggleStatus, statusBusy, statusError }) {
+function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClose, onEdit, onDelete, onToggleStatus, statusBusy, statusError }) {
   const dialog = useRef(null);
   const titleId = useId();
   const actionsId = useId();
@@ -354,7 +358,6 @@ function ComponentDetails({ component, categoryLabel, canEdit, canDelete, onClos
             <section className="event-component-sheet__attachments" aria-label="Attachments">
               <div className="event-component-sheet__attachments-head">
                 <h3 className="event-component-sheet__section-title"><EventIcon name="paperclip"/>Attachments <span>{attachments.length}</span></h3>
-                {canUpload ? <button type="button" className="event-component-sheet__add-file" onClick={onAddFiles} disabled={statusBusy}><EventIcon name="plus-circle"/>Add files</button> : null}
               </div>
               {attachments.length ? <ul className="event-component-sheet__attachment-list">
                 {attachments.map((file, index) => <li key={file.url + index}>
@@ -413,6 +416,8 @@ export default function EventComponentsClient({ account, initialComponents, init
   const [formBusy, setFormBusy] = useState(false);
   const [uploadingName, setUploadingName] = useState("");
   const [uploadingKind, setUploadingKind] = useState("");
+  const [uploadPercent, setUploadPercent] = useState(0);
+  const [uploadPosition, setUploadPosition] = useState("");
   const [formError, setFormError] = useState("");
   const [authorization, setAuthorization] = useState(null);
   const [adminPassword, setAdminPassword] = useState("");
@@ -669,8 +674,9 @@ export default function EventComponentsClient({ account, initialComponents, init
     setFormError("");
     try {
       const { compressImage, readBlobAsDataUrl } = await import("./EventComponentAssetProcessing");
-      const { uploadEventComponentDocument } = await import("./EventComponentDocumentUpload.mjs");
-      for (const file of files) {
+      for (const [fileIndex, file] of files.entries()) {
+        setUploadPercent(0);
+        setUploadPosition(files.length > 1 ? `${fileIndex + 1} of ${files.length}` : "");
         setUploadingName(file.name || "Attachment");
         const isImage = String(file?.type || "").toLowerCase().startsWith("image/");
         setUploadingKind(isImage ? "photo" : "file");
@@ -685,7 +691,7 @@ export default function EventComponentsClient({ account, initialComponents, init
               dataUrl: prepared.dataUrl,
               fileName: prepared.fileName,
             }),
-          });
+          }, setUploadPercent);
           const url = safeUrl(payload?.url || payload?.photoUrl);
           if (!url) throw new Error("The uploaded image did not return a valid URL.");
           setForm((current) => ({
@@ -696,11 +702,12 @@ export default function EventComponentsClient({ account, initialComponents, init
         }
 
         const payload = await uploadEventComponentDocument(file, {
-          post: input => requestJson("/next/api/events/mutations-direct", {
+          post: (input, progress) => requestJson("/next/api/events/mutations-direct", {
             method:"POST",
             body:JSON.stringify({...input,componentId:form.id || "",authorizationToken}),
-          }),
+          }, progress),
           readDataUrl:readBlobAsDataUrl,
+          onProgress:setUploadPercent,
         });
         const uploaded = normalizeAttachment(payload?.file || {
           url: payload?.url,
@@ -719,6 +726,8 @@ export default function EventComponentsClient({ account, initialComponents, init
     } finally {
       setUploadingName("");
       setUploadingKind("");
+      setUploadPercent(0);
+      setUploadPosition("");
       setFormBusy(false);
     }
   }
@@ -776,10 +785,8 @@ export default function EventComponentsClient({ account, initialComponents, init
         categoryCustom: newCategory ? customCategory : "",
         defaultQuantity: Math.max(0, number(form.defaultQuantity)),
         ownershipType: form.ownershipType === "external_rental" ? "external_rental" : "company_owned",
-        ...(formMode === "edit" ? {
-          operatingCost: Math.max(0, number(form.operatingCost)),
-          rentalCost: form.ownershipType === "external_rental" ? Math.max(0, number(form.rentalCost)) : 0,
-        } : {}),
+        operatingCost: Math.max(0, number(form.operatingCost)),
+        rentalCost: form.ownershipType === "external_rental" ? Math.max(0, number(form.rentalCost)) : 0,
         existingPhotoUrls: Array.isArray(form.existingPhotoUrls) ? form.existingPhotoUrls : [],
         existingAttachments: (Array.isArray(form.existingAttachments) ? form.existingAttachments : []).map(normalizeAttachment).filter(Boolean),
         linkUrl: link,
@@ -931,8 +938,6 @@ export default function EventComponentsClient({ account, initialComponents, init
           statusError={statusError?.id === detail.id ? statusError.message : ""}
           onEdit={() => requestForm("edit", detail)}
           onDelete={() => { void import("./EventComponentsDialogs"); setDeleteTarget(detail); }}
-          canUpload={canUpdate && canUpload}
-          onAddFiles={() => requestForm("edit", detail, "project", true)}
         />
       ) : null}
 
@@ -945,6 +950,8 @@ export default function EventComponentsClient({ account, initialComponents, init
             busy={formBusy}
             uploadingName={uploadingName}
             uploadingKind={uploadingKind}
+            uploadPercent={uploadPercent}
+            uploadPosition={uploadPosition}
             error={formError}
             onChange={patchForm}
             onAssets={canUpload ? handleAssets : null}

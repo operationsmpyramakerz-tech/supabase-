@@ -27,8 +27,9 @@ test("route fallback and final component agree on styles and simple loader",()=>
 test("attachment action follows existing edit and upload permission flow",()=>{
   const client=read("../components/events/EventComponentsClient.jsx");
   const form=read("../components/events/EventComponentsDialogs.jsx");
-  assert.match(client,/canUpload=\{canUpdate && canUpload\}/);
-  assert.match(client,/onAddFiles=\{\(\) => requestForm\("edit", detail, "project", true\)\}/);
+  assert.match(client,/canUpload=\{canUpload\}/);
+  assert.doesNotMatch(client,/onAddFiles|>Add files</);
+  assert.match(client,/onEdit=\{\(\) => requestForm\("edit", detail\)\}/);
   assert.match(client,/existingAttachments:.*form\.existingAttachments/);
   assert.match(client,/uploadEventComponentDocument\(file/);
   assert.match(read("../components/events/EventComponentDocumentUpload.mjs"),/action:"upload-file"/);

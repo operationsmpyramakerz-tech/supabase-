@@ -10,13 +10,14 @@ test("both modes use one bottom sheet, close control and disclosure layout",()=>
   assert.doesNotMatch(form,/collapsed=\{creating\}|autoFocus=\{!creating\}|creating \? " event-component-add-overlay"/);
   assert.match(css,/event-component-form-overlay[\s\S]*align-items: flex-end !important/);
   assert.match(css,/is-sheet \{[\s\S]*margin: 0 !important/);
-  assert.ok(EVENT_COMPONENT_STYLES.includes("/next/css/event-components-compact-v1.css?v=unlimited-assets-20261226"));
+  assert.ok(EVENT_COMPONENT_STYLES.includes("/next/css/event-components-compact-v1.css?v=asset-progress-settings-20261227"));
 });
-test("existing settings remain editable in one collapsed Edit-only section",()=>{
+test("settings are shared by Add and Edit, rental cost only for external rental",()=>{
   const start=form.indexOf('<ComponentFormSection title="Component settings"');
   assert.ok(start>form.indexOf('aria-label="Attachments"'));
   const settings=form.slice(start,form.indexOf("</ComponentFormSection>",start));
   for(const name of ["form.category","form.ownershipType","form.operatingCost","form.rentalCost"])assert.ok(settings.includes(name),name);
-  assert.match(form,/\{!creating \? <ComponentFormSection title="Component settings"/);
+  assert.doesNotMatch(form,/\{!creating \? <ComponentFormSection title="Component settings"/);
+  assert.match(settings,/\{external \? \(\s*<label[\s\S]*?Rental cost/);
   assert.match(form,/onInvalidCapture=\{\(event\) => \{/);
 });
