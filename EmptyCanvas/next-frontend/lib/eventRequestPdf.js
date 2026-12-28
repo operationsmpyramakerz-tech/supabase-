@@ -9,31 +9,7 @@ function text(value, fallback = '—') {
   return out || fallback;
 }
 
-function asDate(value) {
-  const parsed = value ? new Date(value) : null;
-  return parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
-}
-
-function formatDate(value) {
-  const date = asDate(value);
-  if (!date) return '—';
-  return date.toLocaleString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
-}
-
-function formatDateRange(event = {}) {
-  const start = asDate(event.eventStartDate);
-  const end = asDate(event.eventEndDate);
-  if (!start) return 'Date to be confirmed';
-  const startText = formatDate(start);
-  if (!end || end.getTime() === start.getTime()) return startText;
-  const sameDay = start.toDateString() === end.toDateString();
-  const endText = end.toLocaleString('en-GB', sameDay
-    ? { hour: '2-digit', minute: '2-digit' }
-    : { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `${startText} - ${endText}`;
-}
+const { formatEventDateTime: formatDate, formatEventDateRange: formatDateRange } = require('./event-time-display.cjs');
 
 function money(value) {
   const number = Number(value || 0);

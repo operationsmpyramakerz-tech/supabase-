@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { navigateWithinApp } from "../../lib/client-navigation";
 import EventIcon from "./EventIcon";
+import { EventDateTime12Input } from "./EventTime12Input";
+import { formatEventDateTime } from "../../lib/event-time-display.cjs";
 import { OTHER_EVENT_OPTION, OTHER_GOVERNORATE_OPTION, eventGovernorateValue, validateEventCreation } from "../../lib/event-create-required.mjs";
 import { GOVERNORATES } from "../../lib/event-team-form-fields.mjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
@@ -357,7 +359,6 @@ function FormSection({ number: sectionNumber, icon, title, description = "", act
             <span className="events-section-icon next-event-form-section__icon"><EventIcon name={icon} /></span>
             <div className="next-event-form-section__copy">
               <h2>{title}</h2>
-              {description ? <p>{description}</p> : null}
             </div>
           </div>
         </div>
@@ -1086,7 +1087,7 @@ export default function EventRequestFormClient({
 
       <header className="event-wizard-intro" ref={wizardHeadingRef} tabIndex={-1}>
         <div className="event-wizard-intro-icon"><EventIcon name="calendar" /></div>
-        <div><h1 id={inSheet ? "event-create-sheet-title" : undefined}>{inSheet ? "Add Event" : editingId ? "Edit Event Request" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1>{!basicOnly ? <p>Update your event details and resources.</p> : null}</div>
+        <div><h1 id={inSheet ? "event-create-sheet-title" : undefined}>{inSheet ? "Add Event" : editingId ? "Edit Event Request" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1></div>
         {inSheet ? <button type="button" className="event-create-sheet__close" aria-label="Close Add Event" disabled={submitting} onClick={sheet.onClose}><EventIcon name="x" /></button>
           : <a href="/next/events-calendar" className="event-wizard-back" aria-label="Back to Events"><EventIcon name="chevron-left" /> <span>Events</span></a>}
       </header>
@@ -1138,8 +1139,8 @@ export default function EventRequestFormClient({
               </div>
             </div> : null}
             {!basicOnly ? <Field label="Expected Attendees"><input type="number" min="0" step="1" value={form.expectedAttendees} onChange={(event) => updateField("expectedAttendees", event.target.value)} placeholder="0" disabled={viewOnly} /></Field> : null}
-            <Field label="Start Date & Time" required field="eventStartDate" invalidField={invalidField}><input required={basicOnly} type="datetime-local" value={form.eventStartDate} onChange={(event) => updateField("eventStartDate", event.target.value)} disabled={viewOnly} /></Field>
-            <Field label="End Date & Time" required={basicOnly} field="eventEndDate" invalidField={invalidField}><input required={basicOnly} type="datetime-local" value={form.eventEndDate} onChange={(event) => updateField("eventEndDate", event.target.value)} disabled={viewOnly} /></Field>
+            <Field label="Start Date & Time" required field="eventStartDate" invalidField={invalidField}><EventDateTime12Input label="Start" required={basicOnly} value={form.eventStartDate} onChange={value => updateField("eventStartDate", value)} disabled={viewOnly} /></Field>
+            <Field label="End Date & Time" required={basicOnly} field="eventEndDate" invalidField={invalidField}><EventDateTime12Input label="End" required={basicOnly} value={form.eventEndDate} onChange={value => updateField("eventEndDate", value)} disabled={viewOnly} /></Field>
             {conflicts.length ? (
               <div className="events-date-conflict next-event-conflict is-wide">
                 <span>i</span><div><strong>Schedule notice</strong><p>{conflicts.length} event{conflicts.length === 1 ? " is" : "s are"} already scheduled across the selected date range: {conflicts.slice(0, 3).map((item) => item.eventCode || item.eventName || "Untitled event").join(", ")}.</p></div>
@@ -1232,7 +1233,7 @@ export default function EventRequestFormClient({
               </div>
             </Field>
             <Field label="Location Link" required={!initialEvent?.transportDeferred} wide><input type="url" value={form.locationUrl} onChange={(event) => updateField("locationUrl", event.target.value)} maxLength={1000} placeholder="https://maps.app.goo.gl/..." disabled={viewOnly} /><small className={form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "is-error" : ""}>{form.locationUrl && !isGoogleMapsUrl(form.locationUrl) ? "Paste a valid Google Maps link." : "Use the exact Google Maps link for the school or organization."}</small></Field>
-            <Field label="Setup Time"><input type="datetime-local" value={form.venueSetupTime} onChange={(event) => updateField("venueSetupTime", event.target.value)} disabled={viewOnly} /></Field>
+            <Field label="Setup Time"><EventDateTime12Input label="Setup" value={form.venueSetupTime} onChange={value => updateField("venueSetupTime", value)} disabled={viewOnly} /></Field>
             <div className="events-checkbox-grid events-field--wide next-event-checkboxes is-wide">
               <label><input type="checkbox" checked={form.requiresPower} onChange={(event) => updateField("requiresPower", event.target.checked)} disabled={viewOnly} /><span>Electricity / power points required</span></label>
               <label><input type="checkbox" checked={form.requiresInternet} onChange={(event) => updateField("requiresInternet", event.target.checked)} disabled={viewOnly} /><span>Internet connection required</span></label>
@@ -1245,7 +1246,6 @@ export default function EventRequestFormClient({
         </> : null}
         {step === 3 ? <>
         {sheet?.canChooseConfirmed ? <label className="event-create-sheet__confirmed"><input type="checkbox" checked={createConfirmed} onChange={event => setSelectedCreationStatus(event.target.checked ? "confirmed" : "pending")} disabled={submitting} /> <span>Create as confirmed</span></label> : null}
-        {!basicOnly ? <div className="event-wizard-review-notice"><EventIcon name="clipboard" /><div><strong>Review your changes</strong><p>Check the event details before saving.</p></div></div> : null}
         {basicOnly ? <>
         <ReviewSection title="Basic Information" icon="clipboard" onEdit={() => goToStep(0)} disabled={submitting}>
           <ReviewFields items={[
@@ -1358,7 +1358,7 @@ export default function EventRequestFormClient({
 
 function reviewDate(value) {
   const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "";
+  return formatEventDateTime(date, "");
 }
 
 function ReviewSection({ title, icon, onEdit, disabled, children }) {

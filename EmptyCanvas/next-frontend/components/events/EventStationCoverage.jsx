@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { STAFFING_ROLES } from "../../lib/event-staffing.mjs";
 import { eventStaffingReadiness } from "../../lib/event-staffing-readiness.mjs";
 import EventIcon from "./EventIcon";
+import { formatEventClock } from "../../lib/event-time-display.cjs";
 
 const roleLabels = new Map(STAFFING_ROLES.map(role => [role.id, role.label]));
 
@@ -48,10 +49,10 @@ export function CoverageFeedback({ coverage }) {
 export function StationShifts({ group, day, canEdit, onEdit }) {
   if (!group?.shifts.length) return <p className="event-station-coverage-note">No staffing targets for this day.</p>;
   return <div className="event-station-shifts">{group.shifts.map(shift => <section className="event-station-shift" key={shift.key}>
-    <h5><EventIcon name="clock" />{shift.start || "—"} – {shift.end || "—"} <small>Cairo time</small></h5>
+    <h5><EventIcon name="clock" />{formatEventClock(shift.start)} – {formatEventClock(shift.end)}</h5>
     <ul>{shift.roles.map(slot => <li key={slot.role}>
       {canEdit
-        ? <button type="button" aria-label={`Edit ${roleLabels.get(slot.role)} target for ${slot.station || "General Team"} at ${slot.start}${slot.agendaSlotId ? " in Agenda" : ""}`}
+        ? <button type="button" aria-label={`Edit ${roleLabels.get(slot.role)} target for ${slot.station || "General Team"} at ${formatEventClock(slot.start)}${slot.agendaSlotId ? " in Agenda" : ""}`}
             onClick={() => onEdit({ ...slot, day })}>{roleLabels.get(slot.role)} <EventIcon name="edit-3" /></button>
         : <span>{roleLabels.get(slot.role)}</span>}
       <span><strong>{slot.confirmed} / {slot.required}</strong> confirmed</span>

@@ -4,7 +4,8 @@ const { ensurePdfArabicSupport, enableArabicPdf } = require("./pdfArabicSupport"
 const { layoutMaintenanceArabicText, drawMaintenanceArabicText } = require("./maintenancePdfTextLayout");
 const { attachPageNumbers } = require("./pdfPageNumbers");
 const roles = { instructor:"Instructor", usher:"Usher", organizer:"Organizer" };
-const clock = (start,end) => `${String(start || "").slice(0,5)} - ${String(end || "").slice(0,5)}`;
+const { formatEventClock } = require("./event-time-display.cjs");
+const clock = (start,end) => `${formatEventClock(start)} - ${formatEventClock(end)}`;
 
 async function renderEventStaffingPayoutPdf({ eventName, eventCode, day, rows, sample = false }) {
   const { payoutMoney, paymentSheetRows } = await import("./event-staffing-payouts.mjs");

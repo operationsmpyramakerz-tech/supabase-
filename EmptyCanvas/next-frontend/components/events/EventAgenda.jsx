@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { STAFFING_ROLES } from "../../lib/event-staffing.mjs";
 import { CoverageDay } from "./EventStationCoverage";
 import EventIcon from "./EventIcon";
+import { formatEventClock } from "../../lib/event-time-display.cjs";
+import { EventTime12Input } from "./EventTime12Input";
 
 export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlot,onStaffing,onSaved }) {
   const endpoint=`/next/api/events/${encodeURIComponent(event.id)}/staffing`;
@@ -97,15 +99,13 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
   }
 
   return <div className="event-agenda">
-    <p>Set the time once, then place the stations that run in that slot. Daily headcount is planned separately in Staffing. All times are Cairo time.</p>
     <div className="event-agenda-toolbar">
       {!busy && !entry ? <CoverageDay {...{from,to,day}} onDay={next => {setNotice("");setRequestError("");onDay(next);}} /> : <p>Event day · <time>{day}</time></p>}
       {editable && !entry && <button type="button" className="event-agenda-primary" onClick={() => edit(null)}><EventIcon name="plus-circle" /> Add time slot</button>}
     </div>
     {state?.error ? <p role="alert">{state.error} <button type="button" onClick={() => reload(v => v+1)}>Retry</button></p>
       : !data && <p role="status">Loading Agenda…</p>}
-    {data?.published && <p className="event-agenda-note">This day uses the old shift-request publication. Stop legacy requests to edit the schedule. {canEdit && <button type="button" disabled={busy} onClick={closeLegacyRequests}>Stop legacy requests</button>}</p>}
-    {data?.legacyTargets > 0 && <p className="event-agenda-note">Earlier shift targets are still saved. To link one here, use its original station, time and role count.</p>}
+    {data?.published && <p className="event-agenda-note">Legacy shift requests are active. {canEdit && <button type="button" disabled={busy} onClick={closeLegacyRequests}>Stop legacy requests</button>}</p>}
     {notice && <p role="status">{notice} <button type="button" onClick={() => onStaffing(day)}>View Staffing</button></p>}
     {entry && <form className="event-station-planner__form event-agenda-form" ref={editRef} onSubmit={e => {e.preventDefault();void save("agenda-save");}}>
       <h4>{entry.id ? "Edit time slot" : "Add time slot"}</h4>
@@ -113,8 +113,8 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
         <label>Slot title (optional)<input maxLength={80} value={entry.label} placeholder="e.g. Morning activities"
           onChange={e => setEntry({...entry,label:e.target.value})} /></label>
         <div className="event-station-planner__grid">
-          <label>From<input type="time" required value={entry.start} onChange={e => setEntry({...entry,start:e.target.value})} /></label>
-          <label>To<input type="time" required value={entry.end} onChange={e => setEntry({...entry,end:e.target.value})} /></label>
+          <div className="event-agenda-clock-field"><span>From</span><EventTime12Input label="From" required value={entry.start} onChange={value => setEntry(prev => ({...prev,start:value}))} /></div>
+          <div className="event-agenda-clock-field"><span>To</span><EventTime12Input label="To" required value={entry.end} onChange={value => setEntry(prev => ({...prev,end:value}))} /></div>
         </div>
         <div className="event-agenda-place">
           <label>Place a station<select value={station} onChange={e => setStation(e.target.value)} disabled={!selectable.length}>
@@ -123,7 +123,6 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
           </select></label>
           <button type="button" onClick={addStation} disabled={!station}>Place station</button>
         </div>
-        {!options.length && <p>Add stations in the Stations tab first. You can still save an empty slot.</p>}
         {entry.stations.map(row => <div className="event-agenda-station" key={row.componentId}>
           <div><strong>{row.title}</strong><button type="button" aria-label={`Remove ${row.title} from this slot`} onClick={() => setEntry(prev=>({...prev,stations:prev.stations.filter(item => item.componentId!==row.componentId)}))}>Remove</button></div>
           <div className="event-agenda-counts">{STAFFING_ROLES.map(role => <label key={role.id}>{role.label}
@@ -150,7 +149,7 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
     {data?.slots.length > 0 && <ol className="event-agenda-slots" aria-label="Time slots">{data.slots.map(slot =>
       <li key={slot.id} className="event-agenda-slot">
         <div className="event-agenda-slot-head">
-          <span><EventIcon name="clock" /><strong>{slot.start} – {slot.end}</strong>{slot.label && <small>{slot.label}</small>}</span>
+          <span><EventIcon name="clock" /><strong>{formatEventClock(slot.start)} – {formatEventClock(slot.end)}</strong>{slot.label && <small>{slot.label}</small>}</span>
           {editable && <button type="button" disabled={busy || Boolean(entry)} onClick={() => edit(slot)}>{slot.stations.length ? "Edit slot" : "Place stations"}</button>}
         </div>
         {slot.stations.length ? <ul>{slot.stations.map(row => <li key={row.componentId}>

@@ -18,7 +18,7 @@ const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Event invitation · Operations Hub</title>
 <link rel="stylesheet" href="/next/css/event-staffing-invite-public-v1.css">
-<script src="/next/event-day-invitation-client-v1.js?v=role-details-20261225" defer></script></head>
+<script src="/next/event-day-invitation-client-v1.js?v=clock12-20261228" defer></script></head>
 <body><main aria-labelledby="event-title">
 <header>OPERATIONS HUB</header><section>
 <p class="kicker">EVENT INVITATION</p><h1 id="event-title">Event invitation</h1>

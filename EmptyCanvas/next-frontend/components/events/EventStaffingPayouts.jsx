@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import EventIcon from "./EventIcon";
+import { formatEventClock } from "../../lib/event-time-display.cjs";
 import { attendedForPayout, parsePayoutAmount, paymentSheetRows, payoutMoney, readyForPayout } from "../../lib/event-staffing-payouts.mjs";
 
 const cairoDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone:"Africa/Cairo", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date());
 const attendance = { present:"Present",late:"Late",absent:"Absent",excused:"Excused" };
 const titles = { instructor:"Instructor",usher:"Usher",organizer:"Organizer" };
-const time = value => String(value || "").slice(0,5);
+const time = formatEventClock;
 
 function rowState(row) {
   if (row.state === "paid") return "Paid";
@@ -82,7 +83,7 @@ export default function EventStaffingPayouts({ event }) {
 
   return <section className="event-staffing event-payouts" aria-label="Event team payouts">
     <div className="event-staffing-top">
-      <div><h3>Team payouts</h3><p>Record arrival in Staffing. Then review the agreed amount here.</p></div>
+      <div><h3>Team payouts</h3></div>
       <label>Event day<input type="date" min={from} max={to} value={day} disabled={busy} onChange={e=>{
         if (e.target.value && e.target.value >= from && e.target.value <= to) {
           setDay(e.target.value);setEdit(null);setError("");setNotice("");
@@ -102,7 +103,6 @@ export default function EventStaffingPayouts({ event }) {
         if (window.confirm(`Approve ${draftPresent.length} present payout(s) for EGP ${payoutMoney(amount)}? This does not record payment.`))
           perform("approve-present",{rows:draftPresent.map(row=>({id:row.id,expectedAmount:row.amount}))},"Present payouts approved.");
       }}>Approve present ({draftPresent.length})</button> : null}
-      {canPrint ? <p className="event-staffing-note">The PDF includes approved unpaid rows only. Have each person sign after receiving the money.</p> : null}
       {!rows.length ? <p className="event-staffing-empty">No staffing assignments for this day.</p> : null}
       <div className="event-staffing-rows">{rows.map(row=>{
         const payload={id:row.id,expectedAmount:row.amount ?? null};

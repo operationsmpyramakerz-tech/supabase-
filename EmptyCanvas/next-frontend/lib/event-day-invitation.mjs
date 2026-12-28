@@ -1,4 +1,5 @@
 import { escapeInviteHtml, inviteDate, inviteUrl, validInviteId } from "./event-staffing-invite.mjs";
+import { formatEventDateTime } from "./event-time-display.cjs";
 
 export const normalizeInviteEmail = value => String(value ?? "").trim().toLowerCase();
 export const validDayInviteEmail = value => typeof value === "string" && value.length <= 220 &&
@@ -14,8 +15,7 @@ export const dayInviteUrl = (origin,token) => {
 const clean = (value, max=240) => String(value ?? "").replace(/\s+/g," ").trim().slice(0,max);
 const unique = values => [...new Set(values.filter(Boolean))];
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const format = new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Cairo",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
-const localTime = value => { try { return value ? format.format(new Date(value)) : ""; } catch { return ""; } };
+const localTime = value => formatEventDateTime(value, "");
 const mapLocation = url => { try { const safe = new URL(url); return safe.protocol === "https:" && !safe.username && !safe.password ? safe.href : ""; } catch { return ""; } };
 
 export function dayInviteDetails(event, day, agenda) {

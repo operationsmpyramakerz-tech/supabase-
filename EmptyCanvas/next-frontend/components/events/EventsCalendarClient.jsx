@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import UnifiedOrderCreatorPopover, { creatorPopoverPlacement } from "../orders/UnifiedOrderCreatorPopover";
 import { navigateWithinApp } from "../../lib/client-navigation";
 import EventIcon from "./EventIcon";
+import { eventClockParts, formatEventClock } from "../../lib/event-time-display.cjs";
 import EventsAddDock from "./EventsAddDock";
 import EventRequestFormClient from "./EventRequestFormClient";
 import EventDateJump from "./EventDateJump";
@@ -67,10 +68,11 @@ function EventTicket({ event, onOpen, onCreator, creatorOpen }) {
   const hasCreator = Boolean(onCreator && event.hasCreator);
   const date = eventTicketDates(event);
   const status = eventTicketState(event.status);
+  const clock = eventClockParts(date.time);
   const location = [event.organizationName, event.governorate].filter(Boolean).join(" · ") || "Location to be confirmed";
   return <article className="event-ticket" data-ticket-tone={status.tone}>
     <span className="event-ticket-clock">
-      {date.time ? <time dateTime={date.time} aria-label={`Starts at ${date.time}, Cairo time`}>{date.time}</time> : <span aria-label="Start time not set">—</span>}
+      {clock ? <time dateTime={date.time} aria-label={`Starts at ${formatEventClock(date.time)}, Cairo time`}><span>{clock.hour}:{clock.minute}</span><small>{clock.period}</small></time> : <span aria-label="Start time not set">—</span>}
     </span>
     <div className={`event-ticket-card${hasCreator ? " event-ticket-card--with-creator" : ""}`}>
     <button type="button" className="event-ticket-open" onClick={onOpen}>

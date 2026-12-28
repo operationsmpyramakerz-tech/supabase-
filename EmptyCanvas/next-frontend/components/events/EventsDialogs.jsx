@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
+import { formatEventDateTime, formatEventDateRange } from "../../lib/event-time-display.cjs";
 import EventHistoryDialog from "./EventHistoryDialog";
 import { HistoryIcon } from "../orders/OrderHistoryTimeline";
 import { groupStationShifts } from "../../lib/event-staffing-shifts.mjs";
@@ -57,35 +58,8 @@ function formatMoney(value) {
   }).format(number(value));
 }
 
-function toDate(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function formatDateTime(value) {
-  const date = toDate(value);
-  if (!date) return "—";
-  return date.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatDateRange(event) {
-  const start = toDate(event?.eventStartDate);
-  const end = toDate(event?.eventEndDate);
-  if (!start) return "Date to be confirmed";
-  const first = formatDateTime(start);
-  if (!end || end.getTime() === start.getTime()) return first;
-  if (start.toDateString() === end.toDateString()) {
-    return `${first} – ${end.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-  }
-  return `${first} – ${formatDateTime(end)}`;
-}
+const formatDateTime = formatEventDateTime;
+const formatDateRange = formatEventDateRange;
 
 function typeLabel(event) {
   const custom = text(event?.eventTypeCustom);
@@ -149,8 +123,6 @@ function ProjectResourceCards({ projects, groups, showCoverage, day, canEditTarg
     {projects.map((project,index) => {
       const resource=project.resource;
       const title=text(project.title) || "Untitled project";
-      const description=text(project.description) || text(resource?.description);
-      const notes=text(project.notes);
       const group=groups.get(title.toLowerCase());
       const slotCount = group?.shifts.length || 0;
       return <details key={`${project.componentId || title}-${index}`} className="event-project-card event-station-card">
@@ -167,7 +139,6 @@ function ProjectResourceCards({ projects, groups, showCoverage, day, canEditTarg
         <div className="event-station-card-details">
           <div className="event-project-top"><span className="event-project-category"><EventIcon name="layers" />Project Resource</span>{resource && <span className={`event-project-active${resource.isActive ? "" : " is-inactive"}`}>{resource.isActive ? "Active" : "Inactive"}</span>}</div>
           <ProjectResourcePhoto key={resource?.photoUrl || "placeholder"} photoUrl={resource?.photoUrl} title={title} />
-          <div className="event-project-copy">{description && <p>{description}</p>}{notes && notes !== description && <p>{notes}</p>}</div>
           <div className="event-project-meta"><div><small>Source type</small><strong>{resource ? resource.ownershipType === "external_rental" ? "External Rental" : "Company Owned" : "—"}</strong></div>
             <div><small>Required qty.</small><strong>{number(project.quantity)}</strong></div></div>
           {showCoverage && <StationShifts group={group} day={day} canEdit={canEditTarget} onEdit={onTarget} />}

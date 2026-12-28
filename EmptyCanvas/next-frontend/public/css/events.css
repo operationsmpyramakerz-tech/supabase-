@@ -4877,3 +4877,15 @@ body:has(> .event-detail-overlay--sheet) .ops-mobile-dock-quick-open {
 .event-detail-v2--sheet .event-detail-hero-status .event-detail-status--completed {
   --event-status-ink:#9bf07a; --event-status-bg:#102514;
 }
+
+/* Event-only 12-hour controls. Native date selection remains unchanged. */
+.event-clock12 {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.18fr);gap:4px;min-width:0;width:100%;}
+.event-clock12 select {min-width:0;width:100%;box-sizing:border-box;padding-inline:4px;text-align:center;font-variant-numeric:tabular-nums;}
+.event-datetime12 {display:grid;gap:6px;min-width:0;}
+.event-agenda-clock-field {display:grid;gap:5px;min-width:0;font-size:.8rem;font-weight:700;color:var(--ed-ink);}
+.event-agenda-clock-field select {border:1px solid var(--ed-border);border-radius:10px;background:var(--ed-soft);color:var(--ed-ink);min-height:40px;font-size:.8rem;}
+@media (max-width:480px) {
+  .event-agenda-form .event-station-planner__grid {grid-template-columns:1fr;}
+  .next-event-form-page .next-event-form-field .event-clock12 select {padding-inline:4px;font-size:.78rem;}
+}
+.event-wizard.next-event-form-page.event-wizard--add .event-field-invalid .event-clock12 select {border-color:#dc2626;box-shadow:0 0 0 1px #dc2626;}

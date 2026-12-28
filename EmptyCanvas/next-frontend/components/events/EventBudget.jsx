@@ -98,7 +98,6 @@ export default function EventBudget({event}) {
         {data.canExport && <button type="button" disabled={busy || !lines.length || !!draft || remove !== null}
           onClick={report}><EventIcon name="download" /> Download PDF</button>}
       </div>
-      <p className="event-budget-note">Amounts are in EGP. Record each cost once. This budget is separate from Staffing payouts and accounting records.</p>
       {draft && <form className="event-budget-form" ref={formRef} onSubmit={e => { e.preventDefault(); void save(); }}>
         <strong>{draft.index < 0 ? "Add budget item" : "Edit budget item"}</strong>
         <label>Category<select value={draft.line.category} onChange={e => update("category",e.target.value)} required>

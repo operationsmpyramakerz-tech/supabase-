@@ -19,7 +19,7 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hour12: false,
 });
 
-function EventCard({ event, actionDefinitions }) {
+function EventCard({ event, actionDefinitions, formatTime = value => timeFormat.format(value) }) {
   const [label, icon, tone] = actionDefinitions[event.action];
   const at = new Date(event.at);
   return <>
@@ -32,7 +32,7 @@ function EventCard({ event, actionDefinitions }) {
         <ClassicOrderIcon name="user"/>
         <span>{event.actor?.trim() || (event.action === "invalidated" ? "System" : "User not recorded")}</span>
       </span>
-      {event.at ? <time dateTime={event.at}><span>{dateFormat.format(at)}</span><strong>{timeFormat.format(at)}</strong></time> :
+      {event.at ? <time dateTime={event.at}><span>{dateFormat.format(at)}</span><strong>{formatTime(at)}</strong></time> :
         <span className={styles.unknownDate}>Date &amp; time not recorded</span>}
     </article>
   </>;
@@ -76,7 +76,7 @@ export default function OrderHistoryTimeline({ number, label, onClose, referralI
 
 // Shared visual timeline. Data loading and authorization stay with each module.
 export function HistoryTimelineDialog({ title, label, onClose, events, loaded, error, onRetry,
-  actionDefinitions, emptyMessage, notice, trailingNotice, closeOnEscape = false, sheetViewport }) {
+  actionDefinitions, emptyMessage, notice, trailingNotice, closeOnEscape = false, sheetViewport, formatTime }) {
   const dialog = useRef(null);
   const close = useRef(null);
 
@@ -116,7 +116,7 @@ export function HistoryTimelineDialog({ title, label, onClose, events, loaded, e
           {events.length ? <>
             <div className={styles.scroll} tabIndex={0} aria-label="Timeline from oldest to newest">
               <ol className={styles.track}>
-                {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"} data-latest={i === events.length - 1}><EventCard event={event} actionDefinitions={actionDefinitions}/></li>)}
+                {events.map((event, i) => <li key={event.id} className={styles.event} data-side={i % 2 ? "bottom" : "top"} data-latest={i === events.length - 1}><EventCard event={event} actionDefinitions={actionDefinitions} formatTime={formatTime}/></li>)}
               </ol>
             </div>
           </> : null}

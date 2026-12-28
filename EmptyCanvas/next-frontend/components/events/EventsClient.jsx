@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { navigateWithinApp } from "../../lib/client-navigation";
 import EventIcon from "./EventIcon";
+import { formatEventDateTime, formatEventDateRange } from "../../lib/event-time-display.cjs";
 import { featureAllowed } from "../../lib/feature-permissions-registry";
 import { eventRequestCardAllowed } from "../../lib/event-request-scope.mjs";
 
@@ -53,35 +54,8 @@ function normalizeStatus(value) {
   return Object.prototype.hasOwnProperty.call(STATUS_LABELS, status) ? status : "submitted";
 }
 
-function toDate(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function formatDateTime(value) {
-  const date = toDate(value);
-  if (!date) return "—";
-  return date.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatDateRange(event) {
-  const start = toDate(event?.eventStartDate);
-  const end = toDate(event?.eventEndDate);
-  if (!start) return "Date to be confirmed";
-  const first = formatDateTime(start);
-  if (!end || end.getTime() === start.getTime()) return first;
-  if (start.toDateString() === end.toDateString()) {
-    return `${first} – ${end.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-  }
-  return `${first} – ${formatDateTime(end)}`;
-}
+const formatDateTime = formatEventDateTime;
+const formatDateRange = formatEventDateRange;
 
 function typeLabel(event) {
   const custom = text(event?.eventTypeCustom);

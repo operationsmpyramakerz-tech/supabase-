@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { HistoryTimelineDialog } from "../orders/OrderHistoryTimeline";
 import { EVENT_HISTORY_ACTIONS } from "../../lib/event-history-policy.mjs";
 import { eventExecutionLabel } from "../../lib/event-confirmation.mjs";
+const eventHistoryClock = new Intl.DateTimeFormat("en-GB", {timeZone:"Africa/Cairo",hour:"numeric",minute:"2-digit",hour12:true});
 
 const eventIcons = {
   created: ["calendar", "neutral"],
@@ -54,7 +55,7 @@ export default function EventHistoryDialog({ event, onClose, sheetViewport }) {
   return <HistoryTimelineDialog title="Event History" label={event.eventCode || event.eventName}
     onClose={onClose} closeOnEscape sheetViewport={sheetViewport} events={timelineEntries(result)}
     loaded={Boolean(result)} error={error} onRetry={() => setRetry(v => v + 1)}
-    actionDefinitions={actionDefinitions} emptyMessage="No recorded actions for this event."
+    actionDefinitions={actionDefinitions} formatTime={value => eventHistoryClock.format(value).replace(/\b(am|pm)\b/gi, v=>v.toUpperCase())} emptyMessage="No recorded actions for this event."
     notice={result && !result.available ? "History recording isn’t enabled yet. Existing creation details are shown if available." : null}
     trailingNotice={result?.truncated ? "Showing the latest 100 entries." : null} />;
 }
