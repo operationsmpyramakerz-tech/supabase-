@@ -202,3 +202,63 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-stations-compact__day input 
 .event-staffing-general ul {display:grid;gap:4px;margin:0;padding:0;list-style:none;}
 .event-staffing-general li {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding:7px 8px;border-radius:8px;background:var(--staff-soft);font-size:.75rem;}
 .event-staffing-general li span {color:var(--staff-muted);}
+
+/* Project selector: compact catalog cards, integrated into the station form. */
+.station-project-picker {
+  display:grid; gap:6px; min-width:0;
+  --project-surface:#fff; --project-soft:#f5f6f8; --project-line:#dce1e7;
+  --project-ink:#161b24; --project-accent:#e66b12; --project-selected:#fff6ec;
+}
+html:is([data-theme="dark"],.ops-theme-dark) .station-project-picker {
+  --project-surface:#242d3a; --project-soft:#171e29; --project-line:#455165;
+  --project-ink:#f3f4f6; --project-accent:#ff9a47; --project-selected:#473323;
+}
+.station-project-label {font-size:.79rem;font-weight:750;}
+.event-station-planner .station-project-trigger,
+.event-station-planner .station-project-option {
+  display:flex; align-items:center; gap:10px; width:100%; min-width:0;
+  padding:8px; border-radius:12px; text-align:left; color:var(--project-ink);
+  background:var(--project-surface);border:1px solid var(--project-line);
+}
+.event-station-planner .station-project-trigger {min-height:44px;border:1.5px solid var(--project-ink);padding:7px 10px;}
+.event-station-planner .station-project-trigger[aria-expanded="true"] {border-color:var(--project-accent);}
+.station-project-name {min-width:0;flex:1;overflow-wrap:anywhere;line-height:1.3;}
+.station-project-placeholder,.station-project-photo {
+  width:32px;height:32px; flex:0 0 32px; border-radius:8px;overflow:hidden;
+  display:grid;place-items:center;background:var(--project-soft);color:var(--project-ink);
+}
+.station-project-photo img {display:block;width:100%;height:100%;object-fit:cover;}
+.station-project-trigger .station-project-chevron {flex:0 0 16px;transition:transform .16s ease;}
+.station-project-trigger[aria-expanded="true"] .station-project-chevron {transform:rotate(180deg);}
+.station-project-panel {
+  min-width:0;display:grid;gap:8px;padding:8px;scroll-margin-bottom:88px;
+  border:1px solid var(--project-line);border-radius:14px;
+  background:var(--project-surface);box-shadow:0 8px 24px #161b2410;
+}
+.station-project-search {
+  display:flex;align-items:center;gap:6px;min-width:0;
+  border:1px solid var(--project-line);border-radius:10px;padding-inline:10px;
+  background:var(--project-soft);color:var(--project-ink);
+}
+.station-project-search > svg {flex:0 0 16px;}
+.event-station-planner__form .station-project-search input {
+  flex:1;min-width:0;width:100%;min-height:40px;background:transparent;
+  border:0;padding:5px 0;font-size:16px;color:var(--project-ink);outline:none;
+}
+.station-project-search input::-webkit-search-cancel-button {appearance:none;}
+.station-project-search:focus-within {outline:2px solid var(--project-accent);outline-offset:1px;}
+.event-station-planner .station-project-search button {flex:none;min-height:30px;padding:4px;border:0;background:transparent;color:var(--project-ink);}
+.station-project-options {
+  min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;
+  max-height:min(270px,40vh);overflow-y:auto;overscroll-behavior:contain;padding:2px;
+}
+.event-station-planner .station-project-option {min-height:58px;flex-shrink:0;font-size:.83rem;font-weight:800;}
+.station-project-option .station-project-photo {width:42px;height:42px;flex-basis:42px;border-radius:9px;}
+.event-station-planner .station-project-option[aria-pressed="true"] {border-color:var(--project-accent);background:var(--project-selected);}
+.event-station-planner :is(.station-project-trigger,.station-project-option):focus-visible {outline:2px solid var(--project-accent);outline-offset:1px;}
+.station-project-options > p {padding:12px;color:var(--project-ink);text-align:center;}
+@media(prefers-reduced-motion:no-preference) {
+  .station-project-panel {animation:stationProjectReveal .16s ease-out;}
+  @keyframes stationProjectReveal {from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+}
+@media(prefers-reduced-motion:reduce) {.station-project-trigger .station-project-chevron {transition:none;}}

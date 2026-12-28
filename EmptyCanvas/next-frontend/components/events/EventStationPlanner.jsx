@@ -1,7 +1,84 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
+
+function projectPhoto(row) {
+  for (const value of [row?.photoUrl, ...(Array.isArray(row?.photoUrls) ? row.photoUrls : [])]) {
+    try {
+      const url = new URL(String(value || ""));
+      if (["http:", "https:"].includes(url.protocol)) return url.href;
+    } catch {}
+  }
+  return "";
+}
+
+function ProjectPhoto({ row }) {
+  const src = projectPhoto(row);
+  const [failed, setFailed] = useState("");
+  return <span className="station-project-photo" aria-hidden="true">
+    {src && failed !== src ? <img src={src} alt="" loading="lazy" onError={() => setFailed(src)} /> : <EventIcon name="box" />}
+  </span>;
+}
+
+function StationProjectPicker({ choices, selected, disabled, loading, onChange }) {
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
+  const root = useRef(null);
+  const trigger = useRef(null);
+  const panel = useRef(null);
+  const panelId = useId();
+  const value = choices?.find(row => row.id === selected);
+  const filtered = (choices || []).filter(row =>
+    String(row.name || "").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  function close(restoreFocus = false) {
+    setExpanded(false);setQuery("");
+    if (restoreFocus) trigger.current?.focus({preventScroll:true});
+  }
+  useEffect(() => {
+    if (!expanded) return;
+    const outside = e => { if (!root.current?.contains(e.target)) close(); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [expanded]);
+  useEffect(() => {
+    if (disabled) close();
+  }, [disabled]);
+  useEffect(() => {
+    if (!expanded) return;
+    const id = requestAnimationFrame(() => panel.current?.scrollIntoView({block:"nearest"}));
+    return () => cancelAnimationFrame(id);
+  }, [expanded]);
+  return <div className="station-project-picker" ref={root} onKeyDown={e => {
+    if (e.key === "Escape" && expanded) { e.preventDefault();e.stopPropagation();close(true); }
+    if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
+  }}>
+    <span className="station-project-label">Project Resource</span>
+    <button type="button" ref={trigger} className="station-project-trigger"
+      aria-label={`Project Resource: ${value?.name || "Choose a project"}`}
+      aria-expanded={expanded} aria-controls={expanded ? panelId : undefined}
+      disabled={disabled} onClick={() => { if (expanded) close(); else setExpanded(true); }}>
+      {value ? <ProjectPhoto key={value.id} row={value}/> : <span className="station-project-placeholder"><EventIcon name="box"/></span>}
+      <span className="station-project-name">{value?.name || (loading ? "Loading projects…" : "Choose a project")}</span>
+      <EventIcon name="chevron-down" className="station-project-chevron"/>
+    </button>
+    {expanded && <div className="station-project-panel" id={panelId} ref={panel}>
+      <div className="station-project-search">
+        <EventIcon name="search"/>
+        <input type="search" aria-label="Search projects" placeholder="Search projects" value={query}
+          onChange={e => setQuery(e.target.value)} />
+        {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><EventIcon name="x"/></button>}
+      </div>
+      <div className="station-project-options" role="group" aria-label="Available projects">
+        {filtered.map(row => <button type="button" className="station-project-option"
+          aria-pressed={row.id === selected} key={row.id} onClick={() => { onChange(row);close(true); }}>
+          <ProjectPhoto row={row}/><span className="station-project-name">{row.name}</span>
+        </button>)}
+        {!filtered.length && <p role="status">{choices?.length ? "No matching projects." : "No available projects."}</p>}
+      </div>
+    </div>}
+  </div>;
+}
 
 export default function EventStationPlanner({ event, needsPassword, refreshDetails, onAgenda, selectedDay }) {
   const [mode, setMode] = useState("");
@@ -71,10 +148,11 @@ export default function EventStationPlanner({ event, needsPassword, refreshDetai
     {mode && <form ref={formRef} onSubmit={save} className="event-station-planner__form">
       <h4>Add Station</h4>
       {loadingError && <p role="alert">{loadingError} <button type="button" onClick={() => reload(v => v + 1)}>Retry</button></p>}
-      <label>Project Resource<select value={selected} disabled={saving || !catalogue} required onChange={e => {
-        setSelected(e.target.value);
-        setQuantity(String(Math.max(1,choices.find(row => row.id === e.target.value)?.defaultQuantity || 1)));setCost("0");
-      }}><option value="">{catalogue ? "Choose a project" : "Loading projects…"}</option>{choices?.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+      <StationProjectPicker choices={choices} selected={selected} disabled={saving || !catalogue || !choices?.length}
+        loading={!catalogue && !loadingError} onChange={row => {
+          setSelected(row.id);
+          setQuantity(String(Math.max(1,row.defaultQuantity || 1)));setCost("0");
+        }}/>
       {choices?.length === 0 && <p>No other active Project Resources are available.</p>}
       <div className="event-station-planner__grid">
         <label>Project quantity<input type="number" min="1" max="100000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
