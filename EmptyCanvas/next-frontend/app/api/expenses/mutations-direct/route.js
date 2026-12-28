@@ -63,16 +63,16 @@ export async function POST(request) {
   }
 
   const mutationAccess = directPageMutationAccess(gate.account, [pageName]);
-  // The Expenses detailed settings grant recording personal cash entries
+  // Detailed permissions authorize personal cash entries and settlements
   // independently of the legacy page-wide Edit level. Require both explicit
   // View and action grants (no legacy fallback), as well as an enabled page.
-  // Settlement and administrative record mutations retain their own gates.
-  const explicitCashEntry = (action === "cash-in" || action === "cash-out")
+  // Administrative record mutations retain their existing gates.
+  const explicitPersonalExpenseAction = ["cash-in", "cash-out", "settle"].includes(action)
     && mutationAccess === false
     && directPageAccessLevel(gate.account, ["Expenses"]) === "view"
     && featureAllowed(gate.account, "expenses.view", { legacyAllowed: false })
     && featureAllowed(gate.account, actionPermissions[action], { legacyAllowed: false });
-  if (action !== "admin-update" && mutationAccess === false && !explicitCashEntry) {
+  if (action !== "admin-update" && mutationAccess === false && !explicitPersonalExpenseAction) {
     return noStore({ success: false, error: "Edit access is required for this action." }, { status: 403 });
   }
   if (action !== "admin-update" && mutationAccess === null) {
