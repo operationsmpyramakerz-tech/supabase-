@@ -41,3 +41,22 @@ exports.eventClock24 = eventClock24;
 exports.formatEventClock = formatEventClock;
 exports.formatEventDateTime = formatEventDateTime;
 exports.formatEventDateRange = formatEventDateRange;
+
+// Calendar summary separates the date tile and time without changing stored values.
+const summaryDate = new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short", year: "numeric" });
+const summaryDay = new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric" });
+const summaryMonth = new Intl.DateTimeFormat("en-GB", { timeZone: zone, month: "short" });
+function formatEventSummarySchedule(event = {}) {
+  const start = eventDate(event.eventStartDate), end = eventDate(event.eventEndDate);
+  if (!start) return { day: "—", month: "", date: "Date to be confirmed", time: "" };
+  const multiDay = end && dayKey.format(start) !== dayKey.format(end);
+  const first = summaryDate.format(start);
+  const startClock = uppercasePeriod(localClock.format(start));
+  return {
+    day: summaryDay.format(start),
+    month: summaryMonth.format(start).toUpperCase(),
+    date: multiDay ? `${first} – ${summaryDate.format(end)}` : first,
+    time: end && end.getTime() !== start.getTime() ? `${startClock} – ${uppercasePeriod(localClock.format(end))}` : startClock,
+  };
+}
+exports.formatEventSummarySchedule = formatEventSummarySchedule;

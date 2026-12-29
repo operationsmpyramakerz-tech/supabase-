@@ -1,0 +1,137 @@
+/* Event Details 2026-12-29 — approved compact white summary and readiness.
+   Calendar sheet only. Non-calendar request dialogs and permission gates stay unchanged. */
+.events-modal-overlay.event-detail-overlay.event-detail-overlay--sheet > .events-modal.event-detail-v2--sheet {
+  --ed-sheet-bg: #f1f2f4;
+  --ed-summary-border: #d9dce2;
+  --ed-summary-orange: #ed6200;
+  --ed-summary-warm: #fff0df;
+  --ed-summary-warm-ink: #b74800;
+  background: var(--ed-sheet-bg);
+}
+.event-detail-v2--sheet > .event-detail-body {
+  background: var(--ed-sheet-bg); gap: 11px;
+}
+.event-detail-v2--sheet .event-details-chrome .event-detail-sheet-title {
+  font-size: clamp(1.12rem, 5vw, 1.4rem);
+  font-weight: 850; letter-spacing: -.025em; overflow-wrap: anywhere;
+}
+.event-detail-v2--sheet .event-overview-summary {
+  flex: none; display: grid; gap: 0; padding: 12px;
+  border: 1px solid var(--ed-summary-border); border-radius: 16px;
+  background: var(--ed-surface); color: var(--ed-ink);
+}
+.event-detail-v2--sheet .event-overview-summary-top {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+  gap: 7px; padding: 0 0 10px; position: relative;
+}
+.event-detail-v2--sheet .event-overview-name {
+  flex: 1 1 130px; min-width: 0; padding-inline-start: 12px; position: relative;
+}
+.event-detail-v2--sheet .event-overview-name::before {
+  content: ""; position: absolute; inset-inline-start: 0; top: 1px; bottom: 2px;
+  width: 5px; border-radius: 999px; background: var(--ed-summary-orange);
+}
+.event-detail-v2--sheet .event-overview-name h2 {
+  margin: 0 0 3px; color: var(--ed-ink); font-size: clamp(1.35rem, 5.4vw, 1.85rem);
+  font-weight: 850; line-height: 1.12; letter-spacing: -.035em; overflow-wrap: anywhere;
+}
+.event-detail-v2--sheet .event-overview-name p {
+  margin: 3px 0 0; line-height: 1.32; font-size: .82rem; overflow-wrap: anywhere;
+}
+.event-detail-v2--sheet .event-overview-organization {color: var(--ed-ink); font-weight: 650;}
+.event-detail-v2--sheet .event-overview-type {color: var(--ed-muted); font-weight: 500;}
+.event-detail-v2--sheet .event-overview-status {
+  flex: 0 0 auto; max-width: 100%; display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 9px; border-radius: 999px; font-size: .74rem; line-height: 1.25;
+  font-weight: 850; white-space: nowrap; color: var(--ed-summary-warm-ink); background: var(--ed-summary-warm);
+  margin-top: 2px;
+}
+.event-detail-v2--sheet .event-overview-status > span {
+  width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none;
+}
+.event-detail-v2--sheet .event-overview-status--completed {color: #166534; background: #dcfce7;}
+.event-detail-v2--sheet .event-overview-status--cancelled {color: #a02929; background: #fee2e2;}
+.event-detail-v2--sheet .event-overview-schedule {
+  display: flex; align-items: center; gap: 12px; padding: 10px 6px;
+  border-top: 1px solid var(--ed-border);
+}
+.event-detail-v2--sheet .event-overview-date-tile {
+  position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  width: 52px; min-height: 51px; padding: 11px 4px 5px;
+  background: var(--ed-summary-warm); color: var(--ed-ink); border-radius: 9px;
+  border-top: 8px solid var(--ed-summary-orange); flex: 0 0 52px;
+}
+.event-detail-v2--sheet .event-overview-date-tile::before,
+.event-detail-v2--sheet .event-overview-date-tile::after {
+  content: ""; position: absolute; top: -12px; width: 3px; height: 9px;
+  border-radius: 999px; background: var(--ed-summary-warm-ink);
+}
+.event-detail-v2--sheet .event-overview-date-tile::before {left: 13px;}
+.event-detail-v2--sheet .event-overview-date-tile::after {right: 13px;}
+.event-detail-v2--sheet .event-overview-date-tile strong {font-size: 1.24rem; line-height: 1; font-weight: 850;}
+.event-detail-v2--sheet .event-overview-date-tile small {font-size: .66rem; line-height: 1.15; margin-top: 3px; font-weight: 800;}
+.event-detail-v2--sheet .event-overview-date-copy {
+  flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; padding-inline-start: 12px; border-inline-start: 1px solid var(--ed-border);
+}
+.event-detail-v2--sheet .event-overview-date-copy strong {font-size: .86rem; line-height: 1.28; font-weight: 850; overflow-wrap: anywhere;}
+.event-detail-v2--sheet .event-overview-date-copy small {font-size: .8rem; color: var(--ed-muted); line-height: 1.35; overflow-wrap: anywhere;}
+.event-detail-v2--sheet .event-overview-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--ed-border);padding-top:9px;}
+.event-detail-v2--sheet .event-overview-metrics .event-detail-summary-item {
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px;
+  padding: 0 7px; border: 0; border-inline-end: 1px solid var(--ed-border); text-align: start;
+}
+.event-detail-v2--sheet .event-overview-metrics .event-detail-summary-item:last-child {border: 0;padding-inline-start: 13px;}
+.event-detail-v2--sheet .event-overview-metrics .event-detail-summary-icon {background:transparent;color:var(--ed-ink);width:27px;height:30px;border:0;}
+.event-detail-v2--sheet .event-overview-metrics .event-detail-summary-icon svg {width:24px;height:24px;}
+.event-detail-v2--sheet .event-overview-metrics .event-detail-summary-item strong {font-size:1.12rem;line-height:1.13;font-weight:850;}
+.event-detail-v2--sheet .event-overview-metrics .event-detail-summary-item small {font-size:.71rem;line-height:1.2;margin-top:3px;}
+.event-detail-v2--sheet .event-detail-tabs {background:#e8eaed;padding:3px;gap:3px;scrollbar-width:none;}
+.event-detail-v2--sheet .event-detail-tabs > button {flex:0 0 auto;white-space:nowrap;min-height:38px!important;transition:background-color .15s ease,color .15s ease;}
+.event-detail-v2--sheet .event-detail-tabs > button span {white-space:nowrap;}
+.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-contacts-panel) {border-color:var(--ed-summary-border);box-shadow:0 1px 3px #00000006;}
+.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-contacts-panel) h3 {
+  background:var(--ed-surface);border:0;padding:10px 12px 5px;gap:9px;line-height:1.25;font-size:.95rem;
+}
+.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-contacts-panel) h3::before {display:none;}
+.event-detail-v2--sheet .event-overview-contacts-panel h3 {padding-bottom:10px;border-bottom:1px solid var(--ed-border);}
+.event-detail-v2--sheet .event-overview-refresh {
+  margin-inline-start:auto;flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;
+  border-radius:50%;background:transparent;color:var(--ed-ink);cursor:pointer;
+}
+.event-detail-v2--sheet .event-overview-refresh svg {width:19px;height:19px;}
+.event-detail-v2--sheet .event-overview-refresh:hover {background:var(--ed-soft);}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-detail-panel-body {padding:0 12px 10px;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness--whole {padding:6px 0 0;gap:11px;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-metrics {gap:7px;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-metrics > div {border:0;border-radius:10px;min-height:55px;padding:8px 4px;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-metrics strong {font-size:1.06rem;line-height:1.18;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-metrics small {font-size:.68rem;line-height:1.2;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-metrics .is-missing {background:var(--ed-summary-warm);}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-metrics .is-missing strong {color:var(--ed-ink);}
+.event-detail-v2--sheet .event-readiness-progress {display:flex;align-items:center;gap:8px;font-size:.72rem;}
+.event-detail-v2--sheet .event-readiness-progress-track {flex:1;min-width:0;height:7px;overflow:hidden;border-radius:999px;background:var(--ed-border);}
+.event-detail-v2--sheet .event-readiness-progress-track > span {height:100%;display:block;background:#16a34a;border-radius:999px;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-day {border:0;border-top:1px solid var(--ed-border);border-radius:0;padding:8px 0 0;gap:7px;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-day-heading {font-size:.83rem;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-day > button {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;justify-self:start;
+  min-height:36px;padding:6px 9px;border-color:var(--ed-summary-border);background:var(--ed-surface);
+}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-day > button svg {width:16px;height:16px;}
+.event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-badge.is-missing {color:var(--ed-ink);background:var(--ed-summary-warm);}
+.event-detail-v2--sheet .event-overview-contacts-panel .event-detail-field--wide {border-bottom:1px solid var(--ed-border);border-inline-end:0;}
+.event-detail-v2--sheet .event-overview-contacts-panel .event-detail-field--wide:last-child {border-bottom:0;}
+.event-detail-v2--sheet > .event-detail-sheet-footer {background:var(--ed-sheet-bg);}
+.event-detail-v2--sheet .event-detail-sheet-buttons {background:var(--ed-surface);}
+@media (max-width: 360px) {
+  .event-detail-v2--sheet .event-overview-summary {padding:11px;}
+  .event-detail-v2--sheet .event-overview-name {flex-basis:112px;}
+  .event-detail-v2--sheet .event-overview-status {padding:6px 7px;font-size:.69rem;}
+  .event-detail-v2--sheet .event-overview-date-copy {padding-inline-start:8px;}
+  .event-detail-v2--sheet .event-overview-metrics .event-detail-summary-item {padding-inline:3px;gap:5px;}
+}
+:is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .events-modal-overlay.event-detail-overlay.event-detail-overlay--sheet > .events-modal.event-detail-v2--sheet {
+  --ed-sheet-bg:#181a1f; --ed-summary-border:#3c4048; --ed-summary-warm:#49341f; --ed-summary-warm-ink:#ffd2a1;
+}
+:is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-detail-v2--sheet .event-detail-tabs {background:#26292f;}
+@media (prefers-reduced-motion:reduce) {.event-detail-v2--sheet .event-detail-tabs > button {transition:none;}}

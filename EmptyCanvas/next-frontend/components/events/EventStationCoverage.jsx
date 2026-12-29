@@ -66,14 +66,21 @@ const formatDay = day => dayFormatter.format(new Date(`${day}T00:00:00Z`));
 
 export function EventReadiness({ coverage, day, onStations }) {
   const summary = coverage.data?.ready ? eventStaffingReadiness(coverage.data) : null;
+  const percent = summary?.required > 0 ? Math.round(100 * summary.covered / summary.required) : 0;
   return <div className="event-readiness event-readiness--whole">
     {(coverage.error || !coverage.data) && <CoverageFeedback coverage={coverage} />}
     {!coverage.error && coverage.data && !coverage.data.ready && <span className="event-readiness-badge">Not set up</span>}
     {summary && <>
       <div className="event-readiness-metrics">
-        <div><strong>{summary.covered} / {summary.required}</strong><small>Positions covered</small></div>
-        <div className={summary.missing ? "is-missing" : ""}><strong>{summary.missing}</strong><small>Positions missing</small></div>
+        <div><strong>{summary.covered} / {summary.required}</strong><small>Covered</small></div>
+        <div className={summary.missing ? "is-missing" : ""}><strong>{summary.missing}</strong><small>Missing</small></div>
         <div><strong>{summary.plannedDays} / {summary.dayCount}</strong><small>Days with targets</small></div>
+      </div>
+      <div className="event-readiness-progress">
+        <div className="event-readiness-progress-track" role="progressbar" aria-label="Staffing coverage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+          <span style={{width: `${percent}%`}} />
+        </div>
+        <strong>{percent}%</strong>
       </div>
       <div className="event-readiness-days">
         {summary.timeline.map(entry => entry.unplanned
@@ -82,7 +89,7 @@ export function EventReadiness({ coverage, day, onStations }) {
               <strong><time dateTime={entry.from}>{formatDay(entry.from)}</time>{entry.count > 1 && <> to <time dateTime={entry.to}>{formatDay(entry.to)}</time></>}</strong>
               <span className="event-readiness-badge">Not planned</span>
             </div>
-            <button type="button" onClick={() => onStations(entry.from)} aria-label={`Open Stations for ${formatDay(entry.from)}`}>Open Stations</button>
+            <button type="button" onClick={() => onStations(entry.from)} aria-label={`Open Stations for ${formatDay(entry.from)}`}><EventIcon name="box" /> Open Stations</button>
           </article>
           : <article className="event-readiness-day" key={entry.day}>
             <div className="event-readiness-day-heading">
@@ -95,10 +102,9 @@ export function EventReadiness({ coverage, day, onStations }) {
                 <span>{station.roles.filter(role => role.missing).map(role => `${roleLabels.get(role.role) || role.role}: ${role.missing} missing`).join(" · ")}</span>
               </li>)}
             </ul>}
-            <button type="button" onClick={() => onStations(entry.day)} aria-label={`Open Stations for ${formatDay(entry.day)}`}>Open Stations</button>
+            <button type="button" onClick={() => onStations(entry.day)} aria-label={`Open Stations for ${formatDay(entry.day)}`}><EventIcon name="box" /> Open Stations</button>
           </article>)}
       </div>
-      <button type="button" onClick={coverage.refresh}>Refresh coverage</button>
     </>}
     {!summary && !coverage.error && coverage.data?.ready && <span className="event-readiness-badge is-missing" role="alert">Invalid event dates</span>}
     {!summary && day && <button type="button" onClick={() => onStations(day)}>View Stations</button>}

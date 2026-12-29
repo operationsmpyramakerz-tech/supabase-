@@ -3,27 +3,27 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const load = p => readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 const jsx = load('components/events/EventsDialogs.jsx');
-const css = load('public/css/events.css').split('/* V458')[1];
+const css = load('public/css/events.css').split('/* V458')[1] + '\n' + load('public/css/event-details-redesign-v1.css');
 const icons = load('components/events/EventIcon.jsx');
 test('floating badge belongs to the sheet rather than the scroll body and title is centered',()=>{
-  assert.match(jsx,/calendarMode && <span className="event-detail-floating-icon"[\s\S]*?<div className="event-detail-body"[^>]*>\s*\{calendarMode && <>[\s\S]*?<h2 className="event-detail-sheet-title">Event Details/);
+  assert.match(jsx,/calendarMode && <span className="event-detail-floating-icon"[\s\S]*?<div className="event-detail-body"[^>]*>\s*\{calendarMode && <>[\s\S]*?<h2 className="event-detail-sheet-title">\{event\.eventCode \|\| "Event request"\}/);
   assert.match(css,/overflow: visible !important/);
   assert.match(css,/top: -26px !important; left: 0 !important; right: 0 !important;\s*width: 52px; height: 52px; margin: 0 auto !important/);
   assert.match(css,/transform: none !important; animation: none !important/);
   assert.match(css,/\.event-detail-sheet-title \{[\s\S]*?text-align: center/);
 });
-test('solid hero includes actual confirmation label and independent status styles',()=>{
+test('approved white summary includes actual execution label and independent status styles',()=>{
   assert.match(jsx,/const statusLabel = calendarMode \? eventExecutionLabel\(event.status\) : eventConfirmationLabel\(event.status\)/);
-  assert.match(jsx,/event-detail-hero-status[\s\S]*?event-detail-status--\$\{statusTone\}[\s\S]*?\{statusLabel\}/);
-  assert.match(css,/\.event-detail-hero \{[\s\S]*?background: #111111/);
-  assert.match(css,/\.event-detail-hero::after \{display: none;\}/);
-  assert.match(css,/\.event-detail-hero-status \{[\s\S]*?border-left:/);
-  assert.match(css,/event-detail-status--pending/);
-  assert.match(css,/event-detail-status--cancelled/);
+  assert.match(jsx,/event-overview-status--\$\{statusTone\}[\s\S]*?\{statusLabel\}/);
+  assert.match(css,/\.event-overview-summary \{[\s\S]*?background: var\(--ed-surface\)/);
+  assert.match(jsx,/calendarMode \? <CalendarEventSummary/);
+  assert.match(css,/\.event-overview-name::before/);
+  assert.match(css,/event-overview-status--completed/);
+  assert.match(css,/event-overview-status--cancelled/);
 });
 test('summary and fields are compact and accessible without removing restricted details gates',()=>{
-  assert.match(css,/\.event-detail-summary \{\s*display: flex; flex-wrap: nowrap/);
-  assert.match(css,/\.event-detail-summary-item \{\s*flex: 1 1 0; display: flex; flex-direction: column/);
+  assert.match(css,/\.event-overview-metrics \{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(jsx,/\{full && <div className="event-overview-metrics">/);
   assert.match(jsx,/calendarMode \? "Organization & Contacts" : "Contact Information"/);
   assert.match(jsx,/calendarMode && mapUrl && <a className="event-detail-map"/);
   assert.match(jsx,/\{!calendarMode && venuePanel\(\)\}/);

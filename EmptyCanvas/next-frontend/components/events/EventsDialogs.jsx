@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
-import { formatEventDateTime, formatEventDateRange } from "../../lib/event-time-display.cjs";
+import { formatEventDateTime, formatEventDateRange, formatEventSummarySchedule } from "../../lib/event-time-display.cjs";
 import EventHistoryDialog from "./EventHistoryDialog";
 import { HistoryIcon } from "../orders/OrderHistoryTimeline";
 import { groupStationShifts } from "../../lib/event-staffing-shifts.mjs";
@@ -156,15 +156,37 @@ const DETAIL_TABS = [
   { id: "marketing", label: "Marketing", icon: "image" },
 ];
 
-function DetailPanel({ title, icon, children, wide = false }) {
-  return <section className={`event-detail-panel${wide ? " event-detail-panel--wide" : ""}`}>
-    <h3><span className="event-detail-panel-icon"><EventIcon name={icon} /></span>{title}</h3>
+function DetailPanel({ title, icon, children, wide = false, action, className = "" }) {
+  return <section className={`event-detail-panel${wide ? " event-detail-panel--wide" : ""}${className ? ` ${className}` : ""}`}>
+    <h3><span className="event-detail-panel-icon"><EventIcon name={icon} /></span>{title}{action}</h3>
     <div className="event-detail-panel-body">{children}</div>
   </section>;
 }
 
 function SummaryItem({ icon, label, value }) {
   return <div className="event-detail-summary-item"><span className="event-detail-summary-icon"><EventIcon name={icon} /></span><div><strong>{text(value) || "—"}</strong><small>{label}</small></div></div>;
+}
+
+function CalendarEventSummary({ event, statusLabel, statusTone, full, projectCount }) {
+  const schedule = formatEventSummarySchedule(event);
+  return <header className="event-overview-summary" aria-label="Event summary">
+    <div className="event-overview-summary-top">
+      <div className="event-overview-name">
+        <h2>{event.eventName || "Untitled Event"}</h2>
+        <p className="event-overview-organization">{text(event.organizationName) || "—"}</p>
+        <p className="event-overview-type">{typeLabel(event)}</p>
+      </div>
+      <span className={`event-overview-status event-overview-status--${statusTone}`}><span aria-hidden="true" />{statusLabel}</span>
+    </div>
+    <div className="event-overview-schedule">
+      <div className="event-overview-date-tile" aria-hidden="true"><strong>{schedule.day}</strong><small>{schedule.month}</small></div>
+      <div className="event-overview-date-copy"><strong>{schedule.date}</strong>{schedule.time && <small>{schedule.time}</small>}</div>
+    </div>
+    {full && <div className="event-overview-metrics">
+      <SummaryItem icon="user" label="Expected attendees" value={event.expectedAttendees ?? "—"} />
+      <SummaryItem icon="box" label="Stations" value={event.summaryFormat ? "—" : projectCount} />
+    </div>}
+  </header>;
 }
 
 function DetailField({ label, value, icon, wide = false, highlight = false }) {
@@ -364,7 +386,6 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const hasFooterButtons = canExport || canShowHistory || canUpdateStatus;
   const statusLabel = calendarMode ? eventExecutionLabel(event.status) : eventConfirmationLabel(event.status);
   const statusTone = status === "submitted" ? "pending" : status;
-  const statusIcon = status === "completed" ? "check" : status === "cancelled" ? "x" : status === "in_progress" ? "activity" : "clock";
   const content = (
     <div style={calendarMode ? viewportStyle : undefined} className={`events-modal-overlay next-modal-layer event-detail-overlay${calendarMode ? " event-detail-overlay--sheet" : ""}`}  role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) { if (statusPickerOpen) closeStatusMenu(); else onClose(); } }}>
       <section className={`events-modal next-modal event-detail-v2${calendarMode ? " event-detail-v2--sheet" : ""}${statusPickerOpen ? " is-status-picker-open" : ""}`} role="dialog" aria-modal="true" aria-label="Event details">
@@ -383,15 +404,15 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
                 {canDelete && <button type="button" className="event-detail-danger" disabled={busy} onClick={() => {setActionsOpen(false);onRequestAction("delete");}}><EventIcon name="trash-2"/>Delete</button>}
               </div>}
             </div>
-            <h2 className="event-detail-sheet-title">Event Details</h2>
+            <h2 className="event-detail-sheet-title">{event.eventCode || "Event request"}</h2>
             <button type="button" className="event-details-chrome-icon event-details-close-x" disabled={busy} aria-label="Close" onClick={onClose}><EventIcon name="x"/></button>
           </div>
         </>}
+        {calendarMode ? <CalendarEventSummary event={event} statusLabel={statusLabel} statusTone={statusTone} full={full} projectCount={projects.length} /> : <>
         <header className="event-detail-header">
           <div className="event-detail-hero">
             {!calendarMode && <span className="event-detail-hero-icon"><EventIcon name="calendar" /></span>}
             <div className="event-detail-hero-text"><small>{event.eventCode || "Event request"}</small><h2>{event.eventName || "Untitled Event"}</h2><p><EventIcon name="calendar" />{formatDateRange(event)}</p></div>
-            {calendarMode && <div className="event-detail-hero-status"><span className={`event-detail-status event-detail-status--${statusTone}`}><span className="event-detail-status-glyph"><EventIcon name={statusIcon} /></span><span>{statusLabel}</span></span></div>}
           </div>
           {!calendarMode && <div className="event-detail-header-side">
             <div className="event-detail-status-row"><span className={`event-detail-status event-detail-status--${confirmation}`}><EventIcon name={confirmation === "confirmed" ? "check-circle" : confirmation === "cancelled" ? "x-circle" : "clock"} />{eventConfirmationLabel(event.status)}</span>{!calendarMode && <button type="button" className="event-detail-close" aria-label="Close" onClick={onClose}>×</button>}</div>
@@ -409,6 +430,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           <SummaryItem icon={calendarMode ? "calendar" : "clipboard"} label="Organization" value={event.organizationName} />
           {full && <><SummaryItem icon="user" label="Expected Attendees" value={event.expectedAttendees ?? "—"} /><SummaryItem icon="box" label={calendarMode ? "Stations" : "Projects"} value={event.summaryFormat ? "—" : projects.length} /></>}
         </div>
+        </>}
 
         {(full || showStaffing || showPayouts) && <nav className="event-detail-tabs" aria-label="Event detail sections">
           {tabs.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => changeTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : calendarMode && item.id === "projects" ? "Stations" : calendarMode && item.id === "logistics" ? "Logistics" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
@@ -418,10 +440,11 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} showGeneralTeam={showCoverage} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
-            {showCoverage && <DetailPanel title="Event Staffing Readiness" icon="user" wide><EventReadiness coverage={overallCoverage}
-              day={day} onStations={openStationsDay} /></DetailPanel>}
-            {(full || calendarMode) && <DetailPanel title={calendarMode ? "Organization & Contacts" : "Contact Information"} icon="user"><div className="event-detail-fields">
-              {calendarMode && <><DetailField label="School / Organization" icon="building" value={event.organizationName} /><DetailField label="Governorate" icon="map-pin" value={event.governorate} /></>}
+            {showCoverage && <DetailPanel title="Staffing Readiness" icon="user" wide className="event-overview-readiness-panel"
+              action={<button type="button" className="event-overview-refresh" aria-label="Refresh coverage" title="Refresh coverage" onClick={overallCoverage.refresh}><EventIcon name="refresh-cw" /></button>}>
+              <EventReadiness coverage={overallCoverage} day={day} onStations={openStationsDay} /></DetailPanel>}
+            {(full || calendarMode) && <DetailPanel title={calendarMode ? "Organization & Contacts" : "Contact Information"} icon={calendarMode ? "building" : "user"} className={calendarMode ? "event-overview-contacts-panel" : ""}><div className="event-detail-fields">
+              {calendarMode && <><DetailField label="School / Organization" icon="building" wide value={event.organizationName} /><DetailField label="Governorate" icon="map-pin" value={event.governorate} /></>}
               {full && <>
               <DetailField label="Contact person" icon={calendarMode ? "user" : undefined} value={event.contactPerson} /><DetailField label="Phone" icon={calendarMode ? "phone" : undefined} value={event.contactPhone} /><DetailField label="Email" icon={calendarMode ? "mail" : undefined} value={event.contactEmail} /><DetailField label="Requested by" icon={calendarMode ? "user" : undefined} value={event.requesterName} /><DetailField label="Created" icon={calendarMode ? "calendar" : undefined} wide={calendarMode} value={formatDateTime(event.createdAt)} />
               </>}
