@@ -7,7 +7,7 @@ import { formatEventDateTime, formatEventDateRange, formatEventSummarySchedule }
 import EventHistoryDialog from "./EventHistoryDialog";
 import { HistoryIcon } from "../orders/OrderHistoryTimeline";
 import { groupStationShifts } from "../../lib/event-staffing-shifts.mjs";
-import { CoverageFeedback, EventReadiness, StationShifts, useStationCoverage } from "./EventStationCoverage";
+import { CoverageFeedback, StationShifts, useStationCoverage } from "./EventStationCoverage";
 import EventStationPlanner from "./EventStationPlanner";
 import EventAgenda from "./EventAgenda";
 import EventBudget from "./EventBudget";
@@ -212,7 +212,6 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const [staffingDay, setStaffingDay] = useState("");
   const [agendaSlot, setAgendaSlot] = useState(null);
   const [budgetVisited, setBudgetVisited] = useState(initialTab === "budget");
-  const stationsView = useRef(null);
   const detailScroll = useRef(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -307,10 +306,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const day = selectedDay >= from && selectedDay <= to ? selectedDay : from;
   const showCoverage = full && showStaffing && !event.summaryFormat && Boolean(from);
   const coverage = useStationCoverage({ enabled: showCoverage && tab === "projects", eventId: event.id, day });
-  const overallCoverage = useStationCoverage({ enabled: showCoverage && tab === "overview", eventId: event.id, wholeEvent: true });
   function refreshCoverage() {
     coverage.refresh();
-    overallCoverage.refresh();
   }
   const groups = groupStationShifts(coverage.data?.slots || []);
   const stationKeys = new Set(projects.map(project => text(project.title).toLowerCase()));
@@ -329,15 +326,6 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
     setStaffingDay(nextDay);
 
     setActiveTab("staffing");
-  }
-
-  function openStationsDay(nextDay) {
-    setSelectedDay(nextDay);
-    changeTab("projects");
-    requestAnimationFrame(() => {
-      stationsView.current?.focus({ preventScroll: true });
-      stationsView.current?.scrollIntoView({ block: "start" });
-    });
   }
 
   function changeTab(next) {
@@ -440,9 +428,6 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} showGeneralTeam={showCoverage} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
-            {showCoverage && <DetailPanel title="Staffing Readiness" icon="user" wide className="event-overview-readiness-panel"
-              action={<button type="button" className="event-overview-refresh" aria-label="Refresh coverage" title="Refresh coverage" onClick={overallCoverage.refresh}><EventIcon name="refresh-cw" /></button>}>
-              <EventReadiness coverage={overallCoverage} day={day} onStations={openStationsDay} /></DetailPanel>}
             {(full || calendarMode) && <DetailPanel title={calendarMode ? "Organization & Contacts" : "Contact Information"} icon={calendarMode ? "building" : "user"} className={calendarMode ? "event-overview-contacts-panel" : ""}><div className="event-detail-fields">
               {calendarMode && <><DetailField label="School / Organization" icon="building" wide value={event.organizationName} /><DetailField label="Governorate" icon="map-pin" value={event.governorate} /></>}
               {full && <>
@@ -452,7 +437,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
             {!calendarMode && venuePanel()}
             {full && <><DetailPanel title="Target Audience" icon="user"><p className="event-detail-note">{text(event.audience) || "—"}</p></DetailPanel><DetailPanel title="Operations Notes" icon="file-text"><p className="event-detail-note">{text(event.operationsNotes) || "—"}</p></DetailPanel></>}
           </div>}
-          {full && tab === "projects" && <div className="event-detail-layout" ref={stationsView} tabIndex={calendarMode ? -1 : undefined} aria-label={calendarMode ? "Stations for selected day" : undefined}>
+          {full && tab === "projects" && <div className="event-detail-layout" aria-label={calendarMode ? "Stations for selected day" : undefined}>
             {calendarMode ? <section className="event-stations-compact" aria-label="Stations">
               <div className="event-stations-compact__top">
                 <h3><span>{projects.length}</span> Stations</h3>

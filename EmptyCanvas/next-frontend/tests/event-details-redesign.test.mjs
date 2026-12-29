@@ -21,9 +21,9 @@ test('progress only reflects covered target positions and never surplus',()=>{
 test('redesign keeps sensitive details gated and actions wired',()=>{
   const component=read('components/events/EventsDialogs.jsx');
   assert.match(component,/\{full && <div className="event-overview-metrics">/);
-  assert.match(component,/showCoverage && <DetailPanel title="Staffing Readiness"/);
-  assert.match(component,/aria-label="Refresh coverage".*onClick=\{overallCoverage.refresh\}/);
-  assert.match(component,/onStations=\{openStationsDay\}/);
+  assert.doesNotMatch(component,/Staffing Readiness|overallCoverage|<EventReadiness/);
+  assert.match(component,/showStaffing && tab === "staffing" \? <EventStaffingPanel/);
+  assert.match(component,/enabled: showCoverage && tab === "projects"/);
   assert.match(component,/canExport && <a aria-label="Download PDF"/);
   assert.match(component,/canShowHistory && <button/);
   assert.match(component,/canUpdateStatus && <div className="event-status-picker-anchor"/);
@@ -32,9 +32,20 @@ test('redesign keeps sensitive details gated and actions wired',()=>{
 
 test('redesign styles load last in their own small stylesheet, compatible with the Update Center limit',()=>{
   const page=read('app/events-calendar/page.jsx');
-  assert.match(page,/event-details-redesign-v1\.css\?v=20261229"\]}/);
+  assert.match(page,/event-details-redesign-v1\.css\?v=20261229-rounded-overview"\]}/);
   const css=read('public/css/event-details-redesign-v1.css');
   assert.match(css,/event-overview-summary/);
   assert.ok(Buffer.byteLength(css,'utf8') < 256*1024);
   assert.doesNotMatch(read('public/css/events.css'),/Event Details 2026-12-29/);
+});
+
+test('outer sheet is transparent and the scroll surface paints the single rounded shape',()=>{
+  const css=read('public/css/event-details-redesign-v1.css');
+  assert.match(css,/event-detail-v2--sheet \{[\s\S]*?border-radius: 28px 28px 0 0 !important;[\s\S]*?background: transparent !important;/);
+  assert.match(css,/event-detail-body \{[\s\S]*?background: var\(--ed-sheet-bg\) !important;[\s\S]*?border-radius: 28px 28px 0 0 !important;/);
+});
+test('the blur is painted on a separate full-size scrim, not the sheet layer',()=>{
+  const css=read('public/css/event-details-redesign-v1.css');
+  assert.match(css,/event-detail-overlay--sheet \{[\s\S]*?backdrop-filter: none !important;/);
+  assert.match(css,/event-detail-overlay--sheet::before \{[\s\S]*?inset: 0;[\s\S]*?backdrop-filter: blur\(8px\);[\s\S]*?pointer-events: none;/);
 });

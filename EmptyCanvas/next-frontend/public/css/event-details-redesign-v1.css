@@ -1,15 +1,35 @@
 /* Event Details 2026-12-29 — approved compact white summary and readiness.
    Calendar sheet only. Non-calendar request dialogs and permission gates stay unchanged. */
+/* Paint the blurred scrim independently of the sheet. Some Android Chromium
+   compositors leave a rectangular hole in a filtered parent's backdrop when
+   its independently scrolled rounded child starts painting. */
+.events-modal-overlay.event-detail-overlay.event-detail-overlay--sheet {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.events-modal-overlay.event-detail-overlay.event-detail-overlay--sheet::before {
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  background: rgba(15, 23, 42, .5);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  pointer-events: none;
+}
 .events-modal-overlay.event-detail-overlay.event-detail-overlay--sheet > .events-modal.event-detail-v2--sheet {
   --ed-sheet-bg: #f1f2f4;
   --ed-summary-border: #d9dce2;
   --ed-summary-orange: #ed6200;
   --ed-summary-warm: #fff0df;
   --ed-summary-warm-ink: #b74800;
-  background: var(--ed-sheet-bg);
+  /* The outer shell must not paint a white layer behind the rounded body.
+     Keep overflow visible for the overlapping calendar icon and anchored menus. */
+  z-index: 1;
+  border-radius: 28px 28px 0 0 !important;
+  background: transparent !important;
 }
 .event-detail-v2--sheet > .event-detail-body {
-  background: var(--ed-sheet-bg); gap: 11px;
+  background: var(--ed-sheet-bg) !important; gap: 11px;
+  border-radius: 28px 28px 0 0 !important;
+  background-clip: padding-box;
 }
 .event-detail-v2--sheet .event-details-chrome .event-detail-sheet-title {
   font-size: clamp(1.12rem, 5vw, 1.4rem);
