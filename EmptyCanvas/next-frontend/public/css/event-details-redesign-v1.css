@@ -58,7 +58,6 @@
 .event-detail-v2--sheet .event-overview-name p {
   margin: 3px 0 0; line-height: 1.32; font-size: .82rem; overflow-wrap: anywhere;
 }
-.event-detail-v2--sheet .event-overview-organization {color: var(--ed-ink); font-weight: 650;}
 .event-detail-v2--sheet .event-overview-type {color: var(--ed-muted); font-weight: 500;}
 .event-detail-v2--sheet .event-overview-status {
   flex: 0 0 auto; max-width: 100%; display: inline-flex; align-items: center; gap: 6px;
@@ -108,12 +107,12 @@
 .event-detail-v2--sheet .event-detail-tabs {background:#e8eaed;padding:3px;gap:3px;scrollbar-width:none;}
 .event-detail-v2--sheet .event-detail-tabs > button {flex:0 0 auto;white-space:nowrap;min-height:38px!important;transition:background-color .15s ease,color .15s ease;}
 .event-detail-v2--sheet .event-detail-tabs > button span {white-space:nowrap;}
-.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-contacts-panel) {border-color:var(--ed-summary-border);box-shadow:0 1px 3px #00000006;}
-.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-contacts-panel) h3 {
+.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-info-panel) {border-color:var(--ed-summary-border);box-shadow:0 1px 3px #00000006;}
+.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-info-panel) h3 {
   background:var(--ed-surface);border:0;padding:10px 12px 5px;gap:9px;line-height:1.25;font-size:.95rem;
 }
-.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-contacts-panel) h3::before {display:none;}
-.event-detail-v2--sheet .event-overview-contacts-panel h3 {padding-bottom:10px;border-bottom:1px solid var(--ed-border);}
+.event-detail-v2--sheet :is(.event-overview-readiness-panel,.event-overview-info-panel) h3::before {display:none;}
+.event-detail-v2--sheet .event-overview-info-panel h3 {padding-bottom:10px;border-bottom:1px solid var(--ed-border);}
 .event-detail-v2--sheet .event-overview-refresh {
   margin-inline-start:auto;flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;
   border-radius:50%;background:transparent;color:var(--ed-ink);cursor:pointer;
@@ -139,8 +138,8 @@
 }
 .event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-day > button svg {width:16px;height:16px;}
 .event-detail-v2--sheet .event-overview-readiness-panel .event-readiness-badge.is-missing {color:var(--ed-ink);background:var(--ed-summary-warm);}
-.event-detail-v2--sheet .event-overview-contacts-panel .event-detail-field--wide {border-bottom:1px solid var(--ed-border);border-inline-end:0;}
-.event-detail-v2--sheet .event-overview-contacts-panel .event-detail-field--wide:last-child {border-bottom:0;}
+.event-detail-v2--sheet .event-overview-info-panel .event-detail-field--wide {border-bottom:1px solid var(--ed-border);border-inline-end:0;}
+.event-detail-v2--sheet .event-overview-info-panel .event-detail-field--wide:last-child {border-bottom:0;}
 .event-detail-v2--sheet > .event-detail-sheet-footer {background:var(--ed-sheet-bg);}
 .event-detail-v2--sheet .event-detail-sheet-buttons {background:var(--ed-surface);}
 @media (max-width: 360px) {
@@ -155,3 +154,35 @@
 }
 :is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-detail-v2--sheet .event-detail-tabs {background:#26292f;}
 @media (prefers-reduced-motion:reduce) {.event-detail-v2--sheet .event-detail-tabs > button {transition:none;}}
+
+/* Independent Overview cards. The location link stays permission-gated and
+   opens the verified event URL; the card does not duplicate the school in the hero. */
+.event-detail-v2--sheet .event-overview-info-panel .event-detail-fields {grid-template-columns: repeat(2,minmax(0,1fr));}
+.event-detail-v2--sheet .event-overview-info-panel .event-detail-fields > .event-detail-field--icon {
+  border-inline-end: 0; border-right: 0; padding: 9px 5px;
+}
+.event-detail-v2--sheet .event-overview-info-panel .event-detail-field--wide:first-child {
+  border-bottom: 1px solid var(--ed-border);
+}
+.event-detail-v2--sheet .event-overview-info-panel .event-detail-field--icon:not(:first-child) {border-bottom: 0;}
+.event-detail-v2--sheet .event-overview-contact-panel .event-detail-fields > .event-detail-field--icon:nth-child(2) {
+  border-inline-end: 1px solid var(--ed-border);
+}
+.event-detail-v2--sheet .event-overview-contact-panel .event-detail-field--icon:nth-child(3) {padding-inline-start: 9px;}
+.event-detail-v2--sheet .event-overview-location-cell {
+  display: flex; align-items: center; justify-content: flex-end; min-width: 0; padding: 5px;
+}
+.event-detail-v2--sheet a.event-overview-location-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 42px; max-width: 100%; padding: 8px 10px; box-sizing: border-box;
+  border-radius: 12px; border: 1px solid #111; background: #111; color: #fff;
+  font-size: .78rem; font-weight: 750; line-height: 1.2; text-decoration: none;
+  transition: background-color .15s ease, transform .15s ease;
+}
+.event-detail-v2--sheet a.event-overview-location-button svg {width: 16px; height: 16px; flex: none;}
+.event-detail-v2--sheet a.event-overview-location-button svg:last-child {width: 13px; height: 13px; opacity: .8;}
+.event-detail-v2--sheet a.event-overview-location-button:focus-visible {outline: 2px solid var(--ed-summary-orange); outline-offset: 2px;}
+.event-detail-v2--sheet a.event-overview-location-button:active {transform: scale(.97);}
+@media (hover:hover) {.event-detail-v2--sheet a.event-overview-location-button:hover {background:#333;}}
+@media (prefers-reduced-motion:reduce) {.event-detail-v2--sheet a.event-overview-location-button {transition:none;}}
+:is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-detail-v2--sheet a.event-overview-location-button {background:#30343b;border-color:#525760;}

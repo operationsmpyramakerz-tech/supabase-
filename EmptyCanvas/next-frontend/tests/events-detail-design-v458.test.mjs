@@ -24,12 +24,12 @@ test('approved white summary includes actual execution label and independent sta
 test('summary and fields are compact and accessible without removing restricted details gates',()=>{
   assert.match(css,/\.event-overview-metrics \{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(jsx,/\{full && <div className="event-overview-metrics">/);
-  assert.match(jsx,/calendarMode \? "Organization & Contacts" : "Contact Information"/);
-  assert.match(jsx,/calendarMode && mapUrl && <a className="event-detail-map"/);
+  assert.match(jsx,/title="Organization" icon="building"/);
+  assert.match(jsx,/mapUrl && <div className="event-overview-location-cell"/);
   assert.match(jsx,/\{!calendarMode && venuePanel\(\)\}/);
   assert.match(jsx,/const mapUrl = full \? safeUrl\(event.locationUrl\) : ""/);
   assert.match(jsx,/label="Utilities" icon=\{calendarMode \? "zap" : undefined\} wide=\{calendarMode\} highlight=\{calendarMode\}/);
-  assert.match(jsx,/label="Phone" icon=\{calendarMode \? "phone" : undefined\}/);
+  assert.match(jsx,/label="Phone" icon="phone"/);
   for(const icon of ['phone','mail','building','zap','"refresh-cw"'])assert.match(icons,new RegExp(`\\n    ${icon}:`));
   assert.match(jsx,/calendarMode && item.id === "marketing" \? "Media" : calendarMode && item.id === "projects" \? "Stations" : calendarMode && item.id === "logistics" \? "Logistics" : item.label/);
   assert.match(jsx,/tab === "marketing"[\s\S]*?Marketing Materials/);

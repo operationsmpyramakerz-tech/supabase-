@@ -32,7 +32,7 @@ test('redesign keeps sensitive details gated and actions wired',()=>{
 
 test('redesign styles load last in their own small stylesheet, compatible with the Update Center limit',()=>{
   const page=read('app/events-calendar/page.jsx');
-  assert.match(page,/event-details-redesign-v1\.css\?v=20261229-rounded-overview"\]}/);
+  assert.match(page,/event-details-redesign-v1\.css\?v=20261230-overview-cards"\]}/);
   const css=read('public/css/event-details-redesign-v1.css');
   assert.match(css,/event-overview-summary/);
   assert.ok(Buffer.byteLength(css,'utf8') < 256*1024);
@@ -48,4 +48,15 @@ test('the blur is painted on a separate full-size scrim, not the sheet layer',()
   const css=read('public/css/event-details-redesign-v1.css');
   assert.match(css,/event-detail-overlay--sheet \{[\s\S]*?backdrop-filter: none !important;/);
   assert.match(css,/event-detail-overlay--sheet::before \{[\s\S]*?inset: 0;[\s\S]*?backdrop-filter: blur\(8px\);[\s\S]*?pointer-events: none;/);
+});
+
+test('Calendar overview groups organization and contact separately without duplicated school or metadata',()=>{
+  const component=read('components/events/EventsDialogs.jsx');
+  const summary=component.split('function CalendarEventSummary')[1].split('function DetailField')[0];
+  assert.doesNotMatch(summary,/organizationName/);
+  const calendarOverview=component.split('title="Organization" icon="building"')[1].split('</> : full && <DetailPanel')[0];
+  assert.match(calendarOverview,/School \/ Organization[\s\S]*Governorate[\s\S]*event-overview-location-button[\s\S]*<\/DetailPanel>/);
+  assert.match(calendarOverview,/\{full && <DetailPanel title="Contact Information"[\s\S]*Contact person[\s\S]*Phone[\s\S]*Email/);
+  assert.doesNotMatch(calendarOverview,/Requested by|Created/);
+  assert.match(calendarOverview,/href=\{mapUrl\} target="_blank" rel="noopener noreferrer"/);
 });

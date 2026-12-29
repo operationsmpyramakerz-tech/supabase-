@@ -173,7 +173,6 @@ function CalendarEventSummary({ event, statusLabel, statusTone, full, projectCou
     <div className="event-overview-summary-top">
       <div className="event-overview-name">
         <h2>{event.eventName || "Untitled Event"}</h2>
-        <p className="event-overview-organization">{text(event.organizationName) || "—"}</p>
         <p className="event-overview-type">{typeLabel(event)}</p>
       </div>
       <span className={`event-overview-status event-overview-status--${statusTone}`}><span aria-hidden="true" />{statusLabel}</span>
@@ -428,12 +427,26 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} showGeneralTeam={showCoverage} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">
-            {(full || calendarMode) && <DetailPanel title={calendarMode ? "Organization & Contacts" : "Contact Information"} icon={calendarMode ? "building" : "user"} className={calendarMode ? "event-overview-contacts-panel" : ""}><div className="event-detail-fields">
-              {calendarMode && <><DetailField label="School / Organization" icon="building" wide value={event.organizationName} /><DetailField label="Governorate" icon="map-pin" value={event.governorate} /></>}
-              {full && <>
-              <DetailField label="Contact person" icon={calendarMode ? "user" : undefined} value={event.contactPerson} /><DetailField label="Phone" icon={calendarMode ? "phone" : undefined} value={event.contactPhone} /><DetailField label="Email" icon={calendarMode ? "mail" : undefined} value={event.contactEmail} /><DetailField label="Requested by" icon={calendarMode ? "user" : undefined} value={event.requesterName} /><DetailField label="Created" icon={calendarMode ? "calendar" : undefined} wide={calendarMode} value={formatDateTime(event.createdAt)} />
-              </>}
-            </div>{calendarMode && mapUrl && <a className="event-detail-map" href={mapUrl} target="_blank" rel="noreferrer">Open map location <EventIcon name="external-link" /></a>}</DetailPanel>}
+            {calendarMode ? <>
+              <DetailPanel title="Organization" icon="building" className="event-overview-organization-panel event-overview-info-panel">
+                <div className="event-detail-fields">
+                  <DetailField label="School / Organization" icon="building" wide value={event.organizationName} />
+                  <DetailField label="Governorate" icon="map-pin" wide={!mapUrl} value={event.governorate} />
+                  {mapUrl && <div className="event-overview-location-cell">
+                    <a className="event-overview-location-button" href={mapUrl} target="_blank" rel="noopener noreferrer"><EventIcon name="map-pin" /><span>Location</span><EventIcon name="external-link" /></a>
+                  </div>}
+                </div>
+              </DetailPanel>
+              {full && <DetailPanel title="Contact Information" icon="user" className="event-overview-contact-panel event-overview-info-panel">
+                <div className="event-detail-fields">
+                  <DetailField label="Contact person" icon="user" wide value={event.contactPerson} />
+                  <DetailField label="Phone" icon="phone" value={event.contactPhone} />
+                  <DetailField label="Email" icon="mail" value={event.contactEmail} />
+                </div>
+              </DetailPanel>}
+            </> : full && <DetailPanel title="Contact Information" icon="user"><div className="event-detail-fields">
+              <DetailField label="Contact person" value={event.contactPerson} /><DetailField label="Phone" value={event.contactPhone} /><DetailField label="Email" value={event.contactEmail} /><DetailField label="Requested by" value={event.requesterName} /><DetailField label="Created" value={formatDateTime(event.createdAt)} />
+            </div></DetailPanel>}
             {!calendarMode && venuePanel()}
             {full && <><DetailPanel title="Target Audience" icon="user"><p className="event-detail-note">{text(event.audience) || "—"}</p></DetailPanel><DetailPanel title="Operations Notes" icon="file-text"><p className="event-detail-note">{text(event.operationsNotes) || "—"}</p></DetailPanel></>}
           </div>}
