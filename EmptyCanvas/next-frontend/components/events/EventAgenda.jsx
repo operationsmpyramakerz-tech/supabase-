@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import EventStaffingSheet from "./EventStaffingSheet";
 import EventIcon from "./EventIcon";
 import { formatEventClock } from "../../lib/event-time-display.cjs";
-import { EventTime12Input } from "./EventTime12Input";
+import EventAgendaTimePicker from "./EventAgendaTimePicker";
 
 export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlot,onStaffing,onSaved }) {
   const endpoint=`/next/api/events/${encodeURIComponent(event.id)}/staffing`;
@@ -130,8 +130,8 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
         <label>Slot title (optional)<input maxLength={80} value={entry.label} placeholder="e.g. Morning activities"
           onChange={e => setEntry({...entry,label:e.target.value})} /></label>
         <div className="event-agenda-time-fields">
-          <div className="event-agenda-clock-field"><span>From</span><EventTime12Input label="From" required value={entry.start} onChange={value => setEntry(prev => ({...prev,start:value}))} /></div>
-          <div className="event-agenda-clock-field"><span>To</span><EventTime12Input label="To" required value={entry.end} onChange={value => setEntry(prev => ({...prev,end:value}))} /></div>
+          <EventAgendaTimePicker label="From" disabled={busy || !editable} value={entry.start} onChange={value => setEntry(prev => ({...prev,start:value}))} />
+          <EventAgendaTimePicker label="To" disabled={busy || !editable} value={entry.end} onChange={value => setEntry(prev => ({...prev,end:value}))} />
         </div>
       </fieldset>
         {requestError && <p role="alert">{requestError} <button type="button" disabled={busy} onClick={() => {closeSheet();reload(v => v+1);}}>Discard draft &amp; reload</button></p>}
