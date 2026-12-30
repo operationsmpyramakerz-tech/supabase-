@@ -88,7 +88,7 @@ test('single-day staffing has no duplicate header or date, but multi-day plannin
   assert.match(roles,/await save\("daily-plan"/);
 });
 
-test('role and add forms use a shared native bottom sheet, preserving the staffing list and scoped invitations',()=>{
+test('role and add forms use a shared overlay-anchored bottom sheet, preserving the staffing list and scoped invitations',()=>{
   const panel=read('components/events/EventStaffingPanel.jsx');
   const roles=read('components/events/EventStaffingDailyPlan.jsx');
   const sheet=read('components/events/EventStaffingSheet.jsx');
@@ -98,7 +98,9 @@ test('role and add forms use a shared native bottom sheet, preserving the staffi
   assert.match(roles,/title=\{item \? \(editing \? "Edit "/);
   assert.match(roles,/roleInvitations.*hidden=\{editing\}/);
   assert.match(panel,/roleInvitations=\{data.costReady[\s\S]*role=\{selectedRole\}/);
-  assert.match(sheet,/node.showModal\(\)/);
+  assert.match(sheet,/createPortal\(<dialog open/);
+  assert.match(sheet,/madeInert.forEach/);
+  assert.match(sheet,/topmost\(\)/);
   assert.match(sheet,/onCancel=\{e=>\{e.preventDefault\(\);e.stopPropagation\(\);close\(\);\}/);
   assert.match(sheet,/if\(!busy\) onClose\(\)/);
   assert.match(details,/document.querySelector\("dialog\[data-event-staffing-sheet\]\[open\]"\)/);
@@ -108,10 +110,10 @@ test('recipient selection is an independent modal and the opaque sheet remains a
   const sheet=read('components/events/EventStaffingSheet.jsx');
   const css=read('components/events/EventStaffingDailyPlan.module.css');
   const invites=read('components/events/EventDayInvitations.jsx');
-  assert.match(css,/inset:var\(--event-sheet-top,var\(--staff-sheet-top,0px\)\) 0 auto;/);
-  assert.doesNotMatch(css,/staff-sheet-bottom/);
-  assert.match(sheet,/--staff-sheet-height/);
-  assert.match(css,/height:calc\(min\(var\(--event-sheet-height,var\(--staff-sheet-height,100dvh\)\),100dvh\) \+ var\(--event-sheet-gesture-extension,0px\)\)/);
+  assert.match(css,/position:absolute; inset:0/);
+  assert.match(sheet,/closest\("\.event-detail-overlay--sheet"\)/);
+  assert.doesNotMatch(sheet,/node.showModal\(\)/);
+  assert.match(css,/height:auto/);
   assert.match(css,/align-items:flex-end/);
   assert.match(css,/padding-bottom:var\(--event-sheet-gesture-extension,0px\)/);
   assert.match(sheet,/className=\{styles.sheetFrame\}/);

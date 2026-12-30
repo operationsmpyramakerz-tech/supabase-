@@ -57,17 +57,18 @@
 :global(html[data-theme="dark"]) .roleCardMetrics > span:last-child strong,:global(html.ops-theme-dark) .roleCardMetrics > span:last-child strong {color:#ffb686;}
 @media(max-width:360px) {.plan button.roleCard {padding:10px 11px;}.roleCardMetrics > span {padding-inline:7px;}.dailyTotal {padding:10px;}.dailyTotal strong {font-size:.95rem;}}
 
-/* Native top-layer modal: an independent, bottom-aligned page with its own scroll area. */
-/* Match the original Event Details viewport exactly. Android edge-to-edge
-   uses a safe-area extension beyond 100dvh, so a native small dialog with
-   bottom:0 ended above the extended parent dock. The top-layer dialog now
-   spans that same full viewport and aligns its compact page at the bottom. */
+/* Anchor to the very same painted Event Details overlay as the dock.
+   No independent native top layer, dvh, or safe-area subtraction on mobile. */
 .sheet[open] {
-  position:fixed; inset:var(--event-sheet-top,var(--staff-sheet-top,0px)) 0 auto;
-  height:calc(min(var(--event-sheet-height,var(--staff-sheet-height,100dvh)),100dvh) + var(--event-sheet-gesture-extension,0px));
-  width:100%; max-width:none; max-height:none; margin:0; padding:0; border:0;
-  box-sizing:border-box; background:transparent; color:var(--staff-ink,#171c29);
+  position:absolute; inset:0; z-index:10; width:100%; height:auto;
+  max-width:none; max-height:none; margin:0; padding:0; border:0; gap:0;
+  box-sizing:border-box; border-radius:0; background:transparent !important; color:var(--staff-ink,#171c29);
   display:flex; align-items:flex-end; justify-content:center; overflow:hidden; box-shadow:none;
+}
+.sheet[open][data-viewport-fallback="true"] {position:fixed;}
+.sheet[open]::before {
+  content:""; position:absolute; inset:0; background:rgba(17,24,39,.34);
+  pointer-events:none;
 }
 .sheetFrame {
   position:relative;display:grid;grid-template-rows:minmax(0,1fr);
@@ -75,7 +76,6 @@
   box-sizing:border-box;padding:26px 0 0;overflow:hidden;
   animation:staffSheetIn .2s ease-out;
 }
-.sheet::backdrop {background:rgba(17,24,39,.34);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
 .sheetSurface {
   background:var(--staff-sheet-bg,#eff0f2); border-radius:27px 27px 0 0;
   display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-height:0; overflow:hidden; padding-bottom:var(--event-sheet-gesture-extension,0px);
@@ -111,7 +111,7 @@
 .roleInvitations[hidden] {display:none;}
 
 /* Role detail: prominent total, compact facts, consistent full-bottom pages. */
-.sheet[data-compact="true"] .sheetFrame {max-height:min(calc(100% - 10px),calc(78dvh + var(--event-sheet-gesture-extension,0px)));}
+.sheet[data-compact="true"] .sheetFrame {max-height:min(calc(100% - 10px),78%);}
 .sheetFooter {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
   background:var(--staff-sheet-bg,#eff0f2);border-top:1px solid var(--staff-line,#e6e9ef);
