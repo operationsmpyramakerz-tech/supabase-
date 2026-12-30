@@ -10,6 +10,7 @@ import { HistoryIcon } from "../orders/OrderHistoryTimeline";
 import { groupStationShifts } from "../../lib/event-staffing-shifts.mjs";
 import { CoverageFeedback, StationShifts, useStationCoverage } from "./EventStationCoverage";
 import EventStationPlanner from "./EventStationPlanner";
+import EventStaffingSheet from "./EventStaffingSheet";
 import EventAgenda from "./EventAgenda";
 import EventBudget from "./EventBudget";
 import EventStaffingPanel from "./EventStaffingPanel";
@@ -113,41 +114,56 @@ function ItemList({ items, component = false, empty, showCost = true }) {
 function ProjectResourcePhoto({ photoUrl, title }) {
   const [failed, setFailed] = useState(false);
   const photo = safeUrl(photoUrl);
-  return <div className="event-project-photo">
+  return <span className="event-project-photo">
     {photo && !failed ? <img src={photo} alt={title} loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <EventIcon name="box" />}
-  </div>;
+  </span>;
 }
 
 function ProjectResourceCards({ projects, groups, showCoverage, day, canEditTarget, onTarget, onAgenda }) {
+  const [selected, setSelected] = useState(null);
+  const keyOf = (project,index) => `${project.componentId || text(project.title)}-${index}`;
+  const project = projects.find((row,index) => keyOf(row,index) === selected);
   if (!projects.length) return <p className="next-events-empty-copy">No stations added yet.</p>;
-  return <div className="event-project-grid event-project-grid--compact">
-    {projects.map((project,index) => {
-      const resource=project.resource;
-      const title=text(project.title) || "Untitled project";
-      const group=groups.get(title.toLowerCase());
-      const slotCount = group?.shifts.length || 0;
-      return <details key={`${project.componentId || title}-${index}`} className="event-project-card event-station-card">
-        <summary className="event-station-card-summary">
-          <ProjectResourcePhoto key={resource?.photoUrl || "placeholder"} photoUrl={resource?.photoUrl} title="" />
-          <span className="event-station-card-copy"><strong>{title}</strong>
-            <span className="event-station-card-chips">
-              <span><EventIcon name="box" /> Qty {number(project.quantity)}</span>
-              {showCoverage && <span><EventIcon name="calendar" />{slotCount} time {slotCount === 1 ? "slot" : "slots"}</span>}
+  const title = text(project?.title) || "Untitled project";
+  const resource = project?.resource;
+  const group = groups.get(title.toLowerCase());
+  return <>
+    <div className="event-project-grid event-project-grid--compact">
+      {projects.map((row,index) => {
+        const name=text(row.title) || "Untitled project";
+        const count=groups.get(name.toLowerCase())?.shifts.length || 0;
+        const key=keyOf(row,index);
+        return <button type="button" key={key} className="event-station-list-card" aria-haspopup="dialog" onClick={() => setSelected(key)}>
+          <span className="event-station-card-summary">
+            <ProjectResourcePhoto key={row.resource?.photoUrl || "placeholder"} photoUrl={row.resource?.photoUrl} title="" />
+            <span className="event-station-card-copy"><strong>{name}</strong>
+              <span className="event-station-card-chips">
+                <span><EventIcon name="box" /> Qty {number(row.quantity)}</span>
+                {showCoverage && <span><EventIcon name="calendar" />{count} time {count === 1 ? "slot" : "slots"}</span>}
+              </span>
             </span>
+            <span className="event-station-list-chevron"><EventIcon name="chevron-right" /></span>
           </span>
-          <EventIcon name="chevron-down" />
-        </summary>
-        <div className="event-station-card-details">
-          <div className="event-project-top"><span className="event-project-category"><EventIcon name="layers" />Project Resource</span>{resource && <span className={`event-project-active${resource.isActive ? "" : " is-inactive"}`}>{resource.isActive ? "Active" : "Inactive"}</span>}</div>
-          <ProjectResourcePhoto key={resource?.photoUrl || "placeholder"} photoUrl={resource?.photoUrl} title={title} />
-          <div className="event-project-meta"><div><small>Source type</small><strong>{resource ? resource.ownershipType === "external_rental" ? "External Rental" : "Company Owned" : "—"}</strong></div>
-            <div><small>Required qty.</small><strong>{number(project.quantity)}</strong></div></div>
-          {showCoverage && <StationShifts group={group} day={day} canEdit={canEditTarget} onEdit={onTarget} />}
-          {onAgenda && <button type="button" className="event-station-add-shift" onClick={() => onAgenda(day)}><EventIcon name="clock" /> Open Agenda</button>}
-        </div>
-      </details>;
-    })}
-  </div>;
+        </button>;
+      })}
+    </div>
+    {project && <EventStaffingSheet title={title} icon="box" closeLabel="Close station details" onClose={() => setSelected(null)}>
+      <div className="event-station-sheet-content">
+        <section className="event-station-sheet-panel">
+          <div className="event-station-sheet-photo"><ProjectResourcePhoto key={resource?.photoUrl || "placeholder"} photoUrl={resource?.photoUrl} title={title} /></div>
+          <div className="event-station-sheet-category"><span><EventIcon name="layers" /> Project Resource</span>{resource && <span data-active={resource.isActive}>{resource.isActive ? "Active" : "Inactive"}</span>}</div>
+          <dl className="event-station-sheet-facts">
+            <div><dt>Source type</dt><dd>{resource ? resource.ownershipType === "external_rental" ? "External Rental" : "Company Owned" : "—"}</dd></div>
+            <div><dt>Required qty.</dt><dd>{number(project.quantity)}</dd></div>
+          </dl>
+        </section>
+        {showCoverage && <section className="event-station-sheet-panel"><h4><EventIcon name="calendar" /> Time slots</h4>
+          <StationShifts group={group} day={day} canEdit={canEditTarget} onEdit={slot => {setSelected(null);onTarget(slot);}} />
+        </section>}
+        {onAgenda && <button type="button" className="event-station-sheet-agenda" onClick={() => {setSelected(null);onAgenda(day);}}><EventIcon name="clock" /> Open Agenda <EventIcon name="chevron-right"/></button>}
+      </div>
+    </EventStaffingSheet>}
+  </>;
 }
 
 const DETAIL_TABS = [
@@ -462,19 +478,17 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           </div>}
           {full && tab === "projects" && <div className="event-detail-layout" aria-label={calendarMode ? "Stations for selected day" : undefined}>
             {calendarMode ? <section className="event-stations-compact" aria-label="Stations">
-              <div className="event-stations-compact__top">
-                <h3><span>{projects.length}</span> Stations</h3>
-                {showCoverage && <div className="event-stations-compact__day">
-                  {from === to ? <time dateTime={day}><EventIcon name="calendar" />{day}</time>
-                    : <input type="date" aria-label="Event day" value={day} min={from} max={to} onChange={e => {
-                      const value = e.target.value;
-                      if (value && value >= from && value <= to) setSelectedDay(value);
-                    }} />}
+              <div className="event-stations-compact__top event-stations-compact__toolbar">
+                {showCoverage && from !== to && <div className="event-stations-compact__day">
+                  <input type="date" aria-label="Event day" value={day} min={from} max={to} onChange={e => {
+                    const value = e.target.value;
+                    if (value && value >= from && value <= to) setSelectedDay(value);
+                  }} />
                 </div>}
+                {canPlan && canAddStation && <EventStationPlanner event={event} needsPassword={stationNeedsPassword}
+                  selectedDay={day} onAgenda={openAgenda}
+                  refreshDetails={savedDay => { setSelectedDay(savedDay); refreshCoverage(); void refreshDetails?.(); }} />}
               </div>
-              {canPlan && canAddStation && <EventStationPlanner event={event} needsPassword={stationNeedsPassword}
-                selectedDay={day} onAgenda={openAgenda}
-                refreshDetails={savedDay => { setSelectedDay(savedDay); refreshCoverage(); void refreshDetails?.(); }} />}
               {showCoverage && (coverage.error || !coverage.data?.ready) && <CoverageFeedback coverage={coverage} />}
               <ProjectResourceCards projects={projects} groups={groups} showCoverage={coverage.data?.ready === true}
                 day={day} canEditTarget={canEditTarget} onTarget={slot => openStaffing(day, slot)}

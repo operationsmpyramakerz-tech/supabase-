@@ -38,7 +38,10 @@ test('only enrich a scoped full-detail request and preserve component IDs on new
 test('calendar cards use event quantity, a photo fallback, no cost, and no catalog mutation controls',()=>{
   const jsx=read('components/events/EventsDialogs.jsx');
   const cards=jsx.split('function ProjectResourceCards')[1].split('const DETAIL_TABS')[0];
-  assert.match(cards,/Required qty\.<\/small><strong>\{number\(project.quantity\)\}/);
+  assert.match(cards,/Required qty\.<\/dt><dd>\{number\(project.quantity\)\}/);
+  assert.match(cards,/aria-haspopup="dialog"/);
+  assert.match(cards,/<EventStaffingSheet title=\{title\}/);
+  assert.doesNotMatch(cards,/<details|<summary/);
   assert.match(cards,/ProjectResourcePhoto/);
   assert.match(jsx,/photo && !failed \? <img[\s\S]*?onError=\{\(\) => setFailed\(true\)\}[\s\S]*?<EventIcon name="box"/);
   assert.doesNotMatch(cards,/workingCost|unitCost|defaultQuantity|onDelete|EditProject/);
@@ -62,4 +65,22 @@ test('calendar sheet has a definite height on initial open; scroll body cannot c
   assert.doesNotMatch(sheet,/(?:^|;)\s*height: auto/);
   assert.match(section,/\.event-detail-v2--sheet > \.event-detail-body \{flex: 1 1 auto; min-height: 0; overflow-y: auto;\}/);
   assert.match(section,/\.event-detail-v2--sheet > \.event-detail-body > \* \{flex-shrink: 0;\}/);
+});
+
+test('station planner opens the existing bottom-anchored sheet, preserves catalogue and save action',()=>{
+  const src=read('components/events/EventStationPlanner.jsx');
+  const details=read('components/events/EventsDialogs.jsx');
+  const sheet=read('components/events/EventStaffingSheet.jsx');
+  const css=read('public/css/event-staffing-v1.css');
+  assert.match(src,/<EventStaffingSheet title="Add Station"/);
+  assert.match(src,/aria-haspopup="dialog"/);
+  assert.match(src,/action:"station-add"/);
+  assert.match(src,/activeOnly=1/);
+  assert.match(src,/existing.has\(selected\)/);
+  assert.match(src,/busy=\{saving\}/);
+  assert.match(details,/canPlan && canAddStation && <EventStationPlanner/);
+  assert.match(details,/showCoverage && from !== to/);
+  assert.match(details,/onAgenda\(day\)/);
+  assert.match(sheet,/createPortal\(<dialog open/);
+  assert.match(css,/event-station-sheet-actions/);
 });

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import EventIcon from "./EventIcon";
+import EventStaffingSheet from "./EventStaffingSheet";
 
 function projectPhoto(row) {
   for (const value of [row?.photoUrl, ...(Array.isArray(row?.photoUrls) ? row.photoUrls : [])]) {
@@ -94,7 +95,6 @@ export default function EventStationPlanner({ event, needsPassword, refreshDetai
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(null);
-  const formRef = useRef(null);
   const existing = new Set((event.projects || []).map(row => row.componentId));
   const choices = catalogue?.filter(row => !existing.has(row.id));
 
@@ -114,7 +114,6 @@ export default function EventStationPlanner({ event, needsPassword, refreshDetai
   function open(next) {
     setMode(next);setSelected("");setQuantity("1");setCost("0");
     setDay(selectedDay || from);setPassword("");setError("");setSaved(null);
-    if (next) requestAnimationFrame(() => formRef.current?.scrollIntoView({ block:"nearest" }));
   }
 
   async function save(e) {
@@ -142,11 +141,11 @@ export default function EventStationPlanner({ event, needsPassword, refreshDetai
   if (!from) return null;
   return <section className="event-station-planner" aria-label="Station planning">
     <div className="event-station-planner__actions">
-      <button type="button" className="event-station-planner__primary" disabled={saving} aria-expanded={mode === "station"} onClick={() => open(mode === "station" ? "" : "station")}><EventIcon name="plus-circle" /> Add Station</button>
+      <button type="button" className="event-station-planner__primary" disabled={saving} aria-haspopup="dialog" onClick={() => open("station")}><span aria-hidden="true">+</span> Add Station</button>
     </div>
     {saved && <div className="event-station-planner__notice" role="status">Station added. <button type="button" onClick={() => onAgenda(saved.day)}>Open Agenda</button></div>}
-    {mode && <form ref={formRef} onSubmit={save} className="event-station-planner__form">
-      <h4>Add Station</h4>
+    {mode && <EventStaffingSheet title="Add Station" icon="box" busy={saving} closeLabel="Close add station" onClose={() => open("")}>
+    <form onSubmit={save} className="event-station-planner event-station-planner__form event-station-sheet-form">
       {loadingError && <p role="alert">{loadingError} <button type="button" onClick={() => reload(v => v + 1)}>Retry</button></p>}
       <StationProjectPicker choices={choices} selected={selected} disabled={saving || !catalogue || !choices?.length}
         loading={!catalogue && !loadingError} onChange={row => {
@@ -155,15 +154,15 @@ export default function EventStationPlanner({ event, needsPassword, refreshDetai
         }}/>
       {choices?.length === 0 && <p>No other active Project Resources are available.</p>}
       <div className="event-station-planner__grid">
-        <label>Project quantity<input type="number" min="1" max="100000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
-        <label>Working cost (EGP)<input type="number" min="0" max="100000000" step=".01" required value={cost} onChange={e => setCost(e.target.value)} /></label>
+        <label>Project quantity<input type="number" min="1" max="100000" step="1" required disabled={saving} value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
+        <label>Working cost (EGP)<input type="number" min="0" max="100000000" step=".01" required disabled={saving} value={cost} onChange={e => setCost(e.target.value)} /></label>
       </div>
-      {needsPassword && <label>Admin password<input type="password" required autoComplete="off" value={password} onChange={e => setPassword(e.target.value)} /></label>}
+      {needsPassword && <label>Admin password<input type="password" required disabled={saving} autoComplete="off" value={password} onChange={e => setPassword(e.target.value)} /></label>}
       {error && <p className="event-station-planner__error" role="alert">{error}</p>}
-      <div className="event-station-planner__actions">
-        <button type="submit" className="event-station-planner__primary" disabled={saving || !selected}>{saving ? "Saving…" : "Save Station"}</button>
+      <div className="event-station-planner__actions event-station-sheet-actions">
         <button type="button" disabled={saving} onClick={() => open("")}>Cancel</button>
+        <button type="submit" className="event-station-planner__primary" disabled={saving || !selected}>{saving ? "Saving…" : "Save Station"}</button>
       </div>
-    </form>}
+    </form></EventStaffingSheet>}
   </section>;
 }
