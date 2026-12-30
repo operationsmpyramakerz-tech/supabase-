@@ -506,10 +506,10 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
           {hasBudget && budgetVisited && <div className="event-detail-layout" style={tab === "budget" ? undefined : {display:"none"}}><DetailPanel title="Event Budget" icon="credit-card" wide>
             <EventBudget event={event} />
           </DetailPanel></div>}
-          {tab === "agenda" && <div className="event-detail-layout"><DetailPanel title="Agenda" icon="clock" wide>
+          {tab === "agenda" && <div className="event-detail-layout">
             <EventAgenda event={event} {...{from,to,day}} onDay={setSelectedDay} canEdit={canPlan && canAddStation}
               initialSlot={agendaSlot} onStaffing={openStaffing} onSaved={refreshCoverage} />
-          </DetailPanel></div>}
+          </div>}
           {full && tab === "logistics" && <div className="event-detail-layout">
             {calendarMode && canEditLogistics && !event.isArchived && confirmation !== "cancelled" ? <button type="button" className="event-logistics-edit" onClick={() => onRequestAction("edit-logistics")}>Edit Logistics</button> : null}
             {calendarMode ? (event.venueSetupTime || event.requiresPower || event.requiresInternet || event.requiresSoundSystem) && <DetailPanel title="Setup" icon="tool"><div className="event-detail-fields">

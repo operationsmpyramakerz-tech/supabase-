@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { STAFFING_ROLES } from "../../lib/event-staffing.mjs";
-import { CoverageDay } from "./EventStationCoverage";
+import EventStaffingSheet from "./EventStaffingSheet";
 import EventIcon from "./EventIcon";
 import { formatEventClock } from "../../lib/event-time-display.cjs";
 import { EventTime12Input } from "./EventTime12Input";
@@ -12,16 +12,17 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
   const [view,setView]=useState(null);
   const [version,reload]=useState(0);
   const [entry,setEntry]=useState(null);
+  const [selectedId,setSelectedId]=useState(null);
   const [notice,setNotice]=useState("");
   const [requestError,setRequestError]=useState("");
   const [busy,setBusy]=useState(false);
   const [deleting,setDeleting]=useState(false);
   const [station,setStation]=useState("");
-  const editRef=useRef(null);
   const initialRef=useRef(initialSlot);
   const state=view?.day===day ? view : null;
   const data=state?.data;
   const editable=canEdit && data && !data.published;
+  const selectedSlot=data?.slots.find(slot => slot.id===selectedId);
   const options=(event.projects || []).filter(p => p.componentId && p.title);
   const selectable=options.filter(p => !entry?.stations.some(row => row.componentId===p.componentId));
 
@@ -38,18 +39,23 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
     return () => controller.abort();
   },[endpoint,day,version]);
 
+  function closeSheet() {
+    if (busy) return;
+    setEntry(null);setSelectedId(null);setRequestError("");setDeleting(false);setStation("");
+  }
+
   function edit(slot) {
+    setSelectedId(null);
     setEntry(slot ? {...slot,stations:slot.stations.map(row => ({...row,counts:{...row.counts}}))}
       : {start:"",end:"",label:"",stations:[]});
     setStation("");setRequestError("");setNotice("");setDeleting(false);
-    requestAnimationFrame(() => editRef.current?.scrollIntoView({block:"nearest"}));
   }
 
   useEffect(() => {
     if (!data || !initialRef.current) return;
     const slot=data.slots.find(item => item.id===initialRef.current);
     initialRef.current=null;
-    if (slot && editable) edit(slot);
+    if (slot) { if (editable) edit(slot); else setSelectedId(slot.id); }
   },[data,editable]);
 
   function addStation() {
@@ -77,7 +83,7 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
       })});
       const result=await body.json();
       if (!body.ok || !result.ok) throw new Error(result.error || "Could not save Agenda.");
-      setEntry(null);setDeleting(false);
+      setEntry(null);setSelectedId(null);setDeleting(false);
       setNotice(action==="agenda-delete" ? "Time slot removed." : "Time slot saved.");
       reload(v => v+1);onSaved?.();
     } catch (error) { setRequestError(error.message || "Could not save Agenda."); }
@@ -98,21 +104,54 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
     finally { setBusy(false); }
   }
 
-  return <div className="event-agenda">
+  return <section className="event-agenda event-agenda-compact" aria-label="Agenda time slots">
     <div className="event-agenda-toolbar">
-      {!busy && !entry ? <CoverageDay {...{from,to,day}} onDay={next => {setNotice("");setRequestError("");onDay(next);}} /> : <p>Event day · <time>{day}</time></p>}
-      {editable && !entry && <button type="button" className="event-agenda-primary" onClick={() => edit(null)}><EventIcon name="plus-circle" /> Add time slot</button>}
+      {from !== to && <input aria-label="Event day" type="date" value={day} min={from} max={to} disabled={busy || Boolean(entry)} onChange={e => {
+        const next=e.target.value;
+        if(next && next>=from && next<=to){setNotice("");setRequestError("");setSelectedId(null);onDay(next);}
+      }}/>}
+      {editable && <button type="button" className="event-agenda-primary" disabled={busy} aria-haspopup="dialog" onClick={() => edit(null)}><span aria-hidden="true">+</span> Add time slot</button>}
     </div>
     {state?.error ? <p role="alert">{state.error} <button type="button" onClick={() => reload(v => v+1)}>Retry</button></p>
       : !data && <p role="status">Loading Agenda…</p>}
     {data?.published && <p className="event-agenda-note">Legacy shift requests are active. {canEdit && <button type="button" disabled={busy} onClick={closeLegacyRequests}>Stop legacy requests</button>}</p>}
-    {notice && <p role="status">{notice} <button type="button" onClick={() => onStaffing(day)}>View Staffing</button></p>}
-    {entry && <form className="event-station-planner__form event-agenda-form" ref={editRef} onSubmit={e => {e.preventDefault();void save("agenda-save");}}>
-      <h4>{entry.id ? "Edit time slot" : "Add time slot"}</h4>
+    {!entry && requestError && <p role="alert">{requestError}</p>}
+    {notice && <p role="status">{notice} {onStaffing && <button type="button" onClick={() => onStaffing(day)}>View Staffing</button>}</p>}
+    {data && !data.slots.length && <p className="event-agenda-note">No time slots for this day.</p>}
+    {data?.slots.length > 0 && <ol className="event-agenda-slots" aria-label="Time slots">{data.slots.map(slot =>
+      <li key={slot.id}>
+        <button type="button" className="event-agenda-list-card" aria-haspopup="dialog" disabled={busy} onClick={() => {setSelectedId(slot.id);setNotice("");setRequestError("");}}>
+          <span className="event-agenda-card-icon"><EventIcon name="clock"/></span>
+          <span className="event-agenda-card-copy">
+            <strong>{formatEventClock(slot.start)} – {formatEventClock(slot.end)}</strong>
+            {slot.label && <small>{slot.label}</small>}
+            <span className="event-agenda-card-chip"><EventIcon name="box"/>{slot.stations.length} {slot.stations.length===1 ? "station" : "stations"}</span>
+          </span>
+          <span className="event-agenda-card-chevron"><EventIcon name="chevron-right"/></span>
+        </button>
+      </li>)}</ol>}
+    {selectedSlot && !entry && <EventStaffingSheet title={selectedSlot.label || "Time slot"} icon="clock" closeLabel="Close time slot" busy={busy} onClose={closeSheet}>
+      <div className="event-agenda event-agenda-sheet">
+        <section className="event-agenda-sheet-panel">
+          <div className="event-agenda-sheet-range"><EventIcon name="clock"/><strong>{formatEventClock(selectedSlot.start)} – {formatEventClock(selectedSlot.end)}</strong></div>
+          <time className="event-agenda-sheet-date" dateTime={day}>{new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"))}</time>
+        </section>
+        <section className="event-agenda-sheet-panel">
+          <h4><EventIcon name="box"/> Stations ({selectedSlot.stations.length})</h4>
+          {selectedSlot.stations.length ? selectedSlot.stations.map(row => <div className="event-agenda-station-details" key={row.componentId}>
+            <strong>{row.title}</strong>
+            <div className="event-agenda-role-chips">{STAFFING_ROLES.filter(role => row.counts[role.id]).map(role => <span key={role.id}>{row.counts[role.id]} {Number(row.counts[role.id])===1 ? role.label.toLowerCase().replace(/s$/, "") : role.label.toLowerCase()}</span>)}</div>
+          </div>) : <p>No stations placed yet.</p>}
+        </section>
+        {editable && <button type="button" className="event-agenda-sheet-primary" onClick={() => edit(selectedSlot)}><EventIcon name="edit-3"/> {selectedSlot.stations.length ? "Edit slot" : "Place stations"}</button>}
+      </div>
+    </EventStaffingSheet>}
+    {entry && <EventStaffingSheet title={entry.id ? "Edit time slot" : "Add time slot"} icon="clock" busy={busy} closeLabel="Close time slot editor" onClose={closeSheet}>
+      <form className="event-agenda event-agenda-sheet event-station-planner__form event-agenda-form event-agenda-sheet-form" onSubmit={e => {e.preventDefault();void save("agenda-save");}}>
       <fieldset disabled={busy || !editable}>
         <label>Slot title (optional)<input maxLength={80} value={entry.label} placeholder="e.g. Morning activities"
           onChange={e => setEntry({...entry,label:e.target.value})} /></label>
-        <div className="event-station-planner__grid">
+        <div className="event-agenda-time-fields">
           <div className="event-agenda-clock-field"><span>From</span><EventTime12Input label="From" required value={entry.start} onChange={value => setEntry(prev => ({...prev,start:value}))} /></div>
           <div className="event-agenda-clock-field"><span>To</span><EventTime12Input label="To" required value={entry.end} onChange={value => setEntry(prev => ({...prev,end:value}))} /></div>
         </div>
@@ -124,7 +163,7 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
           <button type="button" onClick={addStation} disabled={!station}>Place station</button>
         </div>
         {entry.stations.map(row => <div className="event-agenda-station" key={row.componentId}>
-          <div><strong>{row.title}</strong><button type="button" aria-label={`Remove ${row.title} from this slot`} onClick={() => setEntry(prev=>({...prev,stations:prev.stations.filter(item => item.componentId!==row.componentId)}))}>Remove</button></div>
+          <div><strong>{row.title}</strong><button type="button" aria-label={`Remove ${row.title} from this slot`} onClick={() => setEntry(prev=>({...prev,stations:prev.stations.filter(item => item.componentId!==row.componentId)}))}><EventIcon name="x" /></button></div>
           <div className="event-agenda-counts">{STAFFING_ROLES.map(role => <label key={role.id}>{role.label}
             <input aria-label={`${row.title} ${role.label}`} type="number" min={0} max={100} step={1} inputMode="numeric" placeholder="0"
               value={row.counts[role.id] ?? ""} onChange={e => {
@@ -134,27 +173,19 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
               }} /></label>)}</div>
         </div>)}
       </fieldset>
-      {requestError && <p role="alert">{requestError} <button type="button" disabled={busy} onClick={() => {setEntry(null);setDeleting(false);setRequestError("");reload(v => v+1);}}>Discard draft &amp; reload</button></p>}
-      {deleting ? <div className="event-agenda-remove">
-        <p>Remove this slot and its unassigned staffing targets?</p>
-        <button type="button" disabled={busy || !editable} onClick={() => void save("agenda-delete")}>Confirm removal</button>
-        <button type="button" disabled={busy} onClick={() => setDeleting(false)}>Keep slot</button>
-      </div> : <div className="event-station-planner__actions">
-        <button type="submit" className="event-station-planner__primary" disabled={busy || !editable}>{busy ? "Saving…" : "Save time slot"}</button>
-        <button type="button" disabled={busy} onClick={() => {setEntry(null);setRequestError("");}}>Cancel</button>
-        {entry.id && <button type="button" disabled={busy || !editable} onClick={() => setDeleting(true)}>Remove slot</button>}
-      </div>}
-    </form>}
-    {data && !data.slots.length && !entry && <p className="event-agenda-note">No time slots for this day.</p>}
-    {data?.slots.length > 0 && <ol className="event-agenda-slots" aria-label="Time slots">{data.slots.map(slot =>
-      <li key={slot.id} className="event-agenda-slot">
-        <div className="event-agenda-slot-head">
-          <span><EventIcon name="clock" /><strong>{formatEventClock(slot.start)} – {formatEventClock(slot.end)}</strong>{slot.label && <small>{slot.label}</small>}</span>
-          {editable && <button type="button" disabled={busy || Boolean(entry)} onClick={() => edit(slot)}>{slot.stations.length ? "Edit slot" : "Place stations"}</button>}
-        </div>
-        {slot.stations.length ? <ul>{slot.stations.map(row => <li key={row.componentId}>
-          <strong>{row.title}</strong><span>{STAFFING_ROLES.filter(role => row.counts[role.id]).map(role => `${row.counts[role.id]} ${role.label.toLowerCase()}`).join(" · ")}</span>
-        </li>)}</ul> : <p>No stations placed yet.</p>}
-      </li>)}</ol>}
-  </div>;
+        {requestError && <p role="alert">{requestError} <button type="button" disabled={busy} onClick={() => {closeSheet();reload(v => v+1);}}>Discard draft &amp; reload</button></p>}
+        {deleting ? <div className="event-agenda-remove">
+          <p>Remove this slot and its unassigned staffing targets?</p>
+          <button type="button" disabled={busy} onClick={() => setDeleting(false)}>Keep slot</button>
+          <button type="button" className="event-agenda-sheet-danger" disabled={busy || !editable} onClick={() => void save("agenda-delete")}>Confirm removal</button>
+        </div> : <>
+          <div className="event-agenda-sheet-actions">
+            <button type="button" disabled={busy} onClick={closeSheet}>Cancel</button>
+            <button type="submit" className="event-agenda-sheet-primary" disabled={busy || !editable}>{busy ? "Saving…" : "Save time slot"}</button>
+          </div>
+          {entry.id && <button type="button" className="event-agenda-sheet-remove" disabled={busy || !editable} onClick={() => setDeleting(true)}><EventIcon name="trash-2"/> Remove slot</button>}
+        </>}
+      </form>
+    </EventStaffingSheet>}
+  </section>;
 }

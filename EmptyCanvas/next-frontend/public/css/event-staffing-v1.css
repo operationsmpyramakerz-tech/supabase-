@@ -322,3 +322,50 @@ dialog[data-event-staffing-sheet] .event-station-sheet-content {
 .event-station-sheet-panel h4 svg {width:19px;height:19px;color:var(--staff-muted,#626b7d);}
 dialog[data-event-staffing-sheet] button.event-station-sheet-agenda {display:flex;align-items:center;justify-content:space-between;gap:8px;background:#151515;color:white;border:0;border-radius:12px;min-height:44px;padding:10px 14px;font-weight:800;}
 dialog[data-event-staffing-sheet] button.event-station-sheet-agenda svg {width:19px;height:19px;}
+
+/* Agenda: compact independent cards and the shared bottom-anchored sheets. */
+.event-detail-v2--sheet .event-agenda-compact {grid-column:1/-1;gap:10px;padding:0 1px;}
+.event-agenda-compact .event-agenda-toolbar {justify-content:flex-end;gap:8px;}
+.event-agenda-compact .event-agenda-toolbar:empty {display:none;}
+.event-agenda-compact .event-agenda-toolbar input {min-height:36px;max-width:100%;min-width:0;padding:6px 9px;border:1px solid var(--ed-border);border-radius:10px;background:var(--ed-surface);color:var(--ed-ink);font:inherit;font-size:.81rem;}
+.event-agenda-compact .event-agenda-toolbar button.event-agenda-primary {min-height:36px;padding:8px 12px;border:0;border-radius:999px;background:#101624;color:#fff;font-size:.76rem;font-weight:750;}
+.event-agenda-primary > span {font-size:1.14rem;font-weight:500;line-height:1;}
+.event-agenda-compact .event-agenda-slots {gap:10px;}
+.event-agenda-compact button.event-agenda-list-card {display:grid;grid-template-columns:43px minmax(0,1fr) 29px;align-items:center;gap:10px;text-align:left;width:100%;min-width:0;min-height:76px;padding:12px;border:1px solid var(--ed-summary-border,#d9dce2);border-radius:17px;background:var(--ed-surface,#fff);color:var(--ed-ink,#101624);box-shadow:0 2px 5px #00000005;}
+.event-agenda-card-icon {display:grid;place-items:center;width:43px;height:43px;border-radius:12px;background:#fff0df;color:#b94e00;}
+.event-agenda-list-card .event-agenda-card-icon svg {width:23px;height:23px;}
+.event-agenda-card-copy {display:grid;gap:5px;min-width:0;justify-items:start;}
+.event-agenda-card-copy strong {font-size:.93rem;font-weight:850;line-height:1.25;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.event-agenda-card-copy small {font-size:.75rem;color:var(--ed-muted);overflow-wrap:anywhere;}
+.event-agenda-card-chip {display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:4px 7px;background:var(--ed-soft);font-size:.69rem;font-weight:750;}
+.event-agenda-list-card .event-agenda-card-chip svg {width:13px;height:13px;}
+.event-agenda-card-chevron {display:grid;place-items:center;width:29px;height:29px;border:1px solid var(--ed-summary-border,#d9dce2);border-radius:50%;background:var(--ed-soft);}
+.event-agenda-list-card:focus-visible {outline:2px solid #ed6200;outline-offset:2px;}
+html:is([data-theme="dark"],.ops-theme-dark) .event-agenda-card-icon {background:#493727;color:#ffd394;}
+html:is([data-theme="dark"],.ops-theme-dark) .event-agenda-toolbar input {color-scheme:dark;}
+dialog[data-event-staffing-sheet] .event-agenda-sheet {--ed-border:var(--staff-line);--ed-surface:var(--staff-card);--ed-soft:var(--staff-soft);--ed-ink:var(--staff-ink);--ed-muted:var(--staff-muted);display:grid;gap:10px;min-width:0;color:var(--staff-ink);}
+dialog[data-event-staffing-sheet] .event-agenda-sheet-panel,dialog[data-event-staffing-sheet] .event-agenda-sheet-form {display:grid;gap:11px;padding:12px;background:var(--staff-card);border:1px solid var(--staff-line);border-radius:17px;min-width:0;}
+.event-agenda-sheet-panel h4 {display:flex;align-items:center;gap:7px;margin:0;font-size:.95rem;}
+.event-agenda-sheet-panel h4 svg,.event-agenda-sheet-range svg {width:20px;height:20px;flex:none;color:#b94e00;}
+.event-agenda-sheet-range {display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere;font-size:1.05rem;}
+.event-agenda-sheet-date {font-size:.77rem;color:var(--staff-muted);}
+.event-agenda-station-details {display:grid;gap:7px;padding:10px;background:var(--staff-soft);border-radius:11px;font-size:.86rem;overflow-wrap:anywhere;}
+.event-agenda-role-chips {display:flex;flex-wrap:wrap;gap:5px;}
+.event-agenda-role-chips span {padding:4px 7px;background:var(--staff-card);border:1px solid var(--staff-line);border-radius:999px;font-size:.72rem;}
+dialog[data-event-staffing-sheet] .event-agenda-sheet :is(input,select) {background:var(--staff-card);color:var(--staff-ink);border-color:var(--staff-line);min-width:0;}
+.event-agenda-sheet .event-agenda-time-fields {display:grid;grid-template-columns:minmax(0,1fr);gap:9px;}
+.event-agenda-sheet .event-clock12 select {font-size:.8rem;min-height:42px;}
+.event-agenda-sheet .event-agenda-place {gap:7px;}
+.event-agenda-sheet .event-agenda-place > button {min-height:40px;}
+.event-agenda-sheet .event-agenda-station {background:var(--staff-soft);border-radius:12px;}
+.event-agenda-sheet .event-agenda-station > div:first-child button {width:32px;min-height:32px;padding:3px;border-radius:50%;}
+.event-agenda-sheet .event-agenda-counts {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+.event-agenda-sheet-actions,.event-agenda-sheet .event-agenda-remove {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.event-agenda-sheet .event-agenda-remove p {grid-column:1/-1;}
+dialog[data-event-staffing-sheet] .event-agenda-sheet button.event-agenda-sheet-primary {background:#101624;color:white;border-color:#101624;min-height:44px;border-radius:11px;font-weight:800;}
+dialog[data-event-staffing-sheet] .event-agenda-sheet-actions > button {min-height:44px;border-radius:11px;}
+dialog[data-event-staffing-sheet] .event-agenda-sheet button.event-agenda-sheet-remove {background:transparent;color:#b42318;border:0;}
+dialog[data-event-staffing-sheet] .event-agenda-sheet button.event-agenda-sheet-danger {background:#b42318;color:white;border-color:#b42318;}
+html:is([data-theme="dark"],.ops-theme-dark) dialog[data-event-staffing-sheet] .event-agenda-sheet button.event-agenda-sheet-remove {color:#ffaaa4;}
+dialog[data-event-staffing-sheet] .event-agenda-sheet-form fieldset {border:0;padding:0;margin:0;min-width:0;}
+.event-agenda-sheet .event-agenda-counts {grid-template-columns:repeat(3,minmax(0,1fr));}
