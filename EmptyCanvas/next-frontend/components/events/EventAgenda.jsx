@@ -119,7 +119,6 @@ export default function EventAgenda({ event,from,to,day,onDay,canEdit,initialSlo
       <div className="event-agenda event-agenda-sheet">
         <section className="event-agenda-sheet-panel">
           <div className="event-agenda-sheet-range"><EventIcon name="clock"/><strong>{formatEventClock(selectedSlot.start)} – {formatEventClock(selectedSlot.end)}</strong></div>
-          <time className="event-agenda-sheet-date" dateTime={day}>{new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"))}</time>
         </section>
         {editable && <button type="button" className="event-agenda-sheet-primary" onClick={() => edit(selectedSlot)}><EventIcon name="edit-3"/> Edit slot</button>}
       </div>
