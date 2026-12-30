@@ -7,8 +7,7 @@ import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { formatEventDateTime, formatEventDateRange, formatEventSummarySchedule } from "../../lib/event-time-display.cjs";
 import EventHistoryDialog from "./EventHistoryDialog";
 import { HistoryIcon } from "../orders/OrderHistoryTimeline";
-import { groupStationShifts } from "../../lib/event-staffing-shifts.mjs";
-import { CoverageFeedback, StationShifts, useStationCoverage } from "./EventStationCoverage";
+import EventStationMembers, {useStationMembers} from "./EventStationMembers";
 import EventStationPlanner from "./EventStationPlanner";
 import EventStaffingSheet from "./EventStaffingSheet";
 import EventAgenda from "./EventAgenda";
@@ -119,19 +118,18 @@ function ProjectResourcePhoto({ photoUrl, title }) {
   </span>;
 }
 
-function ProjectResourceCards({ projects, groups, showCoverage, day, canEditTarget, onTarget, onAgenda }) {
+function ProjectResourceCards({ projects, showCoverage, memberPlan, canAssign }) {
   const [selected, setSelected] = useState(null);
   const keyOf = (project,index) => `${project.componentId || text(project.title)}-${index}`;
   const project = projects.find((row,index) => keyOf(row,index) === selected);
   if (!projects.length) return <p className="next-events-empty-copy">No stations added yet.</p>;
   const title = text(project?.title) || "Untitled project";
   const resource = project?.resource;
-  const group = groups.get(title.toLowerCase());
   return <>
     <div className="event-project-grid event-project-grid--compact">
       {projects.map((row,index) => {
         const name=text(row.title) || "Untitled project";
-        const count=groups.get(name.toLowerCase())?.shifts.length || 0;
+        const count=memberPlan.data?.assignments.filter(a=>a.componentId===row.componentId).length;
         const key=keyOf(row,index);
         return <button type="button" key={key} className="event-station-list-card" aria-haspopup="dialog" onClick={() => setSelected(key)}>
           <span className="event-station-card-summary">
@@ -139,7 +137,7 @@ function ProjectResourceCards({ projects, groups, showCoverage, day, canEditTarg
             <span className="event-station-card-copy"><strong>{name}</strong>
               <span className="event-station-card-chips">
                 <span><EventIcon name="box" /> Qty {number(row.quantity)}</span>
-                {showCoverage && <span><EventIcon name="calendar" />{count} time {count === 1 ? "slot" : "slots"}</span>}
+                {showCoverage && count!==undefined && <span><EventIcon name="user" />{count} assigned</span>}
               </span>
             </span>
             <span className="event-station-list-chevron"><EventIcon name="chevron-right" /></span>
@@ -157,10 +155,7 @@ function ProjectResourceCards({ projects, groups, showCoverage, day, canEditTarg
             <div><dt>Required qty.</dt><dd>{number(project.quantity)}</dd></div>
           </dl>
         </section>
-        {showCoverage && <section className="event-station-sheet-panel"><h4><EventIcon name="calendar" /> Time slots</h4>
-          <StationShifts group={group} day={day} canEdit={canEditTarget} onEdit={slot => {setSelected(null);onTarget(slot);}} />
-        </section>}
-        {onAgenda && <button type="button" className="event-station-sheet-agenda" onClick={() => {setSelected(null);onAgenda(day);}}><EventIcon name="clock" /> Open Agenda <EventIcon name="chevron-right"/></button>}
+        {showCoverage && <EventStationMembers key={project.componentId} project={project} projects={projects} plan={memberPlan} canEdit={canAssign}/> }
       </div>
     </EventStaffingSheet>}
   </>;
@@ -321,15 +316,11 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const [selectedDay, setSelectedDay] = useState(from);
   const day = selectedDay >= from && selectedDay <= to ? selectedDay : from;
   const showCoverage = full && showStaffing && !event.summaryFormat && Boolean(from);
-  const coverage = useStationCoverage({ enabled: showCoverage && tab === "projects", eventId: event.id, day });
+  const memberPlan = useStationMembers({ enabled: showCoverage && tab === "projects", eventId: event.id, day });
   function refreshCoverage() {
-    coverage.refresh();
+    memberPlan.refresh();
   }
-  const groups = groupStationShifts(coverage.data?.slots || []);
-  const stationKeys = new Set(projects.map(project => text(project.title).toLowerCase()));
-  const otherGroups = [...groups].filter(([key]) => key && !stationKeys.has(key)).map(([, group]) => group);
   const canPlan = calendarMode && !event.summaryFormat && canPlanStaffing && !event.isArchived && ["submitted", "in_progress"].includes(status);
-  const canEditTarget = false;
 
   function openAgenda(nextDay, slotId = null) {
     setSelectedDay(nextDay);
@@ -486,21 +477,12 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
                   }} />
                 </div>}
                 {canPlan && canAddStation && <EventStationPlanner event={event} needsPassword={stationNeedsPassword}
-                  selectedDay={day} onAgenda={openAgenda}
+                  selectedDay={day}
                   refreshDetails={savedDay => { setSelectedDay(savedDay); refreshCoverage(); void refreshDetails?.(); }} />}
               </div>
-              {showCoverage && (coverage.error || !coverage.data?.ready) && <CoverageFeedback coverage={coverage} />}
-              <ProjectResourceCards projects={projects} groups={groups} showCoverage={coverage.data?.ready === true}
-                day={day} canEditTarget={canEditTarget} onTarget={slot => openStaffing(day, slot)}
-                onAgenda={showCoverage ? openAgenda : null} />
+              <ProjectResourceCards projects={projects} showCoverage={showCoverage} memberPlan={memberPlan} canAssign={canPlan && canAddStation} />
             </section> : <DetailPanel title={`Projects (${projects.length})`} icon="box" wide>
               <ItemList items={projects} empty="No projects were added." />
-            </DetailPanel>}
-            {otherGroups.length > 0 && <DetailPanel title="Other duties" icon="clipboard" wide>
-              {otherGroups.map(group => <section className="event-station-extra-duty" key={group.station}>
-                <h4>{group.station}</h4>
-                <StationShifts {...{ group, day }} canEdit={canEditTarget} onEdit={slot => openStaffing(day, slot)} />
-              </section>)}
             </DetailPanel>}
           </div>}
           {hasBudget && budgetVisited && <div className="event-detail-layout" style={tab === "budget" ? undefined : {display:"none"}}><DetailPanel title="Event Budget" icon="credit-card" wide>

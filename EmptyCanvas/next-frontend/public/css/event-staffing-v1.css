@@ -369,3 +369,22 @@ dialog[data-event-staffing-sheet] .event-agenda-sheet button.event-agenda-sheet-
 html:is([data-theme="dark"],.ops-theme-dark) dialog[data-event-staffing-sheet] .event-agenda-sheet button.event-agenda-sheet-remove {color:#ffaaa4;}
 dialog[data-event-staffing-sheet] .event-agenda-sheet-form fieldset {border:0;padding:0;margin:0;min-width:0;}
 .event-agenda-sheet .event-agenda-counts {grid-template-columns:repeat(3,minmax(0,1fr));}
+
+/* Day-level named station team, independent from the Agenda. */
+.event-station-members > header {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+dialog[data-event-staffing-sheet] .event-station-members-add {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;border:0;border-radius:999px;color:#fff;background:#101624;font-size:.76rem;padding:7px 11px;}
+.event-station-members p,.event-station-member-picker p {margin:0;font-size:.8rem;color:var(--staff-muted);}
+.event-station-member-list {display:grid;gap:6px;margin:0;padding:0;list-style:none;}
+.event-station-member-list li,.event-station-member-option {display:grid;grid-template-columns:37px minmax(0,1fr);align-items:center;gap:9px;background:var(--staff-soft);border-radius:11px;padding:8px;min-width:0;}
+.event-station-member-list li > span:nth-child(2),.event-station-member-option > span:nth-child(2) {display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;}
+.event-station-member-list strong,.event-station-member-option strong {font-size:.86rem;color:var(--staff-ink);}
+.event-station-member-list small,.event-station-member-option small {font-size:.72rem;color:var(--staff-muted);}
+.event-station-member-icon {display:grid;place-items:center;width:37px;height:37px;background:var(--staff-card);color:var(--staff-ink);border:1px solid var(--staff-line);border-radius:50%;}
+.event-station-member-icon svg {width:20px;height:20px;}
+.event-station-member-search {display:flex;align-items:center;gap:6px;border:1px solid var(--staff-line);padding-inline:8px;border-radius:10px;background:var(--staff-soft);}
+.event-station-member-search svg {width:19px;height:19px;flex:none;color:var(--staff-muted);}
+dialog[data-event-staffing-sheet] .event-station-member-search input {border:0;background:transparent;flex:1;min-width:0;}
+.event-station-member-options {display:grid;gap:7px;min-width:0;}
+dialog[data-event-staffing-sheet] label.event-station-member-option {grid-template-columns:37px minmax(0,1fr) 22px;border:1px solid var(--staff-line);cursor:pointer;}
+dialog[data-event-staffing-sheet] label.event-station-member-option[data-disabled="true"] {opacity:.65;cursor:not-allowed;}
+dialog[data-event-staffing-sheet] .event-station-member-option input {appearance:auto;min-height:0;width:20px;height:20px;padding:0;margin:0;accent-color:#eb690c;}

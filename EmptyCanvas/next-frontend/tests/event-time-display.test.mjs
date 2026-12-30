@@ -41,7 +41,7 @@ test("stations and agenda no longer show instructional descriptions, preserve ac
   const d=source("components/events/EventsDialogs.jsx");
   assert.doesNotMatch(d,/className="event-project-copy"/);
   assert.match(d,/Required qty\./);
-  assert.match(d,/Open Agenda/);
+  assert.match(d,/EventStationMembers/);
   const a=source("components/events/EventAgenda.jsx");
   assert.doesNotMatch(a,/Set the time once|Earlier shift targets are still saved/);
   assert.match(a,/Stop legacy requests/);

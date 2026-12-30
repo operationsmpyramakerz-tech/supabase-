@@ -81,7 +81,7 @@ function StationProjectPicker({ choices, selected, disabled, loading, onChange }
   </div>;
 }
 
-export default function EventStationPlanner({ event, needsPassword, refreshDetails, onAgenda, selectedDay }) {
+export default function EventStationPlanner({ event, needsPassword, refreshDetails, selectedDay }) {
   const [mode, setMode] = useState("");
   const [catalogue, setCatalogue] = useState(null);
   const [loadVersion, reload] = useState(0);
@@ -143,7 +143,7 @@ export default function EventStationPlanner({ event, needsPassword, refreshDetai
     <div className="event-station-planner__actions">
       <button type="button" className="event-station-planner__primary" disabled={saving} aria-haspopup="dialog" onClick={() => open("station")}><span aria-hidden="true">+</span> Add Station</button>
     </div>
-    {saved && <div className="event-station-planner__notice" role="status">Station added. <button type="button" onClick={() => onAgenda(saved.day)}>Open Agenda</button></div>}
+    {saved && <div className="event-station-planner__notice" role="status">Station added.</div>}
     {mode && <EventStaffingSheet title="Add Station" icon="box" busy={saving} closeLabel="Close add station" onClose={() => open("")}>
     <form onSubmit={save} className="event-station-planner event-station-planner__form event-station-sheet-form">
       {loadingError && <p role="alert">{loadingError} <button type="button" onClick={() => reload(v => v + 1)}>Retry</button></p>}

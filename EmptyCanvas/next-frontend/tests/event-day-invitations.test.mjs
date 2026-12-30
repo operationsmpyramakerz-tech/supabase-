@@ -17,7 +17,7 @@ test("public info allows only event facts, station names and the day's agenda",(
   const details=dayInviteDetails({eventName:"<Demo>",eventCode:"T1",organizationName:"School",contactEmail:"private@example.test",workingCost:12500,locationUrl:"javascript:alert(1)",projects:[{title:"Robotics",workingCost:5,notes:"private"}]},
     "2030-06-01",{slots:[{id:"hidden",label:"Morning",start:"09:00",end:"10:00",stations:[{title:"Robotics",counts:{instructor:4}}]}]});
   assert.deepEqual(details.stations,["Robotics"]);
-  assert.deepEqual(details.slots,[{label:"Morning",start:"09:00",end:"10:00",stations:["Robotics"]}]);
+  assert.deepEqual(details.slots,[{label:"Morning",start:"09:00",end:"10:00",stations:[]}]);
   assert.equal(details.mapUrl,"");
   assert.doesNotMatch(JSON.stringify(details),/private|workingCost|instructor|hidden/);
   const invite=dayInviteUrl("https://erp.example.test","a".repeat(43));

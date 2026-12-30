@@ -22,13 +22,13 @@ export function dayInviteDetails(event, day, agenda) {
   const slots = (Array.isArray(agenda?.slots) ? agenda.slots : []).slice(0,200)
     .filter(slot => timePattern.test(slot.start) && timePattern.test(slot.end))
     .map(slot => ({ start:slot.start, end:slot.end, label:clean(slot.label,80),
-      stations:unique((Array.isArray(slot.stations) ? slot.stations : []).slice(0,50).map(item => clean(item.title,180))) }));
+      stations:[] }));
   const projects = (Array.isArray(event.projects) ? event.projects : []).slice(0,50).map(p => clean(p.title,180));
   return {
     name:clean(event.eventName) || "Event", code:clean(event.eventCode,80), day:inviteDate(day),
     starts:localTime(event.eventStartDate), ends:localTime(event.eventEndDate),
     school:clean(event.organizationName), governorate:clean(event.governorate,120),
-    mapUrl:mapLocation(event.locationUrl), slots, stations:unique([...projects,...slots.flatMap(s => s.stations)]).slice(0,100),
+    mapUrl:mapLocation(event.locationUrl), slots, stations:unique(projects).slice(0,100),
   };
 }
 

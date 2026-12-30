@@ -25,7 +25,7 @@ test("Agenda has scoped read/edit permissions, validates request and writes only
  const read=(d=day)=>GET(new Request(`https://example.test${pathname}?agenda=1&day=${d}`),{params});
  const post=(fetchSite="same-origin")=>POST(new Request(`https://example.test${pathname}`,{
    method:"POST",headers:{"Content-Type":"application/json","Sec-Fetch-Site":fetchSite},
-   body:JSON.stringify({day,action:"agenda-save",payload:{start:"09:00",end:"11:00",stations:[]}}),
+   body:JSON.stringify({day,action:"agenda-save",payload:{start:"09:00",end:"11:00"}}),
  }),{params});
  assert.equal((await read("2026-12-20")).status,400);
  denied.add("events.team.view");assert.equal((await read()).status,403);denied.clear();
@@ -40,7 +40,7 @@ test("Agenda has scoped read/edit permissions, validates request and writes only
  assert.equal((await post("cross-site")).status,400);
  assert.equal(calls.length,1);
  assert.equal((await post()).status,200);
- assert.deepEqual(calls.map(call=>call.name),["erp_event_agenda_read_v1","erp_event_agenda_write_v1"]);
+ assert.deepEqual(calls.map(call=>call.name),["erp_event_agenda_read_v1","erp_event_agenda_write_v2"]);
  assert.ok(scopes.includes("events.requests.view") && scopes.includes("events.requests.edit"));
  assert.equal(calls[1].args.p_action,"save");
 });

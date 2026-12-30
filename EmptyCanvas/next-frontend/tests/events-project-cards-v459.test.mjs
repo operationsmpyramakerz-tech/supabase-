@@ -80,7 +80,7 @@ test('station planner opens the existing bottom-anchored sheet, preserves catalo
   assert.match(src,/busy=\{saving\}/);
   assert.match(details,/canPlan && canAddStation && <EventStationPlanner/);
   assert.match(details,/showCoverage && from !== to/);
-  assert.match(details,/onAgenda\(day\)/);
+  assert.match(details,/<EventStationMembers/);
   assert.match(sheet,/createPortal\(<dialog open/);
   assert.match(css,/event-station-sheet-actions/);
 });

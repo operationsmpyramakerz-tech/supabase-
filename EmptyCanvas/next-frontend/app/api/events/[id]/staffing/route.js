@@ -139,6 +139,8 @@ async function handle(request, params, write = false) {
   const search = write ? null : new URL(request.url).searchParams;
   const wholeEvent = search?.get("coverage") === "event";
   const agenda = search?.get("agenda") === "1";
+  const stationMembers = search?.get("stationMembers") === "1";
+  const stationMembersWrite = body?.action === "station-members-save";
   const day = write ? body?.day : search.get("day");
   if (!wholeEvent && !validStaffingDay(day)) return error("Choose a valid event date.", 400);
   try {
@@ -157,12 +159,16 @@ async function handle(request, params, write = false) {
     const to = String(event.eventEndDate || event.eventStartDate || "").slice(0, 10);
     if (!from || day < from || day > to) return error("Pick a date within the event.", 400);
     const editable = canManage && !event.isArchived && event.status !== "cancelled";
-    if (agenda || agendaActions.includes(body?.action)) {
+    if (agenda || agendaActions.includes(body?.action) || stationMembers || stationMembersWrite) {
       const requests = await getDirectAccountGate(["Event Requests"]);
       if (!requests.ok) return error(requests.error || "Event Requests access is required.", requests.status || 403);
       const view = featureGate(requests, "events.requests.view");
       if (!view.ok) return error(view.error || "Event Requests access is required.", view.status || 403);
       await assertEventRequestScope(requests.account, "events.requests.view", event);
+      if (stationMembers) {
+        const result=await rpc("erp_event_station_members_read_v1",{p_event:event.id,p_day:day},{attempts:1});
+        return json({ok:true,editable:editable && ["submitted","in_progress"].includes(event.status) && featureGate(requests,"events.requests.edit").ok && directPageMutationAccess(requests.account,["Event Requests"])===true,...result});
+      }
       if (agenda) {
         const result = await rpc("erp_event_agenda_read_v1", {p_event:event.id,p_day:day}, {attempts:1});
         return json({ ok:true,...result });
@@ -170,13 +176,24 @@ async function handle(request, params, write = false) {
       if (!editable) return error("This event is read-only.",409);
       const edit = featureGate(requests, "events.requests.edit");
       if (!edit.ok || directPageMutationAccess(requests.account, ["Event Requests"]) !== true)
-        return error("Event Requests edit access is required to plan the Agenda.",403);
+        return error("Event Requests edit access is required to edit this event plan.",403);
       await assertEventRequestScope(requests.account, "events.requests.edit", event);
       if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") || "") || request.headers.get("sec-fetch-site") === "cross-site")
         return error("Invalid agenda request.",400);
       const actor = String(gate.memberId || gate.account.userSupabaseId || gate.account.teamMemberId || gate.account.id || "").slice(0,120);
       if (!actor) return error("Your account is missing an identifier.",403);
-      await rpc("erp_event_agenda_write_v1", {p_event:event.id,p_day:day,
+      if (stationMembersWrite) {
+        const {componentId,memberIds,expectedMemberIds}=body.payload || {};
+        const validList=list=>Array.isArray(list) && list.length<=500 && list.every(validInviteId) && new Set(list).size===list.length;
+        if (!validInviteId(componentId) || !validList(memberIds) || !validList(expectedMemberIds))
+          return error("Invalid station member selection.",400);
+        const result=await rpc("erp_event_station_members_write_v1",{
+          p_event:event.id,p_day:day,p_component:componentId,p_members:memberIds,p_expected:expectedMemberIds,p_actor:actor,
+        },{attempts:1});
+        return json({ok:true,editable,...result});
+      }
+      if (body.payload && Object.hasOwn(body.payload,"stations")) return error("Agenda accepts only a title and time range.",400);
+      await rpc("erp_event_agenda_write_v2", {p_event:event.id,p_day:day,
         p_action:body.action === "agenda-save" ? "save" : "delete",p_body:body.payload || {},p_actor:actor}, {attempts:1});
       return json({ok:true});
     }
@@ -285,9 +302,11 @@ async function handle(request, params, write = false) {
     return json({ ok: true, editable, ...plan, assignments, members, invitations, shifts, portal });
   } catch (err) {
     const code = err?.details?.code || err?.code;
-    if ((agenda || agendaActions.includes(body?.action) || body?.action === "station-add") && missingSchema(err))
+    if ((stationMembers || stationMembersWrite || agendaActions.includes(body?.action)) && missingSchema(err))
+      return error("Apply the Event Station Members SQL update first.",503);
+    if ((agenda || body?.action === "station-add") && missingSchema(err))
       return error("Apply the Event Agenda SQL update first.", 503);
-    if ((agenda || agendaActions.includes(body?.action)) && [403,404,503].includes(err?.status))
+    if ((agenda || agendaActions.includes(body?.action) || stationMembers || stationMembersWrite) && [403,404,503].includes(err?.status))
       return error(err.message,err.status);
     if (wholeEvent && missingSchema(err)) return error("Apply the Event Staffing Readiness SQL update first.", 503);
     if (wholeEvent && [403, 404, 503].includes(err?.status)) return error(err.message, err.status);
