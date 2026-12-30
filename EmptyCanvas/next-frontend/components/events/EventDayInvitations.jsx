@@ -3,6 +3,7 @@
 import { useCallback,useEffect,useRef,useState } from "react";
 import { dayInviteEmail } from "../../lib/event-day-invitation.mjs";
 import EventIcon from "./EventIcon";
+import EventStaffingSheet from "./EventStaffingSheet";
 import styles from "./EventDayInvitations.module.css";
 
 const responseInitials = name => String(name || "").trim().split(/\s+/u).slice(0, 2)
@@ -88,56 +89,74 @@ export default function EventDayInvitations({endpoint,day,onSending,role=null,le
     }
   }
 
+  function closeRecipients() {
+    if(sending) return;
+    setReview(null);setDirectory(null);setSelection(new Set());setSearch("");setError("");
+  }
   if(legacyOnly && (!data || !history.length)) return null;
   return <>
-    {!legacyOnly && <div className="event-staffing-actions-card">
+    {!legacyOnly && <div className={styles.inviteCard}>
       <section className={styles.invites} aria-label="Event invitations">
-        <header className={styles.heading}>
-          <h4 className="event-staffing-row-title"><EventIcon name="mail" />Invitations</h4>
-          {data?.canSend && !directory && <button className="event-staffing-accent" type="button" disabled={busy} onClick={choose}>{busy ? "Loading team…" : "Choose recipients"}</button>}
-        </header>
-        {error && <p className="event-staffing-error" role="alert">{error}</p>}
-        {notice && <p role="status">{notice}</p>}
-        {directory && !review && <>
-          <label>Search eligible members<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or email"/></label>
-          <div className={styles.actions}>
-            <button type="button" disabled={!available.length} onClick={()=>setSelection(new Set(available.map(x=>x.id)))}>Select all eligible ({available.length})</button>
-            <button type="button" disabled={!selection.size} onClick={()=>setSelection(new Set())}>Clear selection</button>
-          </div>
-          <ul className={styles.list} aria-label="Eligible recipients">
-            {matches.map(row=><li key={row.id}><label className={styles.person}>
-              <input type="checkbox" checked={selection.has(row.id)} onChange={e=>toggle(row.id,e.target.checked)}/>
-              <span><strong>{row.name}</strong><small>{row.email}</small></span>
-            </label></li>)}
-          </ul>
-          {!matches.length && <p>No matching eligible members.</p>}
-          <div className={styles.actions}><button type="button" onClick={()=>setDirectory(null)}>Cancel</button>
-            <button type="button" className="event-staffing-primary" disabled={!selected.length}
-              onClick={()=>{setError("");setReview({recipients:selected,details:directory.details,revision:directory.revision});}}>Review {selected.length || ""} invitation{selected.length!==1 ? "s" : ""}</button></div>
-        </>}
-        {review && <div className={styles.review} aria-label="Review email invitations">
-          <h5>Review {review.recipients.length} email{review.recipients.length!==1 ? "s" : ""}</h5>
-          {(()=>{
-            const draft=dayInviteEmail(review.details,{email:"",name:"Event Team member"},"[Personal invitation link]");
-            return <><strong>{draft.subject}</strong><p className={styles.preview}>{draft.text}</p></>;
-          })()}
-          <details open={review.recipients.length<=5}><summary>Recipients ({review.recipients.length})</summary>
-            <ul className={styles.list}>{review.recipients.map(row=><li key={row.id}>{row.name} · {row.email}</li>)}</ul>
-          </details>
-          <div className={styles.actions}>
-            <button type="button" disabled={sending} onClick={()=>setReview(null)}>Back</button>
-            <button type="button" disabled={sending} className="event-staffing-primary" onClick={send}>
-              {sending ? "Sending…" : `Send ${review.recipients.length} email${review.recipients.length!==1 ? "s" : ""}`}
-            </button>
-          </div>
-        </div>}
+        <div className={styles.inviteHeading}>
+          <span className={styles.inviteIcon}><EventIcon name="mail"/></span>
+          <div><h4>Invitations</h4><small>{history.length} recorded</small></div>
+        </div>
+        {data?.canSend && <button className={styles.chooseRecipients} type="button" aria-haspopup="dialog" disabled={busy || sending || Boolean(directory)} onClick={choose}>
+          <EventIcon name="user-plus"/><span>{busy ? "Loading team…" : "Choose recipients"}</span><EventIcon name="chevron-right"/>
+        </button>}
+        {!directory && error && <p className="event-staffing-error" role="alert">{error}</p>}
+        {!directory && notice && <p role="status">{notice}</p>}
       </section>
     </div>}
+    {directory && !legacyOnly && <EventStaffingSheet
+      title={review?"Review invitations":"Choose recipients"} icon={review?"mail":"user-plus"} busy={sending}
+      closeLabel="Close recipients" onClose={closeRecipients} compact
+      footer={review ? <>
+        <button type="button" disabled={sending} onClick={()=>setReview(null)}>Back</button>
+        <button type="button" disabled={sending} className="event-staffing-primary" onClick={send}>
+          {sending ? "Sending…" : `Send ${review.recipients.length} email${review.recipients.length!==1 ? "s" : ""}`}
+        </button>
+      </> : <>
+        <button type="button" onClick={closeRecipients}>Cancel</button>
+        <button type="button" className="event-staffing-primary" disabled={!selected.length}
+          onClick={()=>{setError("");setReview({recipients:selected,details:directory.details,revision:directory.revision});}}>Review{selected.length ? " ("+selected.length+")" : ""}</button>
+      </>}>
+      {!review ? <div className={styles.recipientContent}>
+        <div className={styles.selectionSummary}>
+          <span className={styles.selectionCount}><strong>{selected.length}</strong><small>Selected</small></span>
+          <span className={styles.eligibleCount}><strong>{available.length}</strong><small>Eligible members</small></span>
+        </div>
+        <label className={styles.recipientSearch}><EventIcon name="search"/><input type="search" aria-label="Search eligible members" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name or email"/></label>
+        <div className={styles.selectActions}>
+          <button type="button" disabled={!available.length || selected.length===available.length} onClick={()=>setSelection(new Set(available.map(x=>x.id)))}><EventIcon name="check-circle"/>Select all eligible ({available.length})</button>
+          <button type="button" disabled={!selection.size} onClick={()=>setSelection(new Set())}>Clear selection</button>
+        </div>
+        <ul className={styles.recipientList} aria-label="Eligible recipients">
+          {matches.map(row=><li key={row.id}><label className={styles.recipient} data-selected={selection.has(row.id)}>
+            <span className={styles.recipientAvatar} aria-hidden="true">{responseInitials(row.name) || "?"}</span>
+            <span className={styles.recipientIdentity}><strong>{row.name}</strong><small>{row.email}</small></span>
+            <input type="checkbox" checked={selection.has(row.id)} onChange={e=>toggle(row.id,e.target.checked)}/>
+          </label></li>)}
+        </ul>
+        {!matches.length && <p className={styles.empty}>No matching eligible members.</p>}
+      </div> : <div className={styles.review} aria-label="Review email invitations">
+        <h5>{review.recipients.length} email{review.recipients.length!==1 ? "s" : ""}</h5>
+        {(()=>{
+          const draft=dayInviteEmail(review.details,{email:"",name:"Event Team member"},"[Personal invitation link]");
+          return <><strong>{draft.subject}</strong><p className={styles.preview}>{draft.text}</p></>;
+        })()}
+        <details open={review.recipients.length<=5}><summary>Recipients ({review.recipients.length})</summary>
+          <ul className={styles.list}>{review.recipients.map(row=><li key={row.id}>{row.name} · {row.email}</li>)}</ul>
+        </details>
+      </div>}
+      {error && <p className="event-staffing-error" role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+    </EventStaffingSheet>}
     <section className={styles.card} aria-label="Invitation responses">
-      <div className={styles.heading}><h4>{legacyOnly?"Existing day invitations":"Responses"}</h4>
+      <div className={styles.heading}><h4 className={styles.responseTitle}><EventIcon name="clipboard"/>{legacyOnly?"Existing day invitations":"Responses"}</h4>
         <button type="button" disabled={sending} onClick={()=>{setError("");refresh();}} aria-label="Refresh responses" title="Refresh responses" className={styles.refresh}><EventIcon name="refresh-cw" /></button></div>
       {data ? <>
-        <dl className={styles.counts}>{Object.entries(counts).slice(0,3).map(([status,n])=><div key={status} data-tone={responseTone(status)}><dt>{status}</dt><dd>{n}</dd></div>)}</dl>
+        <dl className={styles.counts}>{Object.entries(counts).slice(0,3).map(([status,n])=><div key={status} data-tone={responseTone(status)}><dt><EventIcon name={status==="Available"?"check-circle":status==="Not available"?"x-circle":"clock"}/>{status}</dt><dd>{n}</dd></div>)}</dl>
         {Boolean(counts["Delivery unconfirmed"] || counts["Not sent"]) && <p>{counts["Delivery unconfirmed"]} delivery unconfirmed · {counts["Not sent"]} not sent</p>}
         {history.length ? <>
           <select aria-label="Show responses" value={filter} onChange={e=>setFilter(e.target.value)}>

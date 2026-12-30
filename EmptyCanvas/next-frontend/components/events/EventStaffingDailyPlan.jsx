@@ -129,8 +129,14 @@ export default function EventStaffingDailyPlan({ data, busy, save, selectedRole,
       onEdit={item && canEdit && !editing ? ()=>start(item.id) : undefined}>
       {item && !editing && <>
         <div className={styles.detailCard}>
-          <dl className={styles.metrics}><div><dt>Required</dt><dd>{item.needed}</dd></div><div><dt>Cost / person</dt><dd>{item.unit_cost==null?"Not set":money(item.unit_cost)}</dd></div></dl>
-          <div className={styles.total}><span>Estimated role cost</span><strong>{item.unit_cost==null?"—":money(Number(item.unit_cost)*item.needed)}</strong></div>
+          <div className={styles.roleCostHero}>
+            <span className={styles.roleCostIcon}><EventIcon name="credit-card"/></span>
+            <div><small>Estimated role cost</small><strong>{item.unit_cost==null?"—":money(Number(item.unit_cost)*item.needed)}</strong></div>
+          </div>
+          <dl className={styles.roleFacts}>
+            <div><dt><EventIcon name="user"/>Required</dt><dd>{item.needed}</dd></div>
+            <div><dt><EventIcon name="credit-card"/>Cost / person</dt><dd>{item.unit_cost==null?"Not set":money(item.unit_cost)}</dd></div>
+          </dl>
         </div>
         {saveError && <p className="event-staffing-error" role="alert">{saveError}</p>}
       </>}

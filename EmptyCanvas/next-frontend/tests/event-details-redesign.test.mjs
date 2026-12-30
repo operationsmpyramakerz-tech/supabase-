@@ -99,7 +99,21 @@ test('role and add forms use a shared native bottom sheet, preserving the staffi
   assert.match(roles,/roleInvitations.*hidden=\{editing\}/);
   assert.match(panel,/roleInvitations=\{data.costReady[\s\S]*role=\{selectedRole\}/);
   assert.match(sheet,/node.showModal\(\)/);
-  assert.match(sheet,/onCancel=\{e=>\{e.preventDefault\(\);close\(\);\}/);
+  assert.match(sheet,/onCancel=\{e=>\{e.preventDefault\(\);e.stopPropagation\(\);close\(\);\}/);
   assert.match(sheet,/if\(!busy\) onClose\(\)/);
   assert.match(details,/document.querySelector\("dialog\[data-event-staffing-sheet\]\[open\]"\)/);
+});
+
+test('recipient selection is an independent modal and the opaque sheet remains anchored to the bottom',()=>{
+  const sheet=read('components/events/EventStaffingSheet.jsx');
+  const css=read('components/events/EventStaffingDailyPlan.module.css');
+  const invites=read('components/events/EventDayInvitations.jsx');
+  assert.match(css,/inset:auto 0 0;/);
+  assert.doesNotMatch(css,/staff-sheet-bottom/);
+  assert.match(sheet,/const keyboard=bottom>100 \? bottom : 0/);
+  assert.match(css,/padding-bottom:var\(--staff-sheet-keyboard,0px\)/);
+  assert.match(invites,/directory && !legacyOnly && <EventStaffingSheet/);
+  assert.match(invites,/closeLabel="Close recipients"/);
+  assert.match(invites,/setReview\(\{recipients:selected,details:directory.details,revision:directory.revision\}\)/);
+  assert.match(invites,/body:JSON.stringify\(\{day,role,memberId:row.id,email:row.email,revision:review.revision\}\)/);
 });

@@ -59,7 +59,7 @@
 
 /* Native top-layer modal: an independent, bottom-aligned page with its own scroll area. */
 .sheet[open] {
-  position:fixed; inset:auto 0 var(--staff-sheet-bottom,0px); margin:0 auto;
+  position:fixed; inset:auto 0 0; margin:0 auto;
   display:grid; grid-template-rows:minmax(0,1fr);
   width:min(100%,540px); max-width:100%; max-height:calc(var(--staff-sheet-height,100dvh) - 10px);
   height:auto; box-sizing:border-box; border:0; padding:26px 0 0;
@@ -69,7 +69,7 @@
 .sheet::backdrop {background:rgba(17,24,39,.34);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
 .sheetSurface {
   background:var(--staff-sheet-bg,#eff0f2); border-radius:27px 27px 0 0;
-  display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; overflow:hidden;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-height:0; overflow:hidden; padding-bottom:var(--staff-sheet-keyboard,0px);
   box-shadow:0 -6px 32px #11182720;
 }
 .sheetHeader {
@@ -100,3 +100,26 @@
 
 .roleInvitations {display:grid;gap:12px;min-width:0;}
 .roleInvitations[hidden] {display:none;}
+
+/* Role detail: prominent total, compact facts, consistent full-bottom pages. */
+.sheet[data-compact="true"] {max-height:min(calc(var(--staff-sheet-height,100dvh) - 10px),calc(78dvh + var(--staff-sheet-keyboard,0px)));}
+.sheetFooter {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  background:var(--staff-sheet-bg,#eff0f2);border-top:1px solid var(--staff-line,#e6e9ef);
+  padding:10px 14px max(12px,env(safe-area-inset-bottom));min-width:0;
+}
+.sheetFooter button {min-height:44px;font-weight:850;}
+.sheet .sheetFooter :global(.event-staffing-primary) {background:#151515;color:#fff;border-color:#151515;}
+.sheet :global(.event-staffing-actions-card) {box-shadow:0 2px 5px #00000005;}
+.detailCard {padding:9px;gap:8px;box-shadow:0 2px 5px #00000005;}
+.roleCostHero {display:flex;align-items:center;gap:12px;padding:13px;border-radius:12px;background:#101624;color:#fff;}
+.roleCostIcon {display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:12px;background:#ffffff12;color:#ff8b35;}
+.roleCostIcon svg {width:24px;height:24px;}
+.roleCostHero > div {display:grid;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere;}
+.roleCostHero small {font-size:.72rem;font-weight:500;color:#e1e5ec;}
+.roleCostHero strong {font-size:clamp(1.13rem,5vw,1.4rem);font-weight:850;line-height:1.2;font-variant-numeric:tabular-nums;}
+.roleFacts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0;}
+.roleFacts > div {min-width:0;display:grid;gap:5px;padding:10px;border-radius:11px;background:var(--staff-soft,#f3f4f6);}
+.roleFacts dt {display:flex;align-items:center;gap:5px;font-size:.69rem;font-weight:690;color:var(--staff-muted,#626b7d);overflow-wrap:anywhere;}
+.roleFacts dt svg {width:16px;height:16px;flex:none;}
+.roleFacts dd {margin:0;font-size:1rem;font-weight:850;line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
