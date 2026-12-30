@@ -3,6 +3,7 @@ import { operationsPickupQuantity, orderHandoffState, HANDOFF_LABELS } from "../
 
 import { operationsArrivedItemVisible, operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsTabForType, operationsPickupRowMatches } from "../../lib/operations-remaining-status.mjs";
 import { orderCardAllows } from "../../lib/order-data-scope.mjs";
+import { cancellationAmendmentLine } from "../../lib/operations-component-removal.mjs";
 import { isPartiallyDeliveredOrder } from "../../lib/order-partial-delivery.mjs";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1344,6 +1345,10 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
   }
 
   function deleteOperationsEditItem(deletion) {
+    if (deletion?.isNew && text(deletion?.draftKey)) {
+      setEditMode(current => current ? {...current,additions:(current.additions || []).filter(entry=>text(entry?.draftKey)!==text(deletion.draftKey))} : current);
+      return;
+    }
     const id = text(deletion?.id);
     if (!id) return;
     const editKey = text(deletion?.editKey) || id;
@@ -1389,7 +1394,20 @@ export default function OperationsOrdersClient({ initialOrders = [], initialPage
         return clean;
       })
       .filter(Boolean);
-    const itemDeletes = Object.values(editMode?.deletions || {}).filter((entry) => entry && text(entry?.id));
+    let itemDeletes = Object.values(editMode?.deletions || {}).filter((entry) => entry && text(entry?.id));
+    if (editMode.postReceiptAmendment && itemDeletes.length) {
+      // The signed post-pickup amendment RPC already validates expected quantity
+      // and the prepared/received floor atomically. Never send a hard DELETE.
+      try {
+        for (const deletion of itemDeletes) {
+          itemUpdates.push(cancellationAmendmentLine(deletion, editMode.itemsById?.[deletion.id]));
+        }
+        itemDeletes=[];
+      } catch (error) {
+        setActionError(error.message);
+        return;
+      }
+    }
     const selectedCreatorId = text(editMode.creatorMemberId);
     const creatorChanged = Boolean(selectedCreatorId && selectedCreatorId !== text(editMode.creatorOriginalId));
     if (!itemUpdates.length && !itemAdds.length && !itemDeletes.length && !creatorChanged) return;

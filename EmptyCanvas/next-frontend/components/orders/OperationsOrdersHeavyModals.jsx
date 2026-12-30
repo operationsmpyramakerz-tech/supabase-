@@ -3,6 +3,7 @@ import { operationsPickupQuantity, orderHandoffState, canStartOperationsReceipt,
 
 import { operationsHasOutstandingQuantity, operationsMatchesTab, operationsEffectiveApprovalStage, operationsApprovalRowMatches, operationsPickupRowMatches, operationsShowFullyOutstandingQuantity } from "../../lib/operations-remaining-status.mjs";
 import { operationsDeliveredTransferQuantity } from "../../lib/operations-delivered-transfer.mjs";
+import { canCancelPostReceiptComponent, isCancelledRequestComponent } from "../../lib/operations-component-removal.mjs";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import layout from "./OperationsOrderLayout.module.css";
@@ -645,6 +646,8 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
   const showDownload = !(maintenance && tab === "approved");
   const isEditing = Boolean(editMode && editMode.groupKey === group.key);
   const postReceiptAmendment = isEditing && editMode?.postReceiptAmendment === true;
+  const fulfilledRequest = orderTypeKey(group.orderType) === "requestproducts" &&
+    group.items.some(item => Math.abs(receivedQuantity(item)) > 1e-9 || [3,4].includes(statusIndex(item?.status)));
   const editItemsById = editMode?.itemsById || {};
   const editChanges = editMode?.changes || {};
   const editDeletions = editMode?.deletions || {};
@@ -728,7 +731,8 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
   const { tabItems, displayTabItems, groupedItems } = useMemo(() => {
     // Maintenance orders do not use stock receiving quantities. Keep their
     // complete logs visible in Received/Shipping instead of filtering to zero.
-    const baseTabItems = (maintenance || postReceiptAmendment ? group.items : itemsForOperationsTab(group.items, tab)).map(applyEditDraft);
+    const activeItems = fulfilledRequest ? group.items.filter(item=>!isCancelledRequestComponent(item)) : group.items;
+    const baseTabItems = (maintenance || postReceiptAmendment ? activeItems : itemsForOperationsTab(activeItems, tab)).map(applyEditDraft);
   const editAdditions = isEditing
     ? (Array.isArray(editMode?.additions) ? editMode.additions : []).map((addition, index) => {
         const draftKey = text(addition?.draftKey) || `new-${index + 1}`;
@@ -764,7 +768,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
     : displayTabItems;
   const groupedItems = groupOrderItems(searchedDisplayItems, effectiveSortMode);
     return { tabItems, displayTabItems, groupedItems };
-  }, [group.key, group.items, tab, editMode, isEditing, componentSearch, sortMode, maintenance, postReceiptAmendment]);
+  }, [group.key, group.items, tab, editMode, isEditing, componentSearch, sortMode, maintenance, postReceiptAmendment, fulfilledRequest]);
 
   // Totals cover the complete tab, including unrendered and search-hidden
   // components, and reflect the same quantity/cost as each displayed row.
@@ -1022,7 +1026,7 @@ function OrderModal({ group, approvalSignatures, orderDialog, tab, busy, onClose
               onChange={onSelectEditCreator}
               disabled={busy || postReceiptAmendment}
             />
-            <div className="next-operations-edit-mode-note"><ClassicOrderIcon name="info" /><span>{postReceiptAmendment ? "Edit requested quantities or add components. Changes go to Orders Review then Accounts under this order number. Existing receipts remain unchanged." : "Tap any component to edit its product, status and quantities."}</span></div>
+            <div className="next-operations-edit-mode-note"><ClassicOrderIcon name="info" /><span>{postReceiptAmendment ? "Edit quantities, add components, or remove unreceived components. Amendments go to Orders Review then Accounts; existing receipts remain unchanged." : "Tap any component to edit its product, status and quantities."}</span></div>
           </> : null}
 
           {!maintenance ? <div className={layout.reason} dir="ltr"><span>Reason</span><strong dir="auto">{group.reason}</strong></div> : null}
@@ -1485,6 +1489,8 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
   const isAddMode = state?.mode === "add";
   const amendment = state?.postReceiptAmendment === true;
   const item = state?.item || null;
+  const isDraftAddition = isAddMode && item?._isNew && Boolean(text(state?.draftKey || item?._draftKey));
+  const canDeleteItem = Boolean(item && (isDraftAddition || (!isAddMode && (!amendment || canCancelPostReceiptComponent(item)))));
   const [form, setForm] = useState(null);
   const [validationError, setValidationError] = useState("");
   const [customizeIdOpen, setCustomizeIdOpen] = useState(false);
@@ -1677,16 +1683,22 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
   }
 
   async function deleteComponent() {
-    if (isAddMode || !item || busy) return;
+    if (!canDeleteItem || busy) return;
     const confirmed = await confirmDeleteAction({
       title: "Delete component?",
       itemType: "component",
       itemName: text(form?.productName) || "this component",
-      message: `“${text(form?.productName) || "This component"}” will be removed from this order when you save the order changes.`,
+      message: isDraftAddition ? "Remove this unsaved component from your draft?" : amendment
+        ? `“${text(form?.productName) || "This component"}” will be cancelled after Orders Review and Accounts approve the amendment. Prepared or received quantities cannot be removed.`
+        : `“${text(form?.productName) || "This component"}” will be removed from this order when you save the order changes.`,
       cancelLabel: "No, keep it.",
       confirmLabel: "Yes, Delete!",
     });
     if (!confirmed) return;
+    if (isDraftAddition) {
+      onDelete?.({isNew:true,draftKey:text(state?.draftKey || item?._draftKey)});
+      return;
+    }
 
     const source = Array.isArray(item?.sourceBreakdown) ? item.sourceBreakdown[0] : null;
     const sourceSpecific = Number(item?._displaySourceCount || 0) > 1;
@@ -1803,7 +1815,7 @@ function OperationsComponentEditModal({ state, products = [], statusOptions = []
           {validationError ? <div className="co-submodal-error next-operations-component-edit-error" role="alert">{validationError}</div> : null}
         </div>
         <div className="co-submodal-actions next-operations-component-edit-actions">
-          {!isAddMode && !amendment ? <button type="button" className="ro-action-btn next-operations-component-delete-btn" onClick={deleteComponent} disabled={busy}><ClassicOrderIcon name="trash-2" /><span>Delete</span></button> : null}
+          {(!isAddMode || isDraftAddition) ? <button type="button" className="ro-action-btn next-operations-component-delete-btn" onClick={deleteComponent} disabled={busy || !canDeleteItem} title={!canDeleteItem ? "Received, shipping or delivered components cannot be removed." : "Delete component"}><ClassicOrderIcon name="trash-2" /><span>Delete</span></button> : null}
           <button type="button" className="ro-action-btn ro-action-btn--light" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="submit" className="ro-action-btn ro-action-btn--dark" disabled={busy || ((!amendment || isAddMode) && !form.productId) || !form.status || (amendment && !isAddMode && isFinalStatus)}>{busy ? "Saving…" : isAddMode ? "Add component" : "Save component"}</button>
         </div>

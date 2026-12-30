@@ -85,7 +85,7 @@ test("same-order amendment requires both signatures, preserves receipt and adds 
     const receipt=async()=>(await db.query("SELECT id,quantity_received_by_operations,status,receipt_number,order_receipt FROM orders WHERE order_number=215 ORDER BY id LIMIT 2")).rows;
     const savedReceipt=await receipt();
     const stage=(lines,actor="admin")=>call("erp_stage_order_amendment_v1",["215",ids,actor,lines]);
-    const delta=[{id:ids[0],qty:4,expected:2},{productId:"71",name:"Sensor",unitPrice:20,qty:2}];
+    const delta=[{id:ids[0],qty:4,expected:2},{id:ids[1],qty:0,expected:3},{productId:"71",name:"Sensor",unitPrice:20,qty:2}];
     await assert.rejects(stage(delta,"first"),/Edit Operations Orders/);
     await assert.rejects(stage([{id:ids[0],qty:0,expected:2}]),/already prepared or received/);
     await assert.rejects(stage([{id:ids[0],qty:4,expected:1}]),/quantity changed/);
@@ -96,7 +96,7 @@ test("same-order amendment requires both signatures, preserves receipt and adds 
     await assert.rejects(stage(delta),/already waiting/);
     const queue=(actor,mode)=>call("erp_list_order_amendments_v1",[actor,mode]);
     assert.equal((await queue("target","review")).length,0);
-    const pending=(await queue("first","review"))[0];assert.equal(pending.document.lines.length,2);
+    const pending=(await queue("first","review"))[0];assert.equal(pending.document.lines.length,3);
     assert.equal((await queue("accounts","accounts")).length,0);
     const vote=async(actor,mode,signature=null,decision="approve")=>call("erp_decide_order_amendment_v1",
       [actor,mode,pending.id,pending.revision,decision==="approve"?signature??await getSignature(actor):null,decision,true]);
@@ -113,11 +113,18 @@ test("same-order amendment requires both signatures, preserves receipt and adds 
     assert.equal((await db.query("SELECT count(*)::int n FROM stocktaking")).rows[0].n,1);
     let now=await wh();
     assert.deepEqual(now.items.map(x=>[x.name,x.requestedQty,x.collectedQty,x.toPrepareQty]).sort(),[
-      ["Cable",4,1,3],["Motor",3,0,3],["Sensor",2,0,2]]);
+      ["Cable",4,1,3],["Motor",0,0,0],["Sensor",2,0,2]]);
     const sensor=now.items.find(x=>x.name==="Sensor");
+    assert.equal((await rows(215)).find(x=>x.id===ids[1]).quantity_requested,0);
+    // The cancelled row is retained for the original signed document and cannot
+    // be prepared or received after approval.
+    const cancelPrep=await call("erp_order_handoff_prepare_v1",["warehouse","215",now.revision,{[ids[1]]:1}]);
+    assert.equal(cancelPrep?.ok,false,JSON.stringify(cancelPrep));
     await assert.rejects(db.exec(`UPDATE orders SET status='Shipped',quantity_received_by_operations=1 WHERE id=${sensor.id}`),/Warehouse-ready/);
     assert.equal((await call("erp_order_handoff_prepare_v1",["warehouse","215",now.revision,{[sensor.id]:2}])).ok,true);
     now=await wh();
+    const activeIds=(await rows(215)).map(x=>x.id);
+    await assert.rejects(call("erp_stage_order_amendment_v1",["215",activeIds,"admin",[{id:sensor.id,qty:0,expected:2}]]),/already prepared or received/);
     assert.equal((await call("erp_order_handoff_receive_v2",["215",{[sensor.id]:2},"Operator","R-NEW",null,now.revision])).success,true);
     assert.deepEqual(await receipt(),savedReceipt);
     await assert.rejects(db.exec(`UPDATE orders SET quantity_requested=99 WHERE id=${ids[0]}`),/Material edits require a new order/);
