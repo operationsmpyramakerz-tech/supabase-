@@ -108,10 +108,13 @@ test('recipient selection is an independent modal and the opaque sheet remains a
   const sheet=read('components/events/EventStaffingSheet.jsx');
   const css=read('components/events/EventStaffingDailyPlan.module.css');
   const invites=read('components/events/EventDayInvitations.jsx');
-  assert.match(css,/inset:auto 0 0;/);
+  assert.match(css,/inset:var\(--event-sheet-top,var\(--staff-sheet-top,0px\)\) 0 auto;/);
   assert.doesNotMatch(css,/staff-sheet-bottom/);
-  assert.match(sheet,/const keyboard=bottom>100 \? bottom : 0/);
-  assert.match(css,/padding-bottom:var\(--staff-sheet-keyboard,0px\)/);
+  assert.match(sheet,/--staff-sheet-height/);
+  assert.match(css,/height:calc\(min\(var\(--event-sheet-height,var\(--staff-sheet-height,100dvh\)\),100dvh\) \+ var\(--event-sheet-gesture-extension,0px\)\)/);
+  assert.match(css,/align-items:flex-end/);
+  assert.match(css,/padding-bottom:var\(--event-sheet-gesture-extension,0px\)/);
+  assert.match(sheet,/className=\{styles.sheetFrame\}/);
   assert.match(invites,/directory && !legacyOnly && <EventStaffingSheet/);
   assert.match(invites,/closeLabel="Close recipients"/);
   assert.match(invites,/setReview\(\{recipients:selected,details:directory.details,revision:directory.revision\}\)/);

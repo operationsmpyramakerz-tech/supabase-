@@ -58,18 +58,27 @@
 @media(max-width:360px) {.plan button.roleCard {padding:10px 11px;}.roleCardMetrics > span {padding-inline:7px;}.dailyTotal {padding:10px;}.dailyTotal strong {font-size:.95rem;}}
 
 /* Native top-layer modal: an independent, bottom-aligned page with its own scroll area. */
+/* Match the original Event Details viewport exactly. Android edge-to-edge
+   uses a safe-area extension beyond 100dvh, so a native small dialog with
+   bottom:0 ended above the extended parent dock. The top-layer dialog now
+   spans that same full viewport and aligns its compact page at the bottom. */
 .sheet[open] {
-  position:fixed; inset:auto 0 0; margin:0 auto;
-  display:grid; grid-template-rows:minmax(0,1fr);
-  width:min(100%,540px); max-width:100%; max-height:calc(var(--staff-sheet-height,100dvh) - 10px);
-  height:auto; box-sizing:border-box; border:0; padding:26px 0 0;
-  background:transparent; color:var(--staff-ink,#171c29); overflow:hidden;
-  box-shadow:none; animation:staffSheetIn .2s ease-out;
+  position:fixed; inset:var(--event-sheet-top,var(--staff-sheet-top,0px)) 0 auto;
+  height:calc(min(var(--event-sheet-height,var(--staff-sheet-height,100dvh)),100dvh) + var(--event-sheet-gesture-extension,0px));
+  width:100%; max-width:none; max-height:none; margin:0; padding:0; border:0;
+  box-sizing:border-box; background:transparent; color:var(--staff-ink,#171c29);
+  display:flex; align-items:flex-end; justify-content:center; overflow:hidden; box-shadow:none;
+}
+.sheetFrame {
+  position:relative;display:grid;grid-template-rows:minmax(0,1fr);
+  width:min(100%,540px);max-width:100%;max-height:calc(100% - 10px);
+  box-sizing:border-box;padding:26px 0 0;overflow:hidden;
+  animation:staffSheetIn .2s ease-out;
 }
 .sheet::backdrop {background:rgba(17,24,39,.34);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
 .sheetSurface {
   background:var(--staff-sheet-bg,#eff0f2); border-radius:27px 27px 0 0;
-  display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-height:0; overflow:hidden; padding-bottom:var(--staff-sheet-keyboard,0px);
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-height:0; overflow:hidden; padding-bottom:var(--event-sheet-gesture-extension,0px);
   box-shadow:0 -6px 32px #11182720;
 }
 .sheetHeader {
@@ -96,13 +105,13 @@
 .sheet :global(.event-staffing-actions-card > *) {padding-block:11px;}
 :global(html[data-theme="dark"]) .sheetSurface,:global(html.ops-theme-dark) .sheetSurface {--staff-sheet-bg:#151a23;}
 @keyframes staffSheetIn {from{transform:translateY(30px);opacity:.8}to{transform:translateY(0);opacity:1}}
-@media(prefers-reduced-motion:reduce){.sheet[open]{animation:none}}
+@media(prefers-reduced-motion:reduce){.sheetFrame{animation:none}}
 
 .roleInvitations {display:grid;gap:12px;min-width:0;}
 .roleInvitations[hidden] {display:none;}
 
 /* Role detail: prominent total, compact facts, consistent full-bottom pages. */
-.sheet[data-compact="true"] {max-height:min(calc(var(--staff-sheet-height,100dvh) - 10px),calc(78dvh + var(--staff-sheet-keyboard,0px)));}
+.sheet[data-compact="true"] .sheetFrame {max-height:min(calc(100% - 10px),calc(78dvh + var(--event-sheet-gesture-extension,0px)));}
 .sheetFooter {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
   background:var(--staff-sheet-bg,#eff0f2);border-top:1px solid var(--staff-line,#e6e9ef);
