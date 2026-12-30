@@ -2,6 +2,7 @@
 
 import { useEffect,useRef,useState } from "react";
 import EventIcon from "./EventIcon";
+import EventStaffingSheet from "./EventStaffingSheet";
 import styles from "./EventStaffingDailyPlan.module.css";
 import { STAFFING_ROLES } from "../../lib/event-staffing.mjs";
 
@@ -19,7 +20,7 @@ function RolePicker({roles,value,onChange,disabled}) {
     if(!open) return;
     field.current?.focus();
     const outside=e=>{if(!root.current?.contains(e.target)) setOpen(false);};
-    const escape=e=>{if(e.key==="Escape"){e.stopPropagation();setOpen(false);trigger.current?.focus();}};
+    const escape=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();setOpen(false);trigger.current?.focus();}};
     document.addEventListener("pointerdown",outside);
     document.addEventListener("keydown",escape,true);
     return ()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape,true);};
@@ -43,7 +44,7 @@ function RolePicker({roles,value,onChange,disabled}) {
   </div>;
 }
 
-export default function EventStaffingDailyPlan({ data, busy, save, selectedRole, onSelect }) {
+export default function EventStaffingDailyPlan({ data, busy, save, selectedRole, onSelect, roleInvitations, saveError, clearError }) {
   const [editing, setEditing] = useState(false);
   const [role, setRole] = useState("");
   const [label, setLabel] = useState("");
@@ -66,7 +67,9 @@ export default function EventStaffingDailyPlan({ data, busy, save, selectedRole,
     setRole(key); setLabel(""); setNumber(current?.needed > 0 ? String(current.needed) : ""); setExpected(current?.needed ?? null);
     setCost(current?.unit_cost == null ? "" : String(current.unit_cost));setExpectedCost(current?.unit_cost == null ? null : Number(current.unit_cost));
   }
-  function start(key = "") { choose(key); setEditing(true); }
+  function start(key = "") { clearError?.(); choose(key); setEditing(true); }
+  function closeSheet() { if(busy) return; setEditing(false); clearError?.(); if(item) onSelect(null); }
+  function cancelEdit() { if(busy) return; setEditing(false); clearError?.(); }
   async function submit(e) {
     e.preventDefault();
     if (!canEdit || busy || !valid) return;
@@ -89,30 +92,21 @@ export default function EventStaffingDailyPlan({ data, busy, save, selectedRole,
         required={Number(number)!==0} value={cost} disabled={busy} placeholder="0.00" onChange={e=>setCost(e.target.value)}/></label>
     </div>
     <div className={styles.total}><span>Estimated cost</span><strong>{validCost && number!=="" && Number(number)>=0?money(Number(number)*amount):"—"}</strong></div>
+    {saveError && <p className="event-staffing-error" role="alert">{saveError}</p>}
     <div className="event-staffing-shift-actions">
-      <button type="button" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
+      <button type="button" disabled={busy} onClick={cancelEdit}>Cancel</button>
       <button type="submit" className="event-staffing-primary" disabled={busy || !valid}>{expected > 0 && number !== "" && Number(number) === 0 ? "Remove requirement" : "Save requirement"}</button>
     </div>
   </form>;
   return <section className={styles.plan} aria-label="Daily staffing requirements">
-    {item ? <>
-      <header className={styles.detailHeading}>
-        <button type="button" className={styles.back} disabled={busy} aria-label="Back to all roles" onClick={()=>{setEditing(false);onSelect(null);}}><EventIcon name="chevron-left"/></button>
-        <span className={styles.roleIcon}><EventIcon name={roleIcon(item.id)}/></span><h4>{item.label}</h4>
-        {canEdit && !editing && <button type="button" className={styles.back} disabled={busy} aria-label="Edit role requirement" onClick={()=>start(item.id)}><EventIcon name="edit-3"/></button>}
-      </header>
-      <dl className={styles.metrics}><div><dt>Required</dt><dd>{item.needed}</dd></div><div><dt>Cost / person</dt><dd>{item.unit_cost==null?"Not set":money(item.unit_cost)}</dd></div></dl>
-      <div className={styles.total}><span>Estimated role cost</span><strong>{item.unit_cost==null?"—":money(Number(item.unit_cost)*item.needed)}</strong></div>
-      {form}
-    </> : <>
-      {canEdit && !editing && <header className={styles.heading}>
-        <button type="button" className={styles.addRole} disabled={busy} onClick={() => start()}>
+      {canEdit && <header className={styles.heading}>
+        <button type="button" className={styles.addRole} disabled={busy} aria-haspopup="dialog" onClick={() => start()}>
           <span className={styles.addRolePlus} aria-hidden="true">+</span> Add role
         </button>
       </header>}
       {(!data.dailyRolesReady || !data.costReady) && <p className={styles.note}>Apply the Staffing Role Costs SQL update to edit this plan.</p>}
       {rows.length>0 && <ul className={styles.list}>{rows.map(r=><li key={r.id}>
-        <button type="button" className={styles.roleCard} disabled={busy} onClick={()=>{setEditing(false);onSelect(r.id);}}>
+        <button type="button" className={styles.roleCard} disabled={busy} aria-haspopup="dialog" onClick={()=>{clearError?.();setEditing(false);onSelect(r.id);}}>
           <span className={styles.roleCardHeader}>
             <span className={styles.roleCardIcon}><EventIcon name={roleIcon(r.id)}/></span>
             <strong>{r.label}</strong>
@@ -129,7 +123,19 @@ export default function EventStaffingDailyPlan({ data, busy, save, selectedRole,
         <span className={styles.totalIcon} aria-hidden="true"><EventIcon name="credit-card"/></span>
         <span className={styles.totalLabel}>{incomplete?"Known estimated cost":"Daily estimated cost"}</span><strong>{money(total)}</strong>
       </div>}
+    {(item || editing) && <EventStaffingSheet
+      title={item ? (editing ? "Edit " + item.label : item.label) : "Add role"}
+      icon={item ? roleIcon(item.id) : "user-plus"} busy={busy} onClose={closeSheet}
+      onEdit={item && canEdit && !editing ? ()=>start(item.id) : undefined}>
+      {item && !editing && <>
+        <div className={styles.detailCard}>
+          <dl className={styles.metrics}><div><dt>Required</dt><dd>{item.needed}</dd></div><div><dt>Cost / person</dt><dd>{item.unit_cost==null?"Not set":money(item.unit_cost)}</dd></div></dl>
+          <div className={styles.total}><span>Estimated role cost</span><strong>{item.unit_cost==null?"—":money(Number(item.unit_cost)*item.needed)}</strong></div>
+        </div>
+        {saveError && <p className="event-staffing-error" role="alert">{saveError}</p>}
+      </>}
+      {item && roleInvitations && <div className={styles.roleInvitations} hidden={editing}>{roleInvitations}</div>}
       {form}
-    </>}
+    </EventStaffingSheet>}
   </section>;
 }

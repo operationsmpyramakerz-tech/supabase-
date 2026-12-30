@@ -227,7 +227,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   useEffect(() => {
     if (!calendarMode) return;
     const dismiss = e => {
-      if (historyOpen || busy) return;
+      if (historyOpen || busy || document.querySelector("dialog[data-event-staffing-sheet][open]")) return;
       if (e.key === "Tab" && statusOpen && statusAnchor.current) {
         const controls = [...statusAnchor.current.querySelectorAll("button:not(:disabled)")];
         if (!controls.length) return;

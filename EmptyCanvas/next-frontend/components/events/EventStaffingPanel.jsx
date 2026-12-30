@@ -57,11 +57,12 @@ export default function EventStaffingPanel({event,initialDay="",showGeneralTeam=
       <input type="date" aria-label="Event day" min={from} max={to} value={day} disabled={busy || sending}
         onChange={e=>{const next=e.target.value;if(next && next>=from && next<=to){setError("");setSelectedRole(null);setDay(next);}}}/></div>}
     {error && <div className="event-staffing-error" role="alert">{error} <button type="button" onClick={()=>{setError("");refresh(n=>n+1);}}>Refresh</button></div>}
-    {data ? <div className={`event-staffing-actions-card${selectedRole ? " event-staffing-actions-card--role" : " event-staffing-actions-card--list"}`}>
-      <EventStaffingDailyPlan key={day} data={data} busy={busy || sending} save={save} selectedRole={selectedRole} onSelect={setSelectedRole}/>
+    {data ? <div className="event-staffing-actions-card event-staffing-actions-card--list">
+      <EventStaffingDailyPlan key={day} data={data} busy={busy || sending} save={save} selectedRole={selectedRole} onSelect={setSelectedRole}
+        saveError={error} clearError={()=>setError("")}
+        roleInvitations={data.costReady && selectedRole && data.needs.some(row=>row.role===selectedRole && row.needed>0) &&
+          <EventDayInvitations key={day+":"+selectedRole} endpoint={`${route}/day-invitations`} day={day} role={selectedRole} onSending={setSending}/>}/>
     </div> : !error && <p className="event-staffing-loading" role="status">Loading daily requirements…</p>}
-    {data && data.costReady && selectedRole && data.needs.some(row=>row.role===selectedRole && row.needed>0) &&
-      <EventDayInvitations key={day+":"+selectedRole} endpoint={`${route}/day-invitations`} day={day} role={selectedRole} onSending={setSending}/>}
     {data && !selectedRole &&
       <EventDayInvitations key={day+":legacy"} endpoint={`${route}/day-invitations`} day={day} legacyOnly onSending={setSending}/>}
     {!selectedRole && generalCoverage.error && <div className="event-staffing-error" role="alert">Could not load General Team. <button type="button" onClick={generalCoverage.refresh}>Retry</button></div>}

@@ -56,3 +56,47 @@
 :global(html[data-theme="dark"]) .roleCardIcon,:global(html.ops-theme-dark) .roleCardIcon {background:#493727;color:#ffd394;}
 :global(html[data-theme="dark"]) .roleCardMetrics > span:last-child strong,:global(html.ops-theme-dark) .roleCardMetrics > span:last-child strong {color:#ffb686;}
 @media(max-width:360px) {.plan button.roleCard {padding:10px 11px;}.roleCardMetrics > span {padding-inline:7px;}.dailyTotal {padding:10px;}.dailyTotal strong {font-size:.95rem;}}
+
+/* Native top-layer modal: an independent, bottom-aligned page with its own scroll area. */
+.sheet[open] {
+  position:fixed; inset:auto 0 var(--staff-sheet-bottom,0px); margin:0 auto;
+  display:grid; grid-template-rows:minmax(0,1fr);
+  width:min(100%,540px); max-width:100%; max-height:calc(var(--staff-sheet-height,100dvh) - 10px);
+  height:auto; box-sizing:border-box; border:0; padding:26px 0 0;
+  background:transparent; color:var(--staff-ink,#171c29); overflow:hidden;
+  box-shadow:none; animation:staffSheetIn .2s ease-out;
+}
+.sheet::backdrop {background:rgba(17,24,39,.34);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+.sheetSurface {
+  background:var(--staff-sheet-bg,#eff0f2); border-radius:27px 27px 0 0;
+  display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; overflow:hidden;
+  box-shadow:0 -6px 32px #11182720;
+}
+.sheetHeader {
+  display:grid;grid-template-columns:38px minmax(0,1fr) 38px;align-items:center;gap:8px;
+  padding:31px 14px 9px; min-width:0;
+}
+.sheetHeader h3 {text-align:center;font-size:1rem;font-weight:850;line-height:1.2;margin:0;overflow-wrap:anywhere;}
+.sheetIcon {position:absolute;top:0;left:50%;transform:translateX(-50%);width:48px;height:48px;
+  border-radius:16px;display:grid;place-items:center;background:#151515;color:white;box-shadow:0 5px 14px #0002;}
+.sheetIcon svg {width:24px;height:24px;}
+.sheet button.sheetAction {display:grid;place-items:center;min-height:36px;width:36px;height:36px;padding:0;
+  border:0;background:transparent;color:var(--staff-ink,#171c29);border-radius:50%;}
+.sheet button.sheetAction svg {width:21px;height:21px;}
+.sheetContent {display:grid;align-content:start;gap:12px;min-width:0;min-height:0;overflow-y:auto;
+  overscroll-behavior:contain; padding:4px 14px max(14px,env(safe-area-inset-bottom));}
+.sheetContent > * {min-width:0;}
+.detailCard {display:grid;gap:10px;border-radius:16px;border:1px solid var(--staff-line,#e5e7eb);
+  background:var(--staff-card,#fff);padding:12px;min-width:0;}
+.sheet .detailCard .metrics > div {padding:12px;}
+.sheet :global(.event-staffing-assign) {padding:12px;border-radius:16px;gap:12px;}
+.sheet :global(.event-staffing-shift-actions) {gap:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+.sheet :global(.event-staffing-shift-actions) button {min-height:44px;}
+.sheet :global(.event-staffing-actions-card) {padding:0 12px;}
+.sheet :global(.event-staffing-actions-card > *) {padding-block:11px;}
+:global(html[data-theme="dark"]) .sheetSurface,:global(html.ops-theme-dark) .sheetSurface {--staff-sheet-bg:#151a23;}
+@keyframes staffSheetIn {from{transform:translateY(30px);opacity:.8}to{transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.sheet[open]{animation:none}}
+
+.roleInvitations {display:grid;gap:12px;min-width:0;}
+.roleInvitations[hidden] {display:none;}

@@ -80,10 +80,26 @@ test('single-day staffing has no duplicate header or date, but multi-day plannin
   assert.match(panel,/\{from !== to && <div className="event-staffing-top event-staffing-day-picker"/);
   assert.doesNotMatch(panel,/<h3>Daily staffing/);
   assert.doesNotMatch(roles,/Daily requirements<\/h4>/);
-  assert.match(roles,/canEdit && !editing && <header/);
+  assert.match(roles,/canEdit && <header/);
   assert.match(roles,/styles.roleCardMetrics[\s\S]*Required[\s\S]*Per person[\s\S]*<small>Total/);
   assert.match(roles,/incomplete\?"Known estimated cost":"Daily estimated cost"/);
   assert.match(panel,/role=\{selectedRole\}/);
   assert.match(panel,/day,\s*payload/);
   assert.match(roles,/await save\("daily-plan"/);
+});
+
+test('role and add forms use a shared native bottom sheet, preserving the staffing list and scoped invitations',()=>{
+  const panel=read('components/events/EventStaffingPanel.jsx');
+  const roles=read('components/events/EventStaffingDailyPlan.jsx');
+  const sheet=read('components/events/EventStaffingSheet.jsx');
+  const details=read('components/events/EventsDialogs.jsx');
+  assert.match(roles,/styles.roleCard[\s\S]*<EventStaffingSheet/);
+  assert.match(roles,/item \|\| editing/);
+  assert.match(roles,/title=\{item \? \(editing \? "Edit "/);
+  assert.match(roles,/roleInvitations.*hidden=\{editing\}/);
+  assert.match(panel,/roleInvitations=\{data.costReady[\s\S]*role=\{selectedRole\}/);
+  assert.match(sheet,/node.showModal\(\)/);
+  assert.match(sheet,/onCancel=\{e=>\{e.preventDefault\(\);close\(\);\}/);
+  assert.match(sheet,/if\(!busy\) onClose\(\)/);
+  assert.match(details,/document.querySelector\("dialog\[data-event-staffing-sheet\]\[open\]"\)/);
 });
