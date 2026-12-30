@@ -53,11 +53,11 @@ export default function EventStaffingPanel({event,initialDay="",showGeneralTeam=
   }
   if(!from) return <p className="event-staffing-empty">Set the event dates before planning staffing.</p>;
   return <section className="event-staffing event-staffing--daily" aria-label="Event staffing">
-    <div className="event-staffing-top"><h3>Daily staffing</h3>
+    {from !== to && <div className="event-staffing-top event-staffing-day-picker">
       <input type="date" aria-label="Event day" min={from} max={to} value={day} disabled={busy || sending}
-        onChange={e=>{const next=e.target.value;if(next && next>=from && next<=to){setError("");setSelectedRole(null);setDay(next);}}}/></div>
+        onChange={e=>{const next=e.target.value;if(next && next>=from && next<=to){setError("");setSelectedRole(null);setDay(next);}}}/></div>}
     {error && <div className="event-staffing-error" role="alert">{error} <button type="button" onClick={()=>{setError("");refresh(n=>n+1);}}>Refresh</button></div>}
-    {data ? <div className="event-staffing-actions-card">
+    {data ? <div className={`event-staffing-actions-card${selectedRole ? " event-staffing-actions-card--role" : " event-staffing-actions-card--list"}`}>
       <EventStaffingDailyPlan key={day} data={data} busy={busy || sending} save={save} selectedRole={selectedRole} onSelect={setSelectedRole}/>
     </div> : !error && <p className="event-staffing-loading" role="status">Loading daily requirements…</p>}
     {data && data.costReady && selectedRole && data.needs.some(row=>row.role===selectedRole && row.needed>0) &&

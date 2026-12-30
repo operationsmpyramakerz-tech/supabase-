@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
+import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { formatEventDateTime, formatEventDateRange, formatEventSummarySchedule } from "../../lib/event-time-display.cjs";
 import EventHistoryDialog from "./EventHistoryDialog";
 import { HistoryIcon } from "../orders/OrderHistoryTimeline";
@@ -419,11 +420,20 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
         </div>
         </>}
 
-        {(full || showStaffing || showPayouts) && <nav className="event-detail-tabs" aria-label="Event detail sections">
+        {(full || showStaffing || showPayouts) && (calendarMode ?
+          <ConnectedOrderStatusTabs tabs={tabs.map(item => ({
+            key: item.id,
+            icon: item.id === "overview" ? "calendar" : item.icon,
+            label: (item.id === "marketing" ? "Media" : item.id === "projects" ? "Stations" : item.id === "logistics" ? "Logistics" : item.label) + (item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""),
+          }))} active={tab} onChange={changeTab} label="Event detail sections" panelId="eventDetailsSections" fill eventDetail Icon={EventIcon} />
+          : <nav className="event-detail-tabs" aria-label="Event detail sections">
           {tabs.map(item => <button key={item.id} type="button" className={tab === item.id ? "is-active" : ""} aria-pressed={tab === item.id} onClick={() => changeTab(item.id)}><EventIcon name={calendarMode && item.id === "overview" ? "calendar" : item.icon} /><span>{calendarMode && item.id === "marketing" ? "Media" : calendarMode && item.id === "projects" ? "Stations" : calendarMode && item.id === "logistics" ? "Logistics" : item.label}{item.id === "projects" && !event.summaryFormat ? ` (${projects.length})` : ""}</span></button>)}
-        </nav>}
+        </nav>)}
 
-        <div className="event-detail-scroll" ref={detailScroll}>
+        <div className="event-detail-scroll" ref={detailScroll}
+          id={calendarMode && (full || showStaffing || showPayouts) ? "eventDetailsSections" : undefined}
+          role={calendarMode && (full || showStaffing || showPayouts) ? "tabpanel" : undefined}
+          aria-labelledby={calendarMode && (full || showStaffing || showPayouts) ? `eventDetailsSections-tab-${tab}` : undefined}>
           {showStaffing && tab === "staffing" ? <EventStaffingPanel event={event} initialDay={staffingDay} showGeneralTeam={showCoverage} onSaved={refreshCoverage} /> : null}
           {showPayouts && tab === "payouts" ? <EventStaffingPayouts event={event} /> : null}
           {tab === "overview" && <div className="event-detail-layout">

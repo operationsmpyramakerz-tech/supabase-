@@ -126,3 +126,28 @@
 .fill .group { flex: 0 0 auto; }
 .fill .activeGroup { flex: 1 0 auto; }
 .fill .activeTab { flex: 1 0 auto; }
+
+/* Event detail sheets keep seven permitted sections within the same connected
+   rail. Wider labels or extra permitted tabs remain horizontally scrollable. */
+.viewport.eventDetail {
+  --tabs-hit: 36px;
+  flex: none; padding: 2px 0 15px; margin: 0;
+}
+.eventDetail .group {height:46px;padding:5px 4px;}
+.eventDetail .rail {gap:2px;}
+.viewport.eventDetail .tab {height:36px;min-height:36px;font-size:12px;gap:5px;}
+.viewport.eventDetail .activeTab {padding-inline:9px;min-width:74px;}
+.eventDetail .icon,.eventDetail .icon svg {width:19px;height:19px;}
+.eventDetail .icon {flex-basis:19px;}
+@media (min-width:769px) {
+  .viewport.eventDetail {--tabs-hit:42px;}
+  .eventDetail .group {height:54px;padding:6px;}
+  .viewport.eventDetail .tab {height:42px;min-height:42px;font-size:13px;}
+  .viewport.eventDetail .activeTab {padding-inline:14px;}
+}
+@media (max-width:360px) {
+  .viewport.eventDetail {--tabs-hit:34px;}
+  .eventDetail .group {height:44px;}
+  .viewport.eventDetail .tab {height:34px;min-height:34px;font-size:11px;}
+  .viewport.eventDetail .activeTab {padding-inline:7px;min-width:68px;}
+}

@@ -186,3 +186,15 @@
 @media (hover:hover) {.event-detail-v2--sheet a.event-overview-location-button:hover {background:#333;}}
 @media (prefers-reduced-motion:reduce) {.event-detail-v2--sheet a.event-overview-location-button {transition:none;}}
 :is(html[data-theme="dark"],body.dark-mode,body[data-theme="dark"]) .event-detail-v2--sheet a.event-overview-location-button {background:#30343b;border-color:#525760;}
+
+/* Staffing list has no repeated day headings. Retain a compact date control
+   only for multi-day events where planning different days remains essential. */
+.event-detail-v2--sheet .event-staffing--daily {
+  background:transparent;border:0;padding:0 1px;gap:0;box-shadow:none;
+  --staff-line:var(--ed-summary-border);
+}
+.event-detail-v2--sheet .event-staffing-day-picker {justify-content:flex-end;padding:0 1px 6px;}
+.event-detail-v2--sheet .event-staffing-day-picker input {min-height:38px;border-radius:999px;padding:6px 12px;}
+.event-detail-v2--sheet .event-staffing-actions-card--list {background:transparent;border:0;padding:0;box-shadow:none;}
+.event-detail-v2--sheet .event-staffing--daily:has(.event-staffing-actions-card--role) {gap:10px;}
+.event-detail-v2--sheet .event-staffing--daily > :not(.event-staffing-day-picker) + :not(.event-staffing-actions-card--list) {margin-top:10px;}

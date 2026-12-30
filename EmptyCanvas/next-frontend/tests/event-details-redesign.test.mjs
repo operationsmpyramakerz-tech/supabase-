@@ -32,7 +32,7 @@ test('redesign keeps sensitive details gated and actions wired',()=>{
 
 test('redesign styles load last in their own small stylesheet, compatible with the Update Center limit',()=>{
   const page=read('app/events-calendar/page.jsx');
-  assert.match(page,/event-details-redesign-v1\.css\?v=20261230-overview-cards"\]}/);
+  assert.match(page,/event-details-redesign-v1\.css\?v=20261230-staffing-connected-tabs"\]}/);
   const css=read('public/css/event-details-redesign-v1.css');
   assert.match(css,/event-overview-summary/);
   assert.ok(Buffer.byteLength(css,'utf8') < 256*1024);
@@ -59,4 +59,31 @@ test('Calendar overview groups organization and contact separately without dupli
   assert.match(calendarOverview,/\{full && <DetailPanel title="Contact Information"[\s\S]*Contact person[\s\S]*Phone[\s\S]*Email/);
   assert.doesNotMatch(calendarOverview,/Requested by|Created/);
   assert.match(calendarOverview,/href=\{mapUrl\} target="_blank" rel="noopener noreferrer"/);
+});
+
+test('calendar detail reuses connected tabs while preserving permission-filtered sections and accessible labels',()=>{
+  const component=read('components/events/EventsDialogs.jsx');
+  const shared=read('components/orders/ConnectedOrderStatusTabs.jsx');
+  const css=read('components/orders/ConnectedOrderStatusTabs.module.css');
+  assert.match(component,/ConnectedOrderStatusTabs tabs=\{tabs.map/);
+  assert.match(component,/active=\{tab\} onChange=\{changeTab\}/);
+  assert.match(component,/fill eventDetail Icon=\{EventIcon\}/);
+  assert.match(shared,/eventDetail && styles.eventDetail/);
+  assert.match(shared,/aria-label=\{item.label\}/);
+  assert.match(shared,/isActive \? <span className=\{styles.label\}/);
+  assert.match(shared,/Icon = ClassicOrderIcon/);
+  assert.match(css,/viewport.eventDetail/);
+});
+test('single-day staffing has no duplicate header or date, but multi-day planning and role cost controls remain',()=>{
+  const panel=read('components/events/EventStaffingPanel.jsx');
+  const roles=read('components/events/EventStaffingDailyPlan.jsx');
+  assert.match(panel,/\{from !== to && <div className="event-staffing-top event-staffing-day-picker"/);
+  assert.doesNotMatch(panel,/<h3>Daily staffing/);
+  assert.doesNotMatch(roles,/Daily requirements<\/h4>/);
+  assert.match(roles,/canEdit && !editing && <header/);
+  assert.match(roles,/styles.roleCardMetrics[\s\S]*Required[\s\S]*Per person[\s\S]*<small>Total/);
+  assert.match(roles,/incomplete\?"Known estimated cost":"Daily estimated cost"/);
+  assert.match(panel,/role=\{selectedRole\}/);
+  assert.match(panel,/day,\s*payload/);
+  assert.match(roles,/await save\("daily-plan"/);
 });

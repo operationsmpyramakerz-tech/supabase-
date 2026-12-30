@@ -8,10 +8,7 @@
 .plan button.roleCard:active,.plan button.option:active{background:var(--staff-soft,#f6f7f9)}
 .roleIcon{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:11px;background:#fff2dd;color:#151515}
 .plan .roleIcon svg{width:19px;height:19px}
-.cardName{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
-.cardName strong{font-size:.92rem}.cardName small{font-size:.7rem;color:var(--staff-muted,#586174);font-weight:500}
-.cardCost{flex:0 1 auto;display:flex;align-items:center;gap:3px;min-width:0;font-size:.74rem;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.plan .cardCost svg,.plan .pickButton>svg,.plan .option>svg{width:16px;height:16px;flex:none}
+.plan .pickButton>svg,.plan .option>svg{width:16px;height:16px;flex:none}
 .plan button.back{display:grid;place-items:center;flex:0 0 36px;height:36px;padding:0;background:transparent;border:1px solid var(--staff-line,#e4e6eb);border-radius:50%}
 .plan .back svg{width:18px;height:18px}
 .total{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#202124;color:white;padding:12px;border-radius:11px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -30,4 +27,32 @@
 .plan .newRole svg{width:18px;height:18px}
 @keyframes roleMenuIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.menu{animation:none}}
-@media(max-width:360px){.roleIcon{flex-basis:29px;height:29px}.plan button.roleCard{gap:5px;padding:7px}.cardCost{font-size:.65rem}.fields{grid-template-columns:1fr}}
+@media(max-width:360px){.roleIcon{flex-basis:29px;height:29px}.plan button.roleCard{gap:5px;padding:7px}.fields{grid-template-columns:1fr}}
+
+/* Approved Staffing list: only the add action, independent role cards and total. */
+.heading {justify-content:flex-end;padding:0 1px;}
+.plan button.addRole {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:8px 12px;border:0;border-radius:999px;background:var(--staff-action,#101624);color:var(--staff-action-ink,#fff);font-size:.76rem;font-weight:750;box-shadow:none;}
+.addRolePlus {display:grid;place-items:center;font-size:1.14rem;line-height:1;font-weight:500;}
+.plan button.roleCard {display:grid;grid-template-columns:minmax(0,1fr);gap:11px;padding:12px 13px;border:1px solid var(--staff-line,#d9dce2);border-radius:17px;background:var(--staff-card,#fff);box-shadow:0 2px 5px #00000005;}
+.roleCardHeader {display:flex;align-items:center;gap:9px;min-width:0;}
+.roleCardIcon {display:grid;place-items:center;width:43px;height:43px;border-radius:13px;flex:none;background:#fff0df;color:#b94e00;}
+.plan .roleCardIcon svg {width:23px;height:23px;}
+.roleCardHeader > strong {font-weight:850;font-size:1.04rem;letter-spacing:-.02em;flex:1;min-width:0;overflow-wrap:anywhere;}
+.roleCardArrow {display:grid;place-items:center;width:29px;height:29px;flex:none;border:1px solid var(--staff-line,#e5e7eb);border-radius:50%;color:var(--staff-ink,#101624);background:var(--staff-soft,#f8f9fa);}
+.plan .roleCardArrow svg {width:16px;height:16px;}
+.roleCardMetrics {display:grid;grid-template-columns:.75fr 1fr 1.1fr;align-items:start;border-top:1px solid var(--staff-line,#e5e7eb);padding-top:11px;}
+.roleCardMetrics > span {display:grid;gap:5px;min-width:0;padding-inline:10px;overflow-wrap:anywhere;}
+.roleCardMetrics > span:first-child {padding-inline-start:0;}
+.roleCardMetrics > span+span {border-inline-start:1px solid var(--staff-line,#e5e7eb);}
+.roleCardMetrics > span:last-child {padding-inline-end:0;}
+.roleCardMetrics small {font-size:.67rem;color:var(--staff-muted,#667085);font-weight:500;}
+.roleCardMetrics strong {font-size:.83rem;font-weight:850;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.roleCardMetrics > span:last-child strong {color:#b94e00;}
+.dailyTotal {gap:9px;background:#101624;border:0;border-radius:15px;padding:12px 13px;min-height:63px;}
+.totalIcon {width:37px;height:37px;display:grid;place-items:center;background:#ffffff12;border-radius:11px;flex:none;color:#ff8b35;}
+.totalIcon svg {width:23px;height:23px;}
+.dailyTotal .totalLabel {flex:1;min-width:0;font-size:.76rem;color:#e4e7ec;}
+.dailyTotal strong {font-size:1.05rem;font-weight:850;min-width:0;}
+:global(html[data-theme="dark"]) .roleCardIcon,:global(html.ops-theme-dark) .roleCardIcon {background:#493727;color:#ffd394;}
+:global(html[data-theme="dark"]) .roleCardMetrics > span:last-child strong,:global(html.ops-theme-dark) .roleCardMetrics > span:last-child strong {color:#ffb686;}
+@media(max-width:360px) {.plan button.roleCard {padding:10px 11px;}.roleCardMetrics > span {padding-inline:7px;}.dailyTotal {padding:10px;}.dailyTotal strong {font-size:.95rem;}}

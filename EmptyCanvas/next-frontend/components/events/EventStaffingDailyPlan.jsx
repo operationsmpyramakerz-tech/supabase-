@@ -105,21 +105,30 @@ export default function EventStaffingDailyPlan({ data, busy, save, selectedRole,
       <div className={styles.total}><span>Estimated role cost</span><strong>{item.unit_cost==null?"—":money(Number(item.unit_cost)*item.needed)}</strong></div>
       {form}
     </> : <>
-      <header className={styles.heading}>
-        <h4 className="event-staffing-row-title"><EventIcon name="user" />Daily requirements</h4>
-        {canEdit && !editing && <button type="button" className="event-staffing-outline" disabled={busy} onClick={() => start()}>
-          <EventIcon name="plus-circle" /> Add role
-        </button>}
-      </header>
+      {canEdit && !editing && <header className={styles.heading}>
+        <button type="button" className={styles.addRole} disabled={busy} onClick={() => start()}>
+          <span className={styles.addRolePlus} aria-hidden="true">+</span> Add role
+        </button>
+      </header>}
       {(!data.dailyRolesReady || !data.costReady) && <p className={styles.note}>Apply the Staffing Role Costs SQL update to edit this plan.</p>}
       {rows.length>0 && <ul className={styles.list}>{rows.map(r=><li key={r.id}>
         <button type="button" className={styles.roleCard} disabled={busy} onClick={()=>{setEditing(false);onSelect(r.id);}}>
-          <span className={styles.roleIcon}><EventIcon name={roleIcon(r.id)}/></span>
-          <span className={styles.cardName}><strong>{r.label}</strong><small>{r.needed} required · {r.unit_cost==null?"Cost not set":money(r.unit_cost)+" / person"}</small></span>
-          <span className={styles.cardCost}><strong>{r.unit_cost==null?"—":money(Number(r.unit_cost)*r.needed)}</strong><EventIcon name="chevron-right"/></span>
+          <span className={styles.roleCardHeader}>
+            <span className={styles.roleCardIcon}><EventIcon name={roleIcon(r.id)}/></span>
+            <strong>{r.label}</strong>
+            <span className={styles.roleCardArrow} aria-hidden="true"><EventIcon name="chevron-right"/></span>
+          </span>
+          <span className={styles.roleCardMetrics}>
+            <span><small>Required</small><strong>{r.needed}</strong></span>
+            <span><small>Per person</small><strong>{r.unit_cost==null?"—":money(r.unit_cost)}</strong></span>
+            <span><small>Total</small><strong>{r.unit_cost==null?"—":money(Number(r.unit_cost)*r.needed)}</strong></span>
+          </span>
         </button>
       </li>)}</ul>}
-      {rows.length>0 && <div className={styles.total}><span>{incomplete?"Known estimated cost":"Daily estimated cost"}</span><strong>{money(total)}</strong></div>}
+      {rows.length>0 && <div className={`${styles.total} ${styles.dailyTotal}`}>
+        <span className={styles.totalIcon} aria-hidden="true"><EventIcon name="credit-card"/></span>
+        <span className={styles.totalLabel}>{incomplete?"Known estimated cost":"Daily estimated cost"}</span><strong>{money(total)}</strong>
+      </div>}
       {form}
     </>}
   </section>;
