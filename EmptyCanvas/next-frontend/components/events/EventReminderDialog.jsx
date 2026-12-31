@@ -56,13 +56,14 @@ export default function EventReminderDialog({event,onClose}){
  const options=presets.map(([id,label,minutes])=>({id,label,local:presetDate(event.eventStartDate,minutes)}));
  const [date,setDate]=useState(initial.slice(0,10)),[time,setTime]=useState(initial.slice(11)),[repeat,setRepeat]=useState("once");
  const [selected,setSelected]=useState(null),[customOpen,setCustomOpen]=useState(false);
+ const interacted=useRef(false);
  const [saved,setSaved]=useState(null),[hasEmail,setHasEmail]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[picker,setPicker]=useState(null);
  const endpoint=`/next/api/events/${encodeURIComponent(event.id)}/reminder`;
  useEffect(()=>{
   const previous=document.activeElement;dialog.current?.showModal();let alive=true;
   fetch(endpoint,{cache:"no-store"}).then(async r=>{const data=await r.json();if(!r.ok||!data.ok)throw new Error(data.error||"Could not load reminder.");return data;})
   .then(data=>{if(!alive)return;setHasEmail(data.hasEmail);setSaved(data.reminder);
-    if(data.reminder?.state==="active"){
+    if(!interacted.current&&data.reminder?.state==="active"){
       const local=String(data.reminder.local_at).replace(" ","T").slice(0,16);
       setDate(local.slice(0,10));setTime(local.slice(11,16));setRepeat(data.reminder.repeat_kind);
       const matching=data.reminder.repeat_kind==="once"?options.find(o=>o.local===local):null;
@@ -75,6 +76,7 @@ export default function EventReminderDialog({event,onClose}){
  const active=saved?.state==="active";
  const customBefore=useRef(null);
  const showCustom=()=>{
+   interacted.current=true;
    customBefore.current={date,time,repeat};
    const preset=options.find(o=>o.id===selected);
    if(preset?.local){setDate(preset.local.slice(0,10));setTime(preset.local.slice(11));setRepeat("once");}
@@ -84,6 +86,7 @@ export default function EventReminderDialog({event,onClose}){
  const chosen=options.find(o=>o.id===selected);
  const canSave=customOpen||selected==="custom"||Boolean(chosen?.local&&chosen.local>cairoDateTime());
  async function change(method){
+  if(loading||busy)return;
   const custom=customOpen||selected==="custom";
   const local=custom?`${date}T${time}`:chosen?.local;
   if(method==="POST"&&(!local||local<=cairoDateTime())){setError("Choose a future date and time.");return;}
@@ -99,7 +102,7 @@ export default function EventReminderDialog({event,onClose}){
     {customOpen&&<button type="button" className="reminder-presets-back" aria-label="Back to options" disabled={busy} onClick={leaveCustom}><EventIcon name="chevron-left"/></button>}
     <button type="button" aria-label="Close reminder" disabled={busy} onClick={onClose}><EventIcon name="x"/></button>
    </header>
-   {loading?<div className="reminder-v2-loading" role="status">Loading…</div>:<form onSubmit={e=>{e.preventDefault();change("POST");}}>
+   {<form onSubmit={e=>{e.preventDefault();change("POST");}}>
     {customOpen&&picker==="date"?<CalendarPicker value={date} min={today} onChange={setDate} onBack={()=>setPicker(null)}/>:customOpen&&picker==="time"?<TimePicker value={time} onChange={setTime} onBack={()=>setPicker(null)}/>:<>
      {customOpen?<>
       <div className="reminder-v2-fields">
@@ -112,7 +115,7 @@ export default function EventReminderDialog({event,onClose}){
       </div>
       <fieldset className="reminder-v2-settings"><legend>Repeat</legend><div className="reminder-v2-repeat">{repeats.map(([v,label])=><button key={v} type="button" disabled={busy} aria-pressed={repeat===v} onClick={()=>setRepeat(v)}>{label}</button>)}</div></fieldset>
      </>:<>
-      <div className="reminder-presets-list" role="group" aria-label="Reminder times">{options.map(o=><button key={o.id} type="button" className="reminder-presets-row" aria-pressed={selected===o.id} disabled={busy||!o.local||o.local<=cairoDateTime()} onClick={()=>{setSelected(o.id);setError("");}}>
+      <div className="reminder-presets-list" role="group" aria-label="Reminder times">{options.map(o=><button key={o.id} type="button" className="reminder-presets-row" aria-pressed={selected===o.id} disabled={busy||!o.local||o.local<=cairoDateTime()} onClick={()=>{interacted.current=true;setSelected(o.id);setError("");}}>
        <span>{o.label}</span><span className="reminder-presets-check" aria-hidden="true">{selected===o.id&&<EventIcon name="check"/>}</span>
       </button>)}</div>
       <button type="button" className="reminder-presets-custom" disabled={busy} onClick={showCustom}>
@@ -121,7 +124,7 @@ export default function EventReminderDialog({event,onClose}){
      </>}
      {hasEmail===false&&<p className="reminder-v2-error" role="alert">Add your email in Profile Settings.</p>}
      {error&&<p className="reminder-v2-error" role="alert">{error}</p>}
-     <div className="reminder-v2-actions"><button type="button" disabled={busy} onClick={customOpen?leaveCustom:active?()=>change("DELETE"):onClose}>{customOpen?"Back":active?"Remove":"Cancel"}</button><button type="submit" disabled={busy||hasEmail!==true||!canSave}>{busy?"Saving…":active?"Save changes":"Set reminder"}</button></div>
+     <div className="reminder-v2-actions"><button type="button" disabled={busy} onClick={customOpen?leaveCustom:active?()=>change("DELETE"):onClose}>{customOpen?"Back":active?"Remove":"Cancel"}</button><button type="submit" disabled={busy||loading||hasEmail!==true||!canSave}>{busy?"Saving…":active?"Save changes":"Set reminder"}</button></div>
     </>}
    </form>}
   </div>
