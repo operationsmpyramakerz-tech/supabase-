@@ -395,7 +395,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
               </div>
             </EventWeekSwipe>
           </section>
-          {canCreatePending || canCreateConfirmed ? <EventsAddDock onCreate={openNewEvent} singleActionLabel="Add Event" /> : null}
+          {canCreatePending || canCreateConfirmed ? <EventsAddDock onCreate={openNewEvent} singleActionLabel="Add Event" dockOnly /> : null}
         </aside>
         <section className="agenda-list event-month-list" aria-label="Event agenda">
           <ConnectedOrderStatusTabs tabs={tabs} active={activeList} onChange={changeList} label="Event history" panelId="eventsAgendaRows" fill />

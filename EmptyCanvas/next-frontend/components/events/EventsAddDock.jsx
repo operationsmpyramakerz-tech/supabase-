@@ -6,7 +6,7 @@ import EventIcon from "./EventIcon";
 
 // Keep the existing authorized navigation list intact. The separate creation
 // rail is a portal into the real dock, mounted by the authorized page.
-export default function EventsAddDock({ onCreate, canConfirm, canCreatePending = true, memberOptions, componentOptions, singleActionLabel, actionOptions, actionLabel = "Add", actionPresentation = "list" }) {
+export default function EventsAddDock({ onCreate, canConfirm, canCreatePending = true, memberOptions, componentOptions, singleActionLabel, actionOptions, actionLabel = "Add", actionPresentation = "list", dockOnly = false }) {
   const isAction = Array.isArray(actionOptions);
   const isCircularAction = isAction && actionPresentation === "circles";
   const isComponent = Array.isArray(componentOptions);
@@ -149,7 +149,10 @@ export default function EventsAddDock({ onCreate, canConfirm, canCreatePending =
     </div>
   );
 
-  if (!host && isCircularAction && !showCircularFallback) return null;
+  // Calendar creation lives exclusively in the sidebar. The dock host is
+  // discovered after hydration; rendering an inline fallback in that interval
+  // flashes the obsolete orange button on the page.
+  if (!host && (dockOnly || (isCircularAction && !showCircularFallback))) return null;
   if (!host) return (
     <div className="events-add-inline" ref={rail}>
       <button type="button" className="agenda-add" ref={trigger} aria-expanded={singleActionLabel ? undefined : open}
