@@ -24,36 +24,53 @@ function CalendarPicker({value,min,onChange,onBack}){
 
 function TimePicker({value,onChange,onBack}){
  const [h,m]=value.split(":").map(Number);const hour=h%12||12;const pm=h>=12;
- const [expanded,setExpanded]=useState(null);
- const optionsRef=useRef(null),hourRef=useRef(null),minuteRef=useRef(null);
+ const [part,setPart]=useState("hour");
+ const pointer=useRef(null);
  const update=(val,minute,period)=>onChange(pad(val%12+(period?12:0))+":"+pad(minute));
- const isHour=expanded==="hour";
- const numbers=isHour?Array.from({length:12},(_,i)=>i+1):Array.from({length:60},(_,i)=>i);
- const current=isHour?hour:m;
- useEffect(()=>{
-   if(!expanded)return;
-   const grid=optionsRef.current,active=grid?.querySelector('[aria-pressed="true"]');
-   if(grid&&active)grid.scrollTop=Math.max(0,active.offsetTop-(grid.clientHeight-active.offsetHeight)/2);
- },[expanded]);
- function choose(n){
-   if(isHour)update(n,m,pm);else update(hour,n,pm);
-   setExpanded(null);
-   (isHour?hourRef:minuteRef).current?.focus({preventScroll:true});
+ const isHour=part==="hour";
+ const angle=isHour?hour*30:m*6;
+ function choose(i){
+   if(isHour){update(i||12,m,pm);setPart("minute");}
+   else update(hour,i*5,pm);
  }
- return <div className="reminder-v2-clock" onKeyDown={e=>{if(e.key==="Escape"&&expanded){e.preventDefault();e.stopPropagation();setExpanded(null);(isHour?hourRef:minuteRef).current?.focus({preventScroll:true});}}}>
+ function moveMinute(delta){update(hour,(m+delta+60)%60,pm);}
+ function readDial(e){
+   const rect=e.currentTarget.getBoundingClientRect();
+   const x=e.clientX-(rect.left+rect.width/2),y=e.clientY-(rect.top+rect.height/2);
+   if(Math.hypot(x,y)<rect.width*.15)return false;
+   const rad=(Math.atan2(x,-y)+Math.PI*2)%(Math.PI*2);
+   if(isHour)update(Math.round(rad/(Math.PI/6))%12||12,m,pm);
+   else update(hour,Math.round(rad/(Math.PI/30))%60,pm);
+   return true;
+ }
+ function startDial(e){
+   if(e.target.closest("button")||!readDial(e))return;
+   e.preventDefault();pointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);
+ }
+ function endDial(e){
+   if(pointer.current!==e.pointerId)return;
+   readDial(e);pointer.current=null;
+   if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+   if(isHour)setPart("minute");
+ }
+ return <div className="reminder-v2-clock reminder-analog-picker">
    <div className="reminder-v2-picker-title"><button type="button" aria-label="Back to reminder" onClick={onBack}><EventIcon name="chevron-left"/></button><strong>Choose time</strong><button type="button" aria-label="Confirm time" onClick={onBack}><EventIcon name="check"/></button></div>
    <div className="reminder-v2-clock-face reminder-clock-modern">
-    <div className="reminder-clock-field"><span>Hour</span><button ref={hourRef} type="button" aria-label="Hour" aria-expanded={expanded==="hour"} aria-controls={expanded==="hour"?"reminder-clock-options":undefined} className="reminder-clock-trigger" onClick={()=>setExpanded(x=>x==="hour"?null:"hour")}><strong>{pad(hour)}</strong><EventIcon name="chevron-down"/></button></div>
+    <div className="reminder-clock-field"><span>Hour</span><button type="button" aria-label="Hour" aria-pressed={isHour} className="reminder-clock-trigger" onClick={()=>setPart("hour")}><strong>{pad(hour)}</strong></button></div>
     <b aria-hidden="true">:</b>
-    <div className="reminder-clock-field"><span>Minute</span><button ref={minuteRef} type="button" aria-label="Minute" aria-expanded={expanded==="minute"} aria-controls={expanded==="minute"?"reminder-clock-options":undefined} className="reminder-clock-trigger" onClick={()=>setExpanded(x=>x==="minute"?null:"minute")}><strong>{pad(m)}</strong><EventIcon name="chevron-down"/></button></div>
+    <div className="reminder-clock-field"><span>Minute</span><button type="button" aria-label="Minute" aria-pressed={!isHour} className="reminder-clock-trigger" onClick={()=>setPart("minute")}><strong>{pad(m)}</strong></button></div>
     <div className="reminder-v2-period">{[false,true].map(p=><button type="button" key={String(p)} aria-pressed={p===pm} onClick={()=>update(hour,m,p)}>{p?"PM":"AM"}</button>)}</div>
    </div>
-   {expanded&&<div className="reminder-clock-options-panel">
-     <div className="reminder-clock-options-heading"><strong>{isHour?"Hour":"Minute"}</strong><button type="button" aria-label="Close time choices" onClick={()=>setExpanded(null)}><EventIcon name="x"/></button></div>
-     <div id="reminder-clock-options" role="group" aria-label={isHour?"Select hour":"Select minute"} ref={optionsRef} className={`reminder-clock-options ${isHour?"hour-options":"minute-options"}`}>
-      {numbers.map(n=><button type="button" key={n} aria-label={`Select ${isHour?"hour":"minute"} ${pad(n)}`} aria-pressed={current===n} onClick={()=>choose(n)}>{pad(n)}</button>)}
-     </div>
-   </div>}
+   <div className="reminder-analog-dial" role="group" aria-label={isHour?"Select hour":"Select minute"} onPointerDown={startDial} onPointerMove={e=>{if(pointer.current===e.pointerId)readDial(e);}} onPointerUp={endDial} onPointerCancel={()=>{pointer.current=null;}}>
+    <span className="reminder-analog-hand" aria-hidden="true" style={{transform:`rotate(${angle}deg)`}}><i/></span>
+    <span className="reminder-analog-hub" aria-hidden="true"/>
+    {Array.from({length:12},(_,i)=>{
+      const rad=i*Math.PI/6,number=isHour?(i||12):i*5,active=isHour?hour===number:m===number;
+      return <button key={i} type="button" className="reminder-analog-mark" aria-label={`Select ${isHour?"hour":"minute"} ${pad(number)}`} aria-pressed={active}
+        style={{left:`${50+38.5*Math.sin(rad)}%`,top:`${50-38.5*Math.cos(rad)}%`}} onClick={()=>choose(i)}>{isHour?number:pad(number)}</button>;
+    })}
+   </div>
+   {!isHour&&<div className="reminder-analog-fine" role="group" aria-label="Adjust exact minute"><button type="button" aria-label="Subtract one minute" onClick={()=>moveMinute(-1)}>−</button><strong aria-live="polite">{pad(m)} min</strong><button type="button" aria-label="Add one minute" onClick={()=>moveMinute(1)}>+</button></div>}
  </div>;
 }
 

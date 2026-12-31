@@ -582,18 +582,18 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-deta
 .reminder-clock-trigger{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:55px;min-width:0;background:#f0f2f5;color:#171b23;border:1px solid #dce0e6;border-radius:14px;padding:7px 16px 7px 4px;font:inherit;}
 .reminder-clock-trigger strong{font-size:1.7rem;line-height:1;font-variant-numeric:tabular-nums;}
 .reminder-clock-trigger svg{position:absolute;right:7px;width:13px;height:13px;color:#6e7784;}
-.reminder-clock-trigger[aria-expanded="true"]{background:#fff4e9;border:1.5px solid #e86213;color:#bc4d09;}
-.reminder-clock-trigger[aria-expanded="true"] svg{transform:rotate(180deg);color:#bc4d09;}
+ .reminder-clock-trigger[aria-pressed="true"]{background:#fff4e9;border:1.5px solid #e86213;color:#bc4d09;}
 .reminder-clock-modern>b{padding-bottom:15px;}
 .reminder-clock-modern .reminder-v2-period{align-self:end;}
-.reminder-clock-options-panel{margin-top:10px;padding:10px;border-radius:15px;border:1px solid #e4e7eb;background:#f7f8fa;}
-.reminder-clock-options-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;padding-inline:2px;font-size:.80rem;}
-.reminder-clock-options-heading button{display:grid;place-items:center;background:transparent;color:#717b88;border:0;border-radius:8px;padding:4px;width:28px;height:28px;}
-.reminder-clock-options-heading svg{width:17px;height:17px;}
-.reminder-clock-options{position:relative;display:grid;gap:5px;max-height:min(232px,30dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:1px;}
-.reminder-clock-options.hour-options{grid-template-columns:repeat(4,minmax(0,1fr));}
-.reminder-clock-options.minute-options{grid-template-columns:repeat(6,minmax(0,1fr));}
-.reminder-clock-options button{display:grid;place-items:center;background:#fff;color:#232934;border:1px solid #e4e7eb;border-radius:10px;min-width:0;min-height:42px;padding:4px 0;font:inherit;font-size:.86rem;font-weight:650;font-variant-numeric:tabular-nums;}
-.reminder-clock-options button[aria-pressed="true"]{background:#e86213;color:white;border-color:#e86213;}
-.reminder-clock-options button:focus-visible,.reminder-clock-trigger:focus-visible{outline:2px solid #e86213;outline-offset:1px;}
-@media(max-width:370px){.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-details-tools span{font-size:.66rem}.reminder-clock-options{gap:4px}}
+.reminder-analog-picker .reminder-clock-trigger{padding:7px 4px;}
+.reminder-analog-dial{position:relative;width:min(100%,244px,40dvh);aspect-ratio:1;margin:13px auto 3px;border:1px solid #e0e3e8;border-radius:50%;background:#f1f3f5;touch-action:none;user-select:none;}
+.reminder-analog-hand{position:absolute;width:2px;height:38.5%;left:calc(50% - 1px);bottom:50%;background:#e86213;border-radius:4px;transform-origin:50% 100%;pointer-events:none;}
+.reminder-analog-hand i{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);width:12px;height:12px;background:#e86213;border-radius:50%;}
+.reminder-analog-hub{position:absolute;width:9px;height:9px;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:#e86213;pointer-events:none;}
+.reminder-analog-mark{display:grid;place-items:center;position:absolute;transform:translate(-50%,-50%);width:37px;height:37px;min-width:0;padding:0;border:0;border-radius:50%;background:transparent;color:#222936;font:inherit;font-size:.9rem;font-weight:650;font-variant-numeric:tabular-nums;cursor:pointer;}
+.reminder-analog-mark[aria-pressed="true"]{background:#e86213!important;color:#fff!important;font-weight:750;z-index:1;}
+.reminder-analog-mark:focus-visible,.reminder-clock-trigger:focus-visible{outline:2px solid #e86213;outline-offset:2px;}
+.reminder-analog-fine{margin:12px auto 0;display:flex;align-items:center;justify-content:center;gap:18px;}
+.reminder-analog-fine button{display:grid;place-items:center;background:#f0f2f5;color:#171b23;border:1px solid #dce0e6;border-radius:12px;width:38px;height:38px;font:inherit;font-size:1.2rem;font-weight:650;}
+.reminder-analog-fine strong{min-width:65px;text-align:center;font-size:.83rem;color:#414b59;font-variant-numeric:tabular-nums;}
+@media(max-width:370px){.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-details-tools span{font-size:.66rem}.reminder-analog-mark{width:34px;height:34px}}
