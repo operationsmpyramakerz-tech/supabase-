@@ -464,3 +464,39 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-deta
 #event-date-jump .event-month-sheet-day > .event-month-number[data-event-frame] {
   --event-frame-edges: #f97316;
 }
+
+/* Personal reminders: compact fourth footer action and native modal focus trap. */
+.event-detail-sheet-buttons .event-details-tools:has(button[title="Reminder"]) { gap:0; padding-inline-end:5px; border-inline-end:1px solid var(--ed-border); }
+.event-detail-sheet-buttons .event-details-tools:has(button[title="Reminder"]) :is(a,button){width:48px;min-width:0;}
+.event-detail-sheet-buttons:has(button[title="Reminder"]) .event-detail-sheet-update {padding-inline:8px;gap:5px;font-size:clamp(.75rem,3.4vw,.95rem);white-space:nowrap;}
+.event-detail-sheet-buttons:has(button[title="Reminder"]) .event-status-picker-anchor {min-width:0;flex:1;}
+@media(max-width:380px){.event-detail-sheet-buttons .event-details-tools:has(button[title="Reminder"]) :is(a,button){width:43px;}.event-detail-sheet-buttons .event-details-tools:has(button[title="Reminder"]) span{font-size:.61rem;}}
+.event-reminder-dialog {box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;padding:0;border:0;border-radius:28px 28px 0 0;width:min(100%,540px);max-width:100%;max-height:calc(100dvh - 20px);overflow:auto;background:#f3f4f6;color:#151923;box-shadow:0 -30px 80px #0003;}
+.event-reminder-dialog::backdrop {background:#11182766;backdrop-filter:blur(5px);}
+.event-reminder-panel {padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));}
+.event-reminder-panel header {display:flex;align-items:center;gap:12px;margin-bottom:20px;}
+.event-reminder-panel header h2{margin:0 0 3px;font-size:1.23rem;line-height:1.2}
+.event-reminder-panel header div{min-width:0;color:#68717e;font-size:.78rem;overflow-wrap:anywhere}
+.event-reminder-panel header h2{color:#151923}
+.event-reminder-panel header button{margin-inline-start:auto;background:transparent;border:0;padding:10px;color:#646c79}
+.event-reminder-panel svg{width:23px;height:23px;flex-shrink:0}
+.event-reminder-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;background:#141414;color:white;flex:none}
+.event-reminder-panel form{display:grid;gap:14px}
+.event-reminder-datetime{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.event-reminder-datetime label{display:grid;gap:6px;font-size:.8rem;font-weight:650;min-width:0}
+.event-reminder-datetime input{background:#fff;color:#151923;border:1px solid #c8cdd4;border-radius:13px;padding:10px 8px;font:inherit;box-sizing:border-box;min-width:0;width:100%;min-height:46px}
+.event-reminder-panel fieldset{border:0;padding:0;margin:0;min-width:0}
+.event-reminder-panel legend{font-size:.8rem;font-weight:650;margin-bottom:7px}
+.event-reminder-repeats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.event-reminder-repeats button{border:1px solid #d2d6dc;border-radius:13px;background:white;color:#151923;font:inherit;font-size:.85rem;font-weight:650;padding:12px 5px}
+.event-reminder-repeats button[aria-pressed="true"]{background:#151923;color:white;border-color:#151923}
+.event-reminder-current,.event-reminder-channel{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d9dce2;border-radius:15px;padding:12px;color:#151923}
+.event-reminder-current>svg,.event-reminder-channel>svg:first-child{color:#e86213}
+.event-reminder-current div,.event-reminder-channel div{display:grid;gap:3px;flex:1;font-size:.85rem}
+.event-reminder-current span,.event-reminder-channel span{font-size:.75rem;color:#69717d}
+.event-reminder-channel>svg:last-child{width:16px;color:#69717d}
+.event-reminder-actions{display:grid;grid-template-columns:1fr 1.55fr;gap:10px}
+.event-reminder-actions button{border:1px solid #ccd0d5;border-radius:14px;background:white;color:#151923;min-height:48px;font:inherit;font-weight:700}
+.event-reminder-actions button[type="submit"]{background:#e86213;color:white;border-color:#e86213}
+.event-reminder-panel button:disabled{opacity:.5}
+.event-reminder-error{margin:0;color:#b91c1c;font-size:.85rem}

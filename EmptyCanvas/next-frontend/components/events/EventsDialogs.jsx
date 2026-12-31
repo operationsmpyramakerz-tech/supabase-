@@ -7,6 +7,7 @@ import { ArchiveConfirmDialog, DeleteConfirmDialog } from "../shared/SystemDelet
 import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { formatEventDateTime, formatEventDateRange, formatEventSummarySchedule } from "../../lib/event-time-display.cjs";
 import EventHistoryDialog from "./EventHistoryDialog";
+import EventReminderDialog from "./EventReminderDialog";
 import { HistoryIcon } from "../orders/OrderHistoryTimeline";
 import EventStationMembers, {useStationMembers} from "./EventStationMembers";
 import EventStationPlanner from "./EventStationPlanner";
@@ -227,6 +228,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   const detailScroll = useRef(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [reminderOpen, setReminderOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const actionsRef = useRef(null);
   const actionsButton = useRef(null);
@@ -239,7 +241,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   useEffect(() => {
     if (!calendarMode) return;
     const dismiss = e => {
-      if (historyOpen || busy || document.querySelector("dialog[data-event-staffing-sheet][open]")) return;
+      if (historyOpen || reminderOpen || busy || document.querySelector("dialog[data-event-staffing-sheet][open]")) return;
       if (e.key === "Tab" && statusOpen && statusAnchor.current) {
         const controls = [...statusAnchor.current.querySelectorAll("button:not(:disabled)")];
         if (!controls.length) return;
@@ -268,7 +270,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
       document.removeEventListener("keydown", dismiss);
       document.removeEventListener("pointerdown", outside);
     };
-  }, [calendarMode, historyOpen, actionsOpen, statusOpen, busy, onClose]);
+  }, [calendarMode, historyOpen, reminderOpen, actionsOpen, statusOpen, busy, onClose]);
   const [viewportStyle, setViewportStyle] = useState(null);
   useEffect(() => {
     if (!calendarMode) return;
@@ -379,7 +381,8 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
     if (choice.value === "cancelled") onRequestAction("cancel");
     else onUpdateStatus?.(choice.value);
   };
-  const hasFooterButtons = canExport || canShowHistory || canUpdateStatus;
+  const canShowReminder = calendarMode && !event.isArchived;
+  const hasFooterButtons = canExport || canShowHistory || canShowReminder || canUpdateStatus;
   const statusLabel = calendarMode ? eventExecutionLabel(event.status) : eventConfirmationLabel(event.status);
   const statusTone = status === "submitted" ? "pending" : status;
   const content = (
@@ -510,9 +513,10 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
             <button type="button" aria-label="Dismiss error" onClick={onDismissStatusError}><EventIcon name="x" /></button>
           </div>}
           {hasFooterButtons && <div className="event-detail-sheet-buttons" role="group" aria-label="Event tools">
-            {(canExport || canShowHistory) && <div className="event-details-tools" inert={statusPickerOpen || undefined}>
+            {(canExport || canShowHistory || canShowReminder) && <div className="event-details-tools" inert={statusPickerOpen || undefined}>
               {canExport && <a aria-label="Download PDF" title="Download PDF" href={`/next/api/events/pdf-direct?id=${encodeURIComponent(event.id)}`} target="_blank" rel="noreferrer"><EventIcon name="download"/><span>PDF</span></a>}
               {canShowHistory && <button type="button" aria-label="Event history" title="History" aria-haspopup="dialog" disabled={busy} onClick={() => {setActionsOpen(false);setStatusOpen(false);setHistoryOpen(true);}}><HistoryIcon/><span>History</span></button>}
+              {canShowReminder && <button type="button" aria-label="Personal reminder" title="Reminder" aria-haspopup="dialog" disabled={busy} onClick={() => {setActionsOpen(false);setStatusOpen(false);setReminderOpen(true);}}><EventIcon name="bell"/><span>Reminder</span></button>}
             </div>}
             {canUpdateStatus && <div className="event-status-picker-anchor" ref={statusAnchor}>
               {statusPickerOpen && <div className="event-detail-status-picker" id="event-execution-status-options" role="group" aria-label="Update event status">
@@ -529,12 +533,13 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
               <button ref={statusButton} type="button" className="event-detail-sheet-update" disabled={busy} aria-expanded={statusPickerOpen}
                 aria-controls={statusPickerOpen ? "event-execution-status-options" : undefined}
                 onClick={() => {setActionsOpen(false); if (statusPickerOpen) closeStatusMenu(); else setStatusOpen(true);}}>
-                <EventIcon name="refresh-cw"/><span>Update Status</span>{statusPickerOpen && <span className="event-status-picker-trigger-close" aria-hidden="true"><EventIcon name="x"/></span>}
+                <EventIcon name="status-update"/><span>Update Status</span>{statusPickerOpen && <span className="event-status-picker-trigger-close" aria-hidden="true"><EventIcon name="x"/></span>}
               </button>
             </div>}
           </div>}
         </footer>}
         {statusPickerOpen && <div className="event-status-picker-backdrop" aria-hidden="true" onClick={closeStatusMenu}/>}
+        {canShowReminder && reminderOpen && <EventReminderDialog event={event} onClose={()=>setReminderOpen(false)}/>}
         {calendarMode && canShowHistory && historyOpen && <EventHistoryDialog event={event} sheetViewport={viewportStyle} onClose={() => setHistoryOpen(false)} />}
       </section>
     </div>
