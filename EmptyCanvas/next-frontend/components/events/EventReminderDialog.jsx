@@ -24,16 +24,36 @@ function CalendarPicker({value,min,onChange,onBack}){
 
 function TimePicker({value,onChange,onBack}){
  const [h,m]=value.split(":").map(Number);const hour=h%12||12;const pm=h>=12;
+ const [expanded,setExpanded]=useState(null);
+ const optionsRef=useRef(null),hourRef=useRef(null),minuteRef=useRef(null);
  const update=(val,minute,period)=>onChange(pad(val%12+(period?12:0))+":"+pad(minute));
- return <div className="reminder-v2-clock">
+ const isHour=expanded==="hour";
+ const numbers=isHour?Array.from({length:12},(_,i)=>i+1):Array.from({length:60},(_,i)=>i);
+ const current=isHour?hour:m;
+ useEffect(()=>{
+   if(!expanded)return;
+   const grid=optionsRef.current,active=grid?.querySelector('[aria-pressed="true"]');
+   if(grid&&active)grid.scrollTop=Math.max(0,active.offsetTop-(grid.clientHeight-active.offsetHeight)/2);
+ },[expanded]);
+ function choose(n){
+   if(isHour)update(n,m,pm);else update(hour,n,pm);
+   setExpanded(null);
+   (isHour?hourRef:minuteRef).current?.focus({preventScroll:true});
+ }
+ return <div className="reminder-v2-clock" onKeyDown={e=>{if(e.key==="Escape"&&expanded){e.preventDefault();e.stopPropagation();setExpanded(null);(isHour?hourRef:minuteRef).current?.focus({preventScroll:true});}}}>
    <div className="reminder-v2-picker-title"><button type="button" aria-label="Back to reminder" onClick={onBack}><EventIcon name="chevron-left"/></button><strong>Choose time</strong><button type="button" aria-label="Confirm time" onClick={onBack}><EventIcon name="check"/></button></div>
-   <div className="reminder-v2-clock-face">
-    <label><span>Hour</span><select aria-label="Hour" value={hour} onChange={e=>update(+e.target.value,m,pm)}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{pad(i+1)}</option>)}</select></label>
-    <b>:</b>
-    <label><span>Minute</span><select aria-label="Minute" value={m} onChange={e=>update(hour,+e.target.value,pm)}>{Array.from({length:60},(_,i)=><option key={i} value={i}>{pad(i)}</option>)}</select></label>
+   <div className="reminder-v2-clock-face reminder-clock-modern">
+    <div className="reminder-clock-field"><span>Hour</span><button ref={hourRef} type="button" aria-label="Hour" aria-expanded={expanded==="hour"} aria-controls={expanded==="hour"?"reminder-clock-options":undefined} className="reminder-clock-trigger" onClick={()=>setExpanded(x=>x==="hour"?null:"hour")}><strong>{pad(hour)}</strong><EventIcon name="chevron-down"/></button></div>
+    <b aria-hidden="true">:</b>
+    <div className="reminder-clock-field"><span>Minute</span><button ref={minuteRef} type="button" aria-label="Minute" aria-expanded={expanded==="minute"} aria-controls={expanded==="minute"?"reminder-clock-options":undefined} className="reminder-clock-trigger" onClick={()=>setExpanded(x=>x==="minute"?null:"minute")}><strong>{pad(m)}</strong><EventIcon name="chevron-down"/></button></div>
     <div className="reminder-v2-period">{[false,true].map(p=><button type="button" key={String(p)} aria-pressed={p===pm} onClick={()=>update(hour,m,p)}>{p?"PM":"AM"}</button>)}</div>
    </div>
-
+   {expanded&&<div className="reminder-clock-options-panel">
+     <div className="reminder-clock-options-heading"><strong>{isHour?"Hour":"Minute"}</strong><button type="button" aria-label="Close time choices" onClick={()=>setExpanded(null)}><EventIcon name="x"/></button></div>
+     <div id="reminder-clock-options" role="group" aria-label={isHour?"Select hour":"Select minute"} ref={optionsRef} className={`reminder-clock-options ${isHour?"hour-options":"minute-options"}`}>
+      {numbers.map(n=><button type="button" key={n} aria-label={`Select ${isHour?"hour":"minute"} ${pad(n)}`} aria-pressed={current===n} onClick={()=>choose(n)}>{pad(n)}</button>)}
+     </div>
+   </div>}
  </div>;
 }
 

@@ -564,3 +564,36 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-deta
 .reminder-presets-custom>span{display:grid;gap:4px}
 .reminder-presets-custom small{font-size:.75rem;font-weight:500;color:#69717d}
 .reminder-presets-custom>svg{width:17px;height:17px;color:#8992a0}
+
+/* Keep three Event tools comfortably spaced beside a compact update button. */
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)):has(.event-status-picker-anchor) {gap:8px;}
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)):has(.event-status-picker-anchor) .event-details-tools{flex:1 1 0;min-width:0;gap:3px;padding-inline-end:7px;}
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)):has(.event-status-picker-anchor) .event-details-tools :is(a,button){flex:1 1 0;width:auto;min-width:0;}
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-details-tools span{font-size:.69rem;white-space:nowrap;}
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-status-picker-anchor{flex:0 0 42%;min-width:0;}
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-detail-sheet-update{font-size:clamp(.76rem,3.2vw,.88rem);gap:5px;padding:8px!important;}
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-detail-sheet-update>svg{width:17px;height:17px;}
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-status-picker-trigger-close svg{width:14px;height:14px;}
+.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-detail-status-picker{inset-inline-start:auto;inset-inline-end:0;width:min(210px,calc(100vw - 36px));}
+/* Native Android selects obscure the screen. Keep the number choices within the same sheet. */
+.reminder-clock-modern{align-items:end;gap:7px;padding:5px 0 8px;}
+.reminder-clock-field{display:grid;gap:7px;text-align:center;min-width:0;flex:1;}
+.reminder-clock-field>span{font-size:.74rem;font-weight:600;color:#657080;}
+.reminder-clock-trigger{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:55px;min-width:0;background:#f0f2f5;color:#171b23;border:1px solid #dce0e6;border-radius:14px;padding:7px 16px 7px 4px;font:inherit;}
+.reminder-clock-trigger strong{font-size:1.7rem;line-height:1;font-variant-numeric:tabular-nums;}
+.reminder-clock-trigger svg{position:absolute;right:7px;width:13px;height:13px;color:#6e7784;}
+.reminder-clock-trigger[aria-expanded="true"]{background:#fff4e9;border:1.5px solid #e86213;color:#bc4d09;}
+.reminder-clock-trigger[aria-expanded="true"] svg{transform:rotate(180deg);color:#bc4d09;}
+.reminder-clock-modern>b{padding-bottom:15px;}
+.reminder-clock-modern .reminder-v2-period{align-self:end;}
+.reminder-clock-options-panel{margin-top:10px;padding:10px;border-radius:15px;border:1px solid #e4e7eb;background:#f7f8fa;}
+.reminder-clock-options-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;padding-inline:2px;font-size:.80rem;}
+.reminder-clock-options-heading button{display:grid;place-items:center;background:transparent;color:#717b88;border:0;border-radius:8px;padding:4px;width:28px;height:28px;}
+.reminder-clock-options-heading svg{width:17px;height:17px;}
+.reminder-clock-options{position:relative;display:grid;gap:5px;max-height:min(232px,30dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:1px;}
+.reminder-clock-options.hour-options{grid-template-columns:repeat(4,minmax(0,1fr));}
+.reminder-clock-options.minute-options{grid-template-columns:repeat(6,minmax(0,1fr));}
+.reminder-clock-options button{display:grid;place-items:center;background:#fff;color:#232934;border:1px solid #e4e7eb;border-radius:10px;min-width:0;min-height:42px;padding:4px 0;font:inherit;font-size:.86rem;font-weight:650;font-variant-numeric:tabular-nums;}
+.reminder-clock-options button[aria-pressed="true"]{background:#e86213;color:white;border-color:#e86213;}
+.reminder-clock-options button:focus-visible,.reminder-clock-trigger:focus-visible{outline:2px solid #e86213;outline-offset:1px;}
+@media(max-width:370px){.event-detail-v2--sheet .event-detail-sheet-buttons:has(.event-details-tools > :nth-child(3)) .event-details-tools span{font-size:.66rem}.reminder-clock-options{gap:4px}}

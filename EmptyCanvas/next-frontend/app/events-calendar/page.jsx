@@ -44,7 +44,7 @@ export default async function EventsCalendarPage() {
   const events = (Array.isArray(pageData.events) ? pageData.events : []).map(event => ({ ...event, ...requestDetails.get(event.id) }));
 
   return (
-    <AppShell account={pageData.account} title="Events" eyebrow="Event execution schedule" activePath="/next/events-calendar" bodyClass="events-page events-calendar-page" pageStyles={["/next/css/events.css?v=event-status-picker-anchor-v2-clock12-20261228", "/next/css/events-add-dock-v1.css?v=3", "/next/css/events-desktop-parity-v1.css?v=1", "/next/css/events-month-calendar-v1.css?v=personal-event-reminder-presets-20261231", "/next/css/event-staffing-v1.css?v=station-project-picker-v9", "/next/css/event-request-wizard.css?v=event-inline-other-20261227", "/next/css/event-details-redesign-v1.css?v=20261230-staffing-connected-tabs"]}>
+    <AppShell account={pageData.account} title="Events" eyebrow="Event execution schedule" activePath="/next/events-calendar" bodyClass="events-page events-calendar-page" pageStyles={["/next/css/events.css?v=event-status-picker-anchor-v2-clock12-20261228", "/next/css/events-add-dock-v1.css?v=3", "/next/css/events-desktop-parity-v1.css?v=1", "/next/css/events-month-calendar-v1.css?v=personal-event-reminder-clock-20261231", "/next/css/event-staffing-v1.css?v=station-project-picker-v9", "/next/css/event-request-wizard.css?v=event-inline-other-20261227", "/next/css/event-details-redesign-v1.css?v=20261230-staffing-connected-tabs"]}>
       <EventsCalendarClient
         account={pageData.account}
         initialEvents={events}
