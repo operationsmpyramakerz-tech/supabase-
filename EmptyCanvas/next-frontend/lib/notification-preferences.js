@@ -1,11 +1,13 @@
 import "server-only";
 
 import { select, supabaseRequest } from "./supabase-rest";
+import { defaultNotificationPreferences } from "./notification-preference-defaults.mjs";
+export { defaultNotificationPreferences } from "./notification-preference-defaults.mjs";
 
 // These are defaults, not enforced policies. Every member can disable every channel.
 export const NOTIFICATION_CATEGORIES = [
   { id: "orders", label: "Orders", detail: "Requests, approvals and shipping" },
-  { id: "sla", label: "SLA alerts", detail: "Opt-in deadline warnings and overdue reminders" },
+  { id: "sla", label: "SLA alerts", detail: "Deadline warnings and overdue reminders" },
   { id: "tasks", label: "Tasks", detail: "Assignments, changes and deadlines" },
   { id: "maintenance", label: "Maintenance", detail: "Technician assignments and work logs" },
   { id: "events", label: "Events", detail: "Team and event updates" },
@@ -16,27 +18,6 @@ export const NOTIFICATION_CATEGORIES = [
 ];
 
 const CHANNELS = ["in_app", "push", "email"];
-const DEFAULT_CHANNELS = {
-  orders: { in_app: true, push: true, email: false },
-  sla: { in_app: false, push: false, email: false },
-  tasks: { in_app: true, push: true, email: true },
-  maintenance: { in_app: true, push: true, email: true },
-  events: { in_app: true, push: true, email: false },
-  expenses: { in_app: true, push: false, email: false },
-  stock: { in_app: true, push: false, email: false },
-  system: { in_app: true, push: true, email: true },
-  other: { in_app: true, push: false, email: false },
-};
-
-export function defaultNotificationPreferences() {
-  return {
-    channels: structuredClone(DEFAULT_CHANNELS),
-    sla_alerts: { warning: true, overdue: true, follow_up: false, share_escalation: false, receive_escalation: false },
-    digest: "daily",
-    quiet_hours: { enabled: false, start: "21:00", end: "08:00", timezone: "Africa/Cairo" },
-  };
-}
-
 function validTime(value) {
   return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 }

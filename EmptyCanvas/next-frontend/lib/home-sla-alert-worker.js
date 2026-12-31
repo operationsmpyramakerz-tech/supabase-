@@ -3,7 +3,7 @@ import 'server-only';
 import crypto from 'node:crypto';
 import { select, supabaseRequest } from './supabase-rest';
 import { notificationUsers, canSeeAnyPage, saveNotificationForMember } from './notifications-data';
-import { getNotificationPreferences, allowsChannel, isQuietHour } from './notification-preferences';
+import { getNotificationPreferences, normalizeNotificationPreferences, allowsChannel, isQuietHour } from './notification-preferences';
 import { sendPushToMember } from './push-notifications';
 import { sendNotificationEmail } from './notification-email';
 import { planSlaAlerts } from './home-sla-alert-planner.mjs';
@@ -120,7 +120,14 @@ async function enqueueAlerts(now) {
     activeEscalationRoutes(),
   ]);
   if (preferencesRows.length > 1000) return { inspected: 0, queued: 0, deferred: 'preference cap reached' };
-  const userMap = new Map(users.map(u => [u.id, u]));
+  // Preferences may not have a saved row yet. New accounts receive the
+  // same defaults as the profile page, but only active users with relevant
+  // page access are eligible for the SLA scan.
+  const userMap = new Map(users.filter(u => u.active !== false).map(u => [u.id, u]));
+  const participatingUsers = [...userMap.values()].filter(user =>
+    Object.values(PAGE).some(aliases => canSeeAnyPage(user, aliases)));
+  if (participatingUsers.length > 1000) return { inspected: 0, queued: 0, deferred: 'eligible member cap reached' };
+  const rawByMember = new Map(preferencesRows.map(pref => [idOf(pref.user_id), pref.settings]));
   const prefCache = new Map();
   const getPrefs = async (memberId) => {
     if (!prefCache.has(memberId)) prefCache.set(memberId, (await getNotificationPreferences(memberId)).settings);
@@ -133,14 +140,14 @@ async function enqueueAlerts(now) {
     routesByOwner.get(id).push(route);
   }
   let queued = 0, inspected = 0, supervisorCandidates = 0;
-  for (const pref of preferencesRows) {
-    const memberId = idOf(pref.user_id);
-    const raw = pref.settings || {};
-    const hasPersonalChannels = Object.values(raw.channels?.sla || {}).some(v => v === true);
-    const wantsShare = raw.sla_alerts?.share_escalation === true;
+  for (const user of participatingUsers) {
+    const memberId = idOf(user.id);
+    const initial = normalizeNotificationPreferences(rawByMember.get(memberId));
+    const hasPersonalChannels = Object.values(initial.channels.sla || {}).some(v => v === true);
+    const wantsShare = initial.sla_alerts?.share_escalation === true;
     if (!memberId || (!hasPersonalChannels && !wantsShare)) continue;
-    const user = userMap.get(memberId);
-    if (!user || !Object.values(PAGE).some(aliases => canSeeAnyPage(user, aliases))) continue;
+    // Read current preferences again, just as before. Dispatch separately
+    // rechecks consent, source order ownership and the live SLA policy.
     const preferences = await getPrefs(memberId);
     const share = preferences.sla_alerts?.share_escalation === true;
     const ownChannels = Object.values(preferences.channels.sla || {}).some(Boolean);
@@ -197,7 +204,7 @@ async function stillEligible(item, settings) {
   const users = await notificationUsers();
   const recipient = users.find(u => u.id === recipientId);
   const owner = users.find(u => u.id === ownerId);
-  if (!recipient || !owner || !canSeeAnyPage(owner, PAGE[item.workspace] || [])) return false;
+  if (!recipient || !owner || recipient.active === false || owner.active === false || !canSeeAnyPage(owner, PAGE[item.workspace] || [])) return false;
   if (isSupervisor ? !hasSupervisorAccess(recipient, item.workspace) : !canSeeAnyPage(recipient, PAGE[item.workspace] || [])) return false;
   const scopes = (await readOwnOrders(ownerId)).filter(group => group.orderNumber === idOf(item.order_number));
   if (scopes.length !== 1) return false;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { defaultNotificationPreferences } from "../../lib/notification-preference-defaults.mjs";
 
 const CATEGORIES = [
   { id: "orders", label: "Orders", desc: "Approvals, requests and delivery" },
@@ -19,22 +20,7 @@ const CHANNELS = [
   { id: "email", label: "Email" },
 ];
 
-const STARTING_SETTINGS = {
-  channels: {
-    orders: { in_app: true, push: true, email: false },
-    sla: { in_app: false, push: false, email: false },
-    tasks: { in_app: true, push: true, email: true },
-    maintenance: { in_app: true, push: true, email: true },
-    events: { in_app: true, push: true, email: false },
-    expenses: { in_app: true, push: false, email: false },
-    stock: { in_app: true, push: false, email: false },
-    system: { in_app: true, push: true, email: true },
-    other: { in_app: true, push: false, email: false },
-  },
-  sla_alerts: { warning: true, overdue: true, follow_up: false, share_escalation: false, receive_escalation: false },
-  digest: "daily",
-  quiet_hours: { enabled: false, start: "21:00", end: "08:00", timezone: "Africa/Cairo" },
-};
+const STARTING_SETTINGS = defaultNotificationPreferences();
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, {
@@ -131,7 +117,7 @@ export default function NotificationPreferencesPanel() {
           </div>
           <div className="erp-notification-preferences__quiet" role="group" aria-label="SLA alert types" style={{ marginBottom: 16 }}>
             <strong>SLA alert types</strong>
-            <small style={{ display: "block", marginTop: 4 }}>SLA channels above start off. Alerts are sent only for your verified orders and active company SLA policies.</small>
+            <small style={{ display: "block", marginTop: 4 }}>Email is enabled by default. SLA alerts are sent only for your verified orders and active company SLA policies.</small>
             {[
               ["warning", "Approaching the SLA target"],
               ["overdue", "SLA target exceeded"],

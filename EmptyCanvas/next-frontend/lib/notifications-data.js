@@ -277,7 +277,7 @@ export async function notificationUsers() {
     selectAll(teamMembersTable(), {
       limit: 5000,
       order: "id.asc",
-      select: "id,name,department,allowed_pages",
+      select: "id,name,department,allowed_pages,is_active",
       profileName: "notifications.scan.members-compact",
     }).catch(() => selectAll(teamMembersTable(), {
       limit: 5000,
@@ -337,7 +337,7 @@ export async function notificationUsers() {
     const department = text(valueFor(row, ["department", "Department"]));
     const directAllowed = uniqueStrings(valueFor(row, ["allowed_pages", "Allowed Pages", "allowedPages"]));
     const allowedPages = uniqueStrings([...directAllowed, ...(accessByMember.get(id) || [])]);
-    return { id, name, department, allowedPages,
+    return { id, name, department, allowedPages, active: bool(valueFor(row, ["is_active", "active"]), true),
       adminPages: uniqueStrings(adminAccessByMember.get(id) || []) };
   }).filter((user) => user.id);
 }
