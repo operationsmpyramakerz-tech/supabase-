@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
-import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
+import { ArchiveConfirmDialog, DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
 import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { formatEventDateTime, formatEventDateRange, formatEventSummarySchedule } from "../../lib/event-time-display.cjs";
 import EventHistoryDialog from "./EventHistoryDialog";
@@ -558,6 +558,10 @@ export function AuthorizationModal({ authorization, busy, error, onClose, onPass
 
 export function ConfirmationModal({ confirmation, busy, error, onClose, onConfirm }) {
   if (!confirmation) return null;
+  if (confirmation.kind === "archive") return <ArchiveConfirmDialog
+    title={confirmation.title} message={confirmation.message} busy={busy} error={error}
+    onCancel={onClose} onConfirm={onConfirm}
+  />;
   if (confirmation.kind === "delete") return <DeleteConfirmDialog
     title={confirmation.title} message={confirmation.message} busy={busy} error={error}
     onCancel={onClose} onConfirm={onConfirm}

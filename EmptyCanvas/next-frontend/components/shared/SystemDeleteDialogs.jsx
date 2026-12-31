@@ -13,6 +13,16 @@ function WarningIcon() {
   );
 }
 
+function ArchiveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ filter:"none" }}>
+      <rect x="3" y="3.5" width="18" height="4.5" rx="1.2" />
+      <path d="M5 8v11a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8" />
+      <path d="M9.5 12h5" />
+    </svg>
+  );
+}
+
 function useDialogLifecycle({ onCancel, busy }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); return () => setMounted(false); }, []);
@@ -34,14 +44,14 @@ function useDialogLifecycle({ onCancel, busy }) {
   return mounted;
 }
 
-function DialogFrame({ title, message, onCancel, busy, children, actions, labelledBy = "systemDeleteTitle", describedBy = "systemDeleteMessage" }) {
+function DialogFrame({ title, message, onCancel, busy, children, actions, icon = <WarningIcon />, iconStyle, labelledBy = "systemDeleteTitle", describedBy = "systemDeleteMessage" }) {
   const mounted = useDialogLifecycle({ onCancel, busy });
   if (!mounted) return null;
   return createPortal(
     <div className="system-delete-dialog" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel?.(); }}>
       <div className="system-delete-dialog__backdrop" aria-hidden="true" onMouseDown={() => { if (!busy) onCancel?.(); }} />
       <section className="system-delete-dialog__card" role="alertdialog" aria-modal="true" aria-labelledby={labelledBy} aria-describedby={message ? describedBy : undefined} onMouseDown={(event) => event.stopPropagation()}>
-        <div className="system-delete-dialog__icon"><WarningIcon /></div>
+        <div className="system-delete-dialog__icon" style={iconStyle}>{icon}</div>
         <h2 id={labelledBy}>{title || "Delete item"}</h2>
         {message ? <p id={describedBy} className="system-delete-dialog__message">{message}</p> : null}
         {children ? <div className="system-delete-dialog__content">{children}</div> : null}
@@ -77,6 +87,35 @@ export function DeleteConfirmDialog({
       </>}
     >
       {children}
+      {error ? <div className="system-delete-dialog__error" role="alert">{error}</div> : null}
+    </DialogFrame>
+  );
+}
+
+// Reuse the exact system confirmation layout; archive is not a delete.
+export function ArchiveConfirmDialog({
+  title = "Archive item?",
+  message = "This item will move to Archived.",
+  busy = false,
+  error = "",
+  onCancel,
+  onConfirm,
+}) {
+  return (
+    <DialogFrame
+      title={title}
+      message={message}
+      onCancel={onCancel}
+      busy={busy}
+      icon={<ArchiveIcon />}
+      iconStyle={{ color:"#ea580c" }}
+      labelledBy="systemArchiveTitle"
+      describedBy="systemArchiveMessage"
+      actions={<>
+        <button type="button" className="system-delete-dialog__button system-delete-dialog__button--cancel" onClick={onCancel} disabled={busy}>No, keep it.</button>
+        <button type="button" className="system-delete-dialog__button system-delete-dialog__button--confirm" style={{background:"#c2410c",boxShadow:"0 9px 22px rgba(194,65,12,.26)"}} onClick={onConfirm} disabled={busy}>{busy ? "Archiving…" : "Yes, Archive!"}</button>
+      </>}
+    >
       {error ? <div className="system-delete-dialog__error" role="alert">{error}</div> : null}
     </DialogFrame>
   );

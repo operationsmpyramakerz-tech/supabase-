@@ -330,7 +330,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
     if (action === "cancel" ? !canCancel || eventConfirmation(event.status) === "cancelled" : !canEventAction(action, event)) return;
     setActionError("");
     if (action === "archive") {
-      setConfirmation({ kind:"archive", eventId:event.id, title:"Archive event?", message:"The event will move to Archived.", label:"Archive", danger:false });
+      setConfirmation({ kind:"archive", eventId:event.id, title:`Archive ${event.eventCode || "event"}?`, message:"The event will move to Archived. Its details and history will be kept.", label:"Archive", danger:false });
       return;
     }
     if (action === "delete") {
@@ -359,7 +359,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
       if (body.event?.id !== confirmation.eventId) throw new Error("The event could not be refreshed.");
       applyEventStatus(body.event, !removing, removing);
       setConfirmation(null);
-    } catch (error) { setActionError(error.message); if (confirmation.kind !== "delete") setConfirmation(null); }
+    } catch (error) { setActionError(error.message); if (!["delete", "archive"].includes(confirmation.kind)) setConfirmation(null); }
     finally { setBusy(false); }
   }
   return (
