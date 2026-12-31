@@ -73,6 +73,7 @@ export function classifyCurrentOrder(items) {
     return pending("Returned for Revision");
   }
   if (handoff === "reviewpending") return pending("Under Review");
+  if (handoff === "warehousereview") return inProgress("Warehouse Review");
   if (handoff === "pendingaccounts") return pending("Awaiting Accounts");
   if (handoff === "invalid") return pending("Needs Review");
   if (withdrawal && handoff === "withdrawalclosed") return result("done", "Delivered to Warehouse", "done");

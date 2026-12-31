@@ -10,6 +10,19 @@ export function warehouseTabOrder(order, tab) {
   }));
   return {...order,state:tab,items};
 }
+// Every line must be explicitly assessed; zero is an intentional decision.
+export function availabilityQuantities(items,draft) {
+  if (!Array.isArray(items) || !items.length || new Set(items.map(item=>String(item.id))).size!==items.length) return null;
+  const values=Object.create(null);
+  for(const item of items) {
+    const raw=draft[String(item.id)];
+    if(raw==null || String(raw).trim()==="") return null;
+    const limit=Math.abs(Number(item.qty)), n=Number(raw);
+    if(!Number.isFinite(n)||!Number.isFinite(limit)||n<0||n>limit||n>1e9||Math.abs(n*1e6-Math.round(n*1e6))>1e-5) return null;
+    values[String(item.id)]=n;
+  }
+  return values;
+}
 export function preparationQuantities(items, draft) {
   const values=Object.create(null);
   for(const item of items) {

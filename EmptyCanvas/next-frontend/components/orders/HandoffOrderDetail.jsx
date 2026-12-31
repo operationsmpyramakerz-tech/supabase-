@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import WarehouseReturnReceiptForm from "./WarehouseReturnReceiptForm";
+import WarehouseAvailabilityForm from "./WarehouseAvailabilityForm";
 import WarehousePreparationForm from "./WarehousePreparationForm";
 import ProcurementManagement from "./ProcurementManagement";
 import AccountsSignatureConfirm from "./AccountsSignatureConfirm";
@@ -63,14 +64,16 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
   const withdrawalReturn = !accounts && !procurement && order.withdrawalReturn === true;
   const canReceiveWithdrawal = !loading && canAct && withdrawalReturn && permissions?.mark_ready === true &&
     order.state === "withdrawal_receiving" && order.items.some(item => Number(item.inTransitQty) > 0);
-  const canDecide = canReceiveWithdrawal || (!procurement && !loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0)));
+  const availabilityReview = !accounts && !procurement && order.state === "warehouse_review";
+  const canAssess = !loading && canAct && availabilityReview && permissions?.mark_ready === true && order.items.length>0;
+  const canDecide = canAssess || canReceiveWithdrawal || (!procurement && !loading && canAct && (accounts ? order.state === "pending_accounts" && permissions?.approve === true : order.state === "preparing" && permissions?.mark_ready === true && order.managedPreparation === true && order.items.some(item=>Number(item.toPrepareQty)>0)));
   const [confirming, setConfirming] = useState(false);
   const [confirmProcurement, setConfirmProcurement] = useState(false);
   const [procurementMenuTarget, setProcurementMenuTarget] = useState(null);
   const [referralOpen, setReferralOpen] = useState(false);
   const shortages = !accounts && !withdrawalReturn && order.state === "preparing"
     ? order.items.filter(item => Number(item.toPrepareQty) > 0) : [];
-  const canRefer = canDecide && shortages.length > 0 && order.procurement?.available === true &&
+  const canRefer = canDecide && order.warehouseFirst !== true && order.availabilityReviewed !== true && shortages.length > 0 && order.procurement?.available === true &&
     !order.procurement.sentAt && typeof onSendToProcurement === "function";
   const [query, setQuery] = useState("");
   const [sortMode, setSortMode] = useState(procurement ? "original" : "no-tag");
@@ -189,6 +192,11 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           {item.code ? <div className="co-item-sub" dir="auto">{item.code}</div> : null}
         </> : withdrawalReturn ? <div className="co-item-sub">Received: {item.warehouseReceivedQty} · In transit: {item.inTransitQty} · Pending pickup: {item.pickupQty}</div>
           : <div className="co-item-sub">Unit: {money(item.unitPrice)} · Total: {money(cost(item))}</div>}
+        {accounts && order.availabilityReviewed === true && Number.isFinite(Number(item.assessedReadyQty)) && item.assessedReadyQty != null ?
+          <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8,fontSize:12,fontWeight:700}}>
+            <span style={{background:"#dcfce7",color:"#166534",borderRadius:8,padding:"4px 8px"}}>Ready: {shortageQuantity.format(item.assessedReadyQty)}</span>
+            <span style={{background:"#ffedd5",color:"#9a3412",borderRadius:8,padding:"4px 8px"}}>To purchase: {shortageQuantity.format(item.assessedPurchaseQty)}</span>
+          </div> : null}
         {!url && missingLinkId === item.id ? <small className="handoff-component-link-note" role="status">No link is saved for this component.</small> : null}
       </div>
       <div className={layout.quantity}>{procurement
@@ -206,7 +214,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
         <div className="co-modal-header"><div className="co-modal-head-left"><div className="co-modal-status" id={headingId}>ORD-{order.orderNumber}</div></div></div>
         {purchasing ? <WarehousePreparationForm procurement prices={prices} key={order.revision} order={order} busy={busy}
           error={procurementError} onCancel={()=>setConfirmProcurement(false)}
-          onConfirm={(_,quantities)=>onProcurementConfirm(quantities)}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
+          onConfirm={(_,quantities)=>onProcurementConfirm(quantities)}/> : preparing && availabilityReview ? <WarehouseAvailabilityForm order={order} busy={busy} error={error} onCancel={()=>{setConfirming(false);onClearError?.();}} onConfirm={onConfirm}/> : preparing ? <WarehousePreparationForm order={order} busy={busy} error={error} onCancel={()=>setConfirming(false)} onConfirm={onConfirm}/> : <>
         <div className="co-modal-scroll-region">
           {procurement && !loadingContent && procurementManagement ?
             <ProcurementManagement {...procurementManagement} order={order} busy={busy} menuTarget={procurementMenuTarget} /> : null}
@@ -248,6 +256,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           {!procurement && !withdrawalReturn ? <div className={layout.grandTotal} aria-label="Grand total for all components"><span>Grand Total</span><strong>{money(total)}</strong></div> : null}
           {!accounts && order.state==="preparing" && !order.managedPreparation ? <div className="oh-error" role="status">Install the Warehouse preparation database update to select ready quantities.</div> : null}
           {order.accountsAt && !approvalSignatures.some(signature => signature.role === "accounts") ? <div className="oh-audit"><strong>✓ Approved by Accounts</strong><span>{order.accountsBy} · {date(order.accountsAt,true)}</span></div> : null}
+          {order.availabilityReviewed ? <div className="oh-audit"><strong>✓ Warehouse availability reviewed</strong><span>{order.availabilityBy} · {date(order.availabilityAt,true)}</span></div> : null}
           {order.warehouseAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Last preparation" : "Ready for Pickup"}</strong><span>{order.warehouseBy} · {date(order.warehouseAt,true)}</span></div> : null}
           {order.collectedAt ? <div className="oh-audit"><strong>✓ {order.managedPreparation ? "Collection recorded" : "Collected by Operations"}</strong><span>{date(order.collectedAt,true)}</span></div> : null}
           {order.procurement?.sentAt && shortages.length > 0 ? <div className="oh-audit" role="status">
@@ -273,7 +282,7 @@ export default function HandoffOrderDetail({ mode, order, loading = false, permi
           </div></div> : canDecide ? confirming && accounts ?
             <AccountsSignatureConfirm key={order.revision} orderNumber={String(order.orderNumber)} revision={order.revision} busy={busy}
               onCancel={() => {setConfirming(false); onClearError?.();}} onConfirm={version => onConfirm(order, version)} /> : <div className={canRefer ? "oh-preparation-actions" : undefined}>
-              <button type="button" ref={withdrawalReturn ? receiptTrigger : undefined} className="oh-primary" disabled={busy} onClick={() => {onClearError?.(); setConfirming(true);}}>{accounts ? "Sign & Approve" : withdrawalReturn ? "Received in Warehouse" : "Mark as Ready for Pickup"}</button>
+              <button type="button" ref={withdrawalReturn ? receiptTrigger : undefined} className="oh-primary" disabled={busy} onClick={() => {onClearError?.(); setConfirming(true);}}>{accounts ? "Sign & Approve" : withdrawalReturn ? "Received in Warehouse" : availabilityReview ? "Review availability" : "Mark as Ready for Pickup"}</button>
               {canRefer ? <button type="button" className="oh-primary oh-procurement-button" disabled={busy} onClick={() => {
                 onClearError?.(); setReferralOpen(true);
               }}>Send to Procurement</button> : null}

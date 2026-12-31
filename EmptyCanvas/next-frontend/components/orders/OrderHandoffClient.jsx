@@ -15,6 +15,7 @@ import { warehouseTabOrder } from "../../lib/warehouse-preparation-policy.mjs";
 import { handoffDisplayState, handoffDisplayLabel } from "../../lib/order-handoff-view.mjs";
 
 const statusColors = {
+  warehouse_review: ["#DBEAFE", "#1D4ED8", "#BFDBFE"],
   pending_accounts: ["#FFEDD5", "#9A3412", "#FED7AA"],
   preparing: ["#DBEAFE", "#1D4ED8", "#BFDBFE"],
   ready: ["#D1FAE5", "#065F46", "#A7F3D0"],
@@ -140,8 +141,8 @@ export default function OrderHandoffClient({ mode, tabs, initialTab: defaultTab,
     try {
       const returns = mode === "warehouse" && order.withdrawalReturn === true;
       const url = returns ? "/next/api/orders/warehouse/withdrawal-receive" : "/next/api/orders/handoff";
-      const result = await readResponse(await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities:decision}:{signature:decision,confirmed:true})})}));
-      setSelected(null);setNotice(returns ? "Warehouse receipt recorded." : mode==="accounts"?"Signed and approved. Sent to Warehouse.":result.procurementReceived ? "Selected quantities prepared. Matching purchases marked Delivered." : "Selected quantities prepared — visible to Operations.");
+      const result = await readResponse(await fetch(url,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,orderNumber:order.orderNumber,revision:order.revision,...(mode==="warehouse"?{quantities:decision,availabilityReview:order.state==="warehouse_review"}:{signature:decision,confirmed:true})})}));
+      setSelected(null);setNotice(returns ? "Warehouse receipt recorded." : result.sentToAccounts?"Availability reviewed. Sent to Accounts.":mode==="accounts"?(result.warehouseFirst?(result.referralId?"Approved. Ready quantities released; shortages sent to Procurement.":"Approved. Ready quantities released to Operations."):"Signed and approved. Sent to Warehouse."):result.procurementReceived ? "Selected quantities prepared. Matching purchases marked Delivered." : "Selected quantities prepared — visible to Operations.");
       await refresh();
     } catch(e){setModalError(e.message);}
     finally {setBusy(false);}

@@ -98,11 +98,19 @@ function accountsSignatureVersion(value) {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 }
 
-export async function decideHandoffOrder(actor, mode, number, revision, quantities, signature, confirmed) {
+export async function decideHandoffOrder(actor, mode, number, revision, quantities, signature, confirmed, availabilityReview = false) {
   if (!/^[1-9]\d{0,9}$/.test(String(number)) || !/^[a-f0-9]{32}$/.test(String(revision))) error("Invalid order or revision.", 400);
   await assertOrderRecordVisible(actor,"orders."+mode,{number});
   let result;
-  if (mode === "warehouse") {
+  if (mode === "warehouse" && availabilityReview === true) {
+    if (!quantities || typeof quantities !== "object" || Array.isArray(quantities) ||
+        !Object.keys(quantities).length || Object.keys(quantities).length > 500 ||
+        Object.entries(quantities).some(([id,qty])=>!/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
+          typeof qty !== "number" || !Number.isFinite(qty) || qty < 0 || qty > 1e9)) error("Review every approved component, including zero available.",400);
+    result = await rpc("erp_order_handoff_classify_v1", {
+      p_member: actor, p_number: String(number), p_revision: revision, p_quantities: quantities,
+    }, { profileName:"orders.handoff.classify" });
+  } else if (mode === "warehouse") {
     if (!quantities || typeof quantities !== "object" || Array.isArray(quantities) ||
         !Object.keys(quantities).length || Object.keys(quantities).length > 500 ||
         Object.entries(quantities).some(([id, qty]) => !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
@@ -177,7 +185,10 @@ export function warehouseOrderProjection(order) {
     accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery, managedPreparation, preparationTabs, withdrawalReturn, canClose } = order;
   return { orderNumber, owner, type, state, created, delivery, reason, priority, revision,
     accountsBy, accountsAt, warehouseBy, warehouseAt, collectedAt, historicalDelivery, managedPreparation, preparationTabs, withdrawalReturn, canClose,
-    items: Array.isArray(order.items) ? order.items.map(({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty, pickedQty, warehouseReceivedQty, inTransitQty, pickupQty }) => ({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty, pickedQty, warehouseReceivedQty, inTransitQty, pickupQty })) : [] };
+    ...(order.warehouseFirst === true ? {warehouseFirst:true} : {}),
+    ...(order.availabilityReviewed === true ? { availabilityReviewed:true, availabilityBy:order.availabilityBy, availabilityAt:order.availabilityAt } : {}),
+    items: Array.isArray(order.items) ? order.items.map(({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty, pickedQty, warehouseReceivedQty, inTransitQty, pickupQty, assessedReadyQty, assessedPurchaseQty }) => ({ id, name, qty, url, requestedQty, preparedQty, collectedQty, readyQty, toPrepareQty, pickedQty, warehouseReceivedQty, inTransitQty, pickupQty,
+      ...(order.availabilityReviewed === true ? {assessedReadyQty, assessedPurchaseQty} : {}) })) : [] };
 }
 
 export async function loadHandoffWorkspace(account, actor, mode, options = {}) {

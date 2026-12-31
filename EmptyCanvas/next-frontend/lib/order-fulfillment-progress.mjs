@@ -12,7 +12,7 @@ const normal = value => text(value).toLowerCase().replace(/[^a-z0-9]/g, "");
 const quantity = value => text(value) !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 const zero = n => Math.abs(n) < 0.0000005;
 const notApproved = new Set(["pendingaccounts", "reviewpending", "invalid"]);
-const inWarehouse = new Set(["preparing", "ready"]);
+const inWarehouse = new Set(["warehousereview", "preparing", "ready"]);
 const terminal = new Set(["arrived", "delivered", "received"]);
 const inTransit = new Set(["shipped", "shipping", "ontheway", "delivering", "partiallydelivered", "partiallyreceived"]);
 

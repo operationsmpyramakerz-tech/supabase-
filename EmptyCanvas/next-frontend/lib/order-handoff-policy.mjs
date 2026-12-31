@@ -1,4 +1,5 @@
 export const HANDOFF_LABELS = Object.freeze({
+  warehouse_review: "Warehouse Review",
   pending_accounts: "Pending Accounts",
   preparing: "Preparing in Warehouse",
   ready: "Ready for Pickup",

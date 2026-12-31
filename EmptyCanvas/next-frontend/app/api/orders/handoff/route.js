@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { dispatchQueuedNotifications } from "../../../../lib/notification-event-worker";
 import { handoffGate, loadHandoffWorkspace, decideHandoffOrder } from "../../../../lib/order-handoff-server";
 import { readReviewSignRequest } from "../../../../lib/orders-review-sign-policy.mjs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,11 @@ export async function POST(request) {
     const mode = body.mode;
     const { actor } = await handoffGate(mode, mode === "warehouse" ? "mark_ready" : "approve");
     await handoffGate(mode, "view_details");
-    return respond(await decideHandoffOrder(actor, mode, body.orderNumber, body.revision, body.quantities, body.signature, body.confirmed));
+    const result = await decideHandoffOrder(actor, mode, body.orderNumber, body.revision, body.quantities, body.signature, body.confirmed, body.availabilityReview === true);
+    if (mode === "accounts" && result.warehouseFirst === true && result.referralId) after(async () => {
+      try { await dispatchQueuedNotifications({limit:20,procurementReferral:result.referralId}); }
+      catch { /* Existing durable queue can retry. */ }
+    });
+    return respond(result);
   } catch (error) { return failure(error); }
 }

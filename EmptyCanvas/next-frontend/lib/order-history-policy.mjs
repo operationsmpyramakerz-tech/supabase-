@@ -16,6 +16,7 @@ export const ORDER_HISTORY_ACTIONS = Object.freeze({
   procurement_deleted: ["Procurement referral deleted", "archive", "danger"],
   procurement_archived: ["Procurement referral archived", "archive", "neutral"],
   procurement_restored: ["Procurement referral restored", "rotate-ccw", "neutral"],
+  warehouse_assessed: ["Warehouse availability reviewed", "package", "neutral"],
   warehouse_ready: ["Ready for pickup", "package", "success"],
   collected: ["Collected by Operations", "truck", "success"],
   invalidated: ["Handoff approval reset", "rotate-ccw", "warning"],
