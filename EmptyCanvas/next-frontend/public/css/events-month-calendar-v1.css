@@ -608,3 +608,59 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-deta
 .reminder-analog-picker .reminder-analog-fine>button{box-sizing:border-box;display:grid!important;place-items:center!important;align-content:center!important;justify-content:center!important;width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;max-width:42px!important;max-height:42px!important;margin:0!important;padding:0!important;line-height:1!important;border-radius:50%!important;background:#f0f2f5;color:#171b23;}
 .reminder-analog-picker .reminder-analog-fine>button>svg{display:block;flex:none;width:22px;height:22px;margin:0!important;padding:0!important;}
 .reminder-analog-picker .reminder-analog-fine>strong{min-width:0;text-align:center;font-size:.85rem;line-height:1.2;}
+
+
+/* Today is the only filled date in the monthly sheet. Selected dates keep
+   an outline, including the existing orange outline on event dates. */
+#event-date-jump .event-month-sheet-day[aria-current="date"] > .event-month-number {
+  background: #fff !important; color: #111 !important;
+  border-color: var(--event-frame-edges, #fff) !important;
+  font-weight: 850;
+}
+#event-date-jump .event-month-view-toggle {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; max-width: 100%; padding: 0 8px;
+  background: transparent !important; color: inherit !important; border: 0 !important;
+  box-shadow: none !important; font: inherit; letter-spacing: inherit;
+  text-transform: inherit; border-radius: 9px; cursor: pointer;
+}
+#event-date-jump .event-year-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 5px; margin-top: 13px; padding: 2px 0 8px;
+}
+#event-date-jump .event-year-month {
+  display: grid; justify-items: center; align-content: start; gap: 7px;
+  min-width: 0; min-height: 76px; padding: 8px 3px; border-radius: 10px;
+  border: 1px solid transparent !important; background: transparent !important;
+  color: #aaa !important; box-shadow: none !important; cursor: pointer;
+}
+#event-date-jump .event-year-month[data-visible-month="true"] {
+  border-color: #484848 !important; color: #fff !important;
+}
+#event-date-jump .event-year-month-name {
+  font-size: clamp(.65rem, 3vw, .8rem); font-weight: 700; line-height: 1;
+}
+#event-date-jump .event-year-month-dots {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: min(100%, 60px); gap: 3px;
+}
+#event-date-jump .event-year-dot {
+  display: block; width: 100%; aspect-ratio: 1; border-radius: 50%;
+  background: transparent;
+}
+#event-date-jump .event-year-dot[data-day="true"] { background: #555; }
+#event-date-jump .event-year-dot[data-event="true"] { background: #f97316; }
+#event-date-jump .event-year-dot[data-today="true"] { background: #fff; }
+#event-date-jump .event-year-dot[data-event="true"][data-today="true"] {
+  box-shadow: 0 0 0 1px #f97316;
+}
+@keyframes event-calendar-view-enter {
+  from { opacity: 0; transform: scale(.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #event-date-jump :is(.event-year-grid, .event-month-grid-enter) {
+    animation: event-calendar-view-enter 180ms ease-out both;
+    transform-origin: center top;
+  }
+}
