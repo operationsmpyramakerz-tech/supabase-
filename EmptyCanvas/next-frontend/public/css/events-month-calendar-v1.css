@@ -456,3 +456,11 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-deta
 /* Keep the calendar's existing compact time rail; AM/PM gets its own line. */
 .event-ticket-clock time {display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap;line-height:1.15;}
 .event-ticket-clock time small {font-size:.62rem;font-weight:650;}
+
+/* An orange outline denotes an event on this date, regardless of execution state.
+   Keep the weekly/monthly tile surfaces, neutral dates, and card status colors intact.
+   The same outline applies to swipe-preview weeks and dates with multiple events. */
+.agenda-v2.events-calendar-shell .event-week-strip .event-month-number[data-event-frame],
+#event-date-jump .event-month-sheet-day > .event-month-number[data-event-frame] {
+  --event-frame-edges: #f97316;
+}
