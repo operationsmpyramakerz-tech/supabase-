@@ -101,14 +101,13 @@ body.events-calendar-page .agenda-v2.events-calendar-shell { padding-top: 3px !i
 }
 .event-ticket[data-ticket-tone="red"] { --ticket-tint: #ac283b; --ticket-date-ink: #fff; }
 .event-ticket[data-ticket-tone="green"] { --ticket-tint: #1b774f; --ticket-date-ink: #fff; }
-.agenda-v2.events-calendar-shell .event-ticket-open {
+.agenda-v2.events-calendar-shell .event-ticket-surface {
   position: relative; display: grid; grid-template-columns: var(--ticket-stub) minmax(0,1fr); align-items: stretch;
   width: 100%; min-height: 100px; padding: 0; margin: 0; border: 0; border-radius: 16px; box-shadow: none;
   color: var(--ticket-ink); background: transparent; font: inherit; text-align: left;
   cursor: pointer; isolation: isolate; overflow: hidden;
 }
-.event-ticket-open:focus-visible { outline: 2px solid #df6a14; outline-offset: 3px; }
-.event-ticket-open:active { opacity: .86; }
+
 .event-ticket-date {
   min-width: 0; padding: 10px 5px; border-radius: 16px 0 0 16px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
@@ -163,7 +162,7 @@ html:not([data-theme="dark"], .ops-theme-dark) body.events-calendar-page.events-
   gap: clamp(6px, 2.2vw, 13px);
   --ticket-stub: clamp(65px, 20.6vw, 91px); --ticket-cut: #eff0f2;
 }
-.agenda-v2.events-calendar-shell .event-ticket-open { min-height: 76px; }
+.agenda-v2.events-calendar-shell .event-ticket-surface { min-height: 76px; }
 .event-ticket-date { padding: 7px 3px; gap: 3px; }
 .event-ticket-date strong { font-size: clamp(1.03rem, 5.2vw, 1.42rem); }
 .event-ticket-body { padding: 7px clamp(8px, 2.5vw, 13px); gap: 4px; }
@@ -664,3 +663,49 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-deta
     transform-origin: center top;
   }
 }
+
+
+/* Ticket open, creator and location are distinct interactive controls.
+   The transparent full-card button sits below the map link. */
+.agenda-v2.events-calendar-shell .event-ticket-surface { min-height: 91px; }
+.agenda-v2.events-calendar-shell .event-ticket-surface > .event-ticket-open {
+  position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%;
+  padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: inherit;
+  background: transparent !important; box-shadow: none !important; cursor: pointer;
+}
+.agenda-v2.events-calendar-shell .event-ticket-open:focus-visible {
+  outline: 2px solid #df6a14 !important; outline-offset: -3px;
+}
+.event-ticket-code {
+  color: var(--ticket-meta); font-size: clamp(.68rem, 3.1vw, .84rem);
+  font-weight: 550; line-height: 1.2; overflow-wrap: anywhere;
+}
+.event-ticket-key-data {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px;
+  padding-top: 5px; margin-top: 2px;
+}
+.event-ticket-key-data > :is(.event-ticket-type, .event-ticket-location) {
+  display: inline-flex; align-items: center; gap: 3px; min-width: 0;
+  font-size: clamp(.64rem, 2.95vw, .82rem); line-height: 1.22;
+  color: var(--ticket-ink); overflow-wrap: anywhere;
+}
+.event-ticket-key-data > .event-ticket-type { font-weight: 780; }
+.event-ticket-key-data > .event-ticket-location {
+  position: relative; padding-inline-start: 8px; font-weight: 550;
+}
+.event-ticket-key-data > .event-ticket-location::before {
+  content: ""; position: absolute; inset-inline-start: 0; top: 50%;
+  transform: translateY(-50%); height: 13px; border-inline-start: 1px solid var(--ticket-meta);
+}
+.event-ticket-key-data > :is(.event-ticket-type, .event-ticket-location) svg {
+  width: 12px; height: 12px;
+}
+.event-ticket-key-data > a.event-ticket-location {
+  position: relative; z-index: 4; text-decoration: none; cursor: pointer;
+  min-height: 24px; margin-block: -4px; padding-block: 4px;
+}
+.event-ticket-key-data > a.event-ticket-location:focus-visible {
+  outline: 2px solid #df6a14; outline-offset: 2px; border-radius: 4px;
+}
+.event-ticket-key-data > a.event-ticket-location:active { color: #e86213; }
+.agenda-v2.events-calendar-shell .event-ticket-creator { z-index: 5; }

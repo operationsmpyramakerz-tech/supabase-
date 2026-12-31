@@ -63,35 +63,54 @@ async function requestJson(url, options = {}) {
   return body;
 }
 
-function EventTicket({ event, onOpen, onCreator, creatorOpen }) {
+function eventLocationUrl(value) {
+  try {
+    const url = new URL(text(value));
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : "";
+  } catch { return ""; }
+}
+
+function EventTicket({ event, onOpen, onCreator, creatorOpen, canOpenLocation }) {
   const hasCreator = Boolean(onCreator && event.hasCreator);
   const date = eventTicketDates(event);
   const status = eventTicketState(event.status);
   const clock = eventClockParts(date.time);
-  const location = [event.organizationName, event.governorate].filter(Boolean).join(" · ") || "Location to be confirmed";
+  const name = text(event.eventName) || "Untitled Event";
+  const code = text(event.eventCode) || "—";
+  const type = typeLabel(event);
+  const governorate = text(event.governorate) || "—";
+  const mapUrl = canOpenLocation ? eventLocationUrl(event.locationUrl) : "";
   return <article className="event-ticket" data-ticket-tone={status.tone}>
     <span className="event-ticket-clock">
       {clock ? <time dateTime={date.time} aria-label={`Starts at ${formatEventClock(date.time)}, Cairo time`}><span>{clock.hour}:{clock.minute}</span><small>{clock.period}</small></time> : <span aria-label="Start time not set">—</span>}
     </span>
     <div className={`event-ticket-card${hasCreator ? " event-ticket-card--with-creator" : ""}`}>
-    <button type="button" className="event-ticket-open" onClick={onOpen}>
+    <div className="event-ticket-surface">
+      <button type="button" className="event-ticket-open" onClick={onOpen}
+        aria-label={`Open event: ${name}, ${code}, ${type}, ${status.label}`} />
       <span className="event-ticket-date">
         <small>{date.period}</small>
         <strong className={date.wide ? "is-wide" : undefined}>{date.dates}</strong>
         {date.days && <small>{date.days}</small>}
       </span>
       <span className="event-ticket-body">
-        <strong>{event.eventName || "Untitled Event"}</strong>
-        <span className="event-ticket-place"><EventIcon name="map-pin" />{location}</span>
-        {event.expectedAttendees != null && <span className="event-ticket-meta">
-          <span><EventIcon name="user" />{event.expectedAttendees} attendees</span>
-        </span>}
-        <span className="event-ticket-sr">{status.label}</span>
+        <strong>{name}</strong>
+        <span className="event-ticket-code">{code}</span>
+        <span className="event-ticket-meta event-ticket-key-data">
+          <span className="event-ticket-type">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6z"/></svg>
+            <span>{type}</span>
+          </span>
+          {mapUrl ? <a className="event-ticket-location" href={mapUrl} target="_blank" rel="noopener noreferrer"
+            aria-label={`Open event location: ${governorate}`} title="Open location">
+            <EventIcon name="map-pin" /><span>{governorate}</span>
+          </a> : <span className="event-ticket-location"><EventIcon name="map-pin" /><span>{governorate}</span></span>}
+        </span>
       </span>
       <span className="event-ticket-seam" aria-hidden="true" />
       <span className="event-ticket-notch event-ticket-notch--top" aria-hidden="true" />
       <span className="event-ticket-notch event-ticket-notch--bottom" aria-hidden="true" />
-    </button>
+    </div>
     {hasCreator && <button type="button" className="co-creator-btn event-ticket-creator"
       aria-label={event.requesterName ? `View creator: ${event.requesterName}` : "View creator"}
       title="Creator" aria-haspopup="dialog" aria-expanded={creatorOpen} onClick={e => onCreator(e.currentTarget, event)}><EventIcon name="user" /></button>}
@@ -400,7 +419,7 @@ export default function EventsCalendarClient({ account, initialEvents = [], canM
         <section className="agenda-list event-month-list" aria-label="Event agenda">
           <ConnectedOrderStatusTabs tabs={tabs} active={activeList} onChange={changeList} label="Event history" panelId="eventsAgendaRows" fill />
           <div className="agenda-rows" id="eventsAgendaRows" role="tabpanel" aria-labelledby={`eventsAgendaRows-tab-${activeList}`} aria-live="polite">
-            {list.length ? list.map(event => <EventTicket key={event.id} event={event} onOpen={() => openEventDetails(event)} creatorOpen={creator?.id === event.id} onCreator={canOpenRequests ? (anchor, item) => {
+            {list.length ? list.map(event => <EventTicket key={event.id} event={event} canOpenLocation={canOpenRequests} onOpen={() => openEventDetails(event)} creatorOpen={creator?.id === event.id} onCreator={canOpenRequests ? (anchor, item) => {
               const placement = creatorPopoverPlacement(anchor);
               setCreator(current => current?.id === item.id ? null : { id:item.id, name:item.requesterName, placement });
             } : undefined} />)
