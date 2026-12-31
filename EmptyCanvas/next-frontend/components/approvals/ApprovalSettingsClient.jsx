@@ -68,7 +68,8 @@ export default function ApprovalSettingsClient({ page }) {
   const dialogRef=useRef(null);
   const titleId=useId();
 
-  const pageRules=rules.filter(row=>page.actions.includes(row.actionKey));
+  const pageRules=rules.filter(row=>page.actions.includes(row.actionKey)).map(row=>
+    page.key==="orders.review" ? {...row,title:"Order Amendments Review"} : row);
   const rule=pageRules.find(row=>row.actionKey===selected);
   const changed=!!rule&&!!draft&&JSON.stringify(draft)!==JSON.stringify(draftFrom(rule));
   const byId=useMemo(()=>new Map(members.map(member=>[member.id,member])),[members]);

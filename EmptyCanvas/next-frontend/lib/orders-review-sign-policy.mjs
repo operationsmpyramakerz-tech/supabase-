@@ -6,7 +6,7 @@ export const REVIEW_SIGN_ACTIONS=Object.freeze({
   requestmaintenance:"orders.review.request_maintenance",
 });
 export function requiresSignedOrderReview(action) {
-  return action === REVIEW_SIGN_ACTIONS.withdrawproducts || action === REVIEW_SIGN_ACTIONS.requestmaintenance;
+  return Object.values(REVIEW_SIGN_ACTIONS).includes(action);
 }
 export function reviewSignTarget(orderType,orderLabel){
   const action=REVIEW_SIGN_ACTIONS[String(orderType??"").toLowerCase().replace(/[^a-z]/g,"")];
@@ -24,8 +24,8 @@ export function parseReviewSignInput(raw,operation="read"){
   const target={p_number:raw.number,p_action:raw.action,p_operation:operation,p_request:raw.id??null,
     p_revision:null,p_signature:null,p_decision:null,p_reason:null,p_confirmed:false};
   if(operation==="read")return target;
-  // A required-review preview has no persisted cycle until Confirm. Only
-  // these order types may send an explicit null first-decision identifier.
+  // The signed preview can have no persisted cycle until Confirm.
+  // A previously enrolled pending order must submit its current cycle ID.
   const firstDecision=operation==="decide" && requiresSignedOrderReview(raw.action) && raw.id===null;
   if(!["decide","resubmit"].includes(operation)||(!id(raw.id)&&!firstDecision)||!revision(raw.revision)||raw.confirmed!==true)
     throw reviewSignError("Open the current order and confirm the action.");

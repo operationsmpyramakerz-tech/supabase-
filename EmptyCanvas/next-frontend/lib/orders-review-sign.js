@@ -6,7 +6,7 @@ import {verifyApprovalPageAccess} from "./approval-page-access-server";
 import {featureAllowed} from "./feature-permissions-registry";
 import {directPageAccessLevel,directPageMutationAccess} from "./order-action-auth";
 import {invalidateLegacyReviewCaches} from "./orders-review-data";
-import {parseReviewSignInput,requiresSignedOrderReview,reviewSignError,REVIEW_SIGN_ERRORS} from "./orders-review-sign-policy.mjs";
+import {parseReviewSignInput,reviewSignError,REVIEW_SIGN_ERRORS} from "./orders-review-sign-policy.mjs";
 
 export async function reviewSignAction(account,raw,operation){
   const args=parseReviewSignInput(raw,operation);
@@ -14,18 +14,18 @@ export async function reviewSignAction(account,raw,operation){
     featureAllowed(account,"orders.review.view")&&featureAllowed(account,"orders.review.view_details");
   const ownAccess=Boolean(directPageAccessLevel(account,["Current Orders"]))&&
     featureAllowed(account,"orders.my.view",{legacyAllowed:false})&&featureAllowed(account,"orders.my.view_details",{legacyAllowed:false});
-  const canDecide=reviewAccess&&directPageMutationAccess(account,["Orders Review"])===true&&
-    featureAllowed(account,"orders.review.approve",{legacyAllowed:false})&&featureAllowed(account,"orders.review.bulk_approve",{legacyAllowed:false});
+  // Explicit per-action consent is sufficient, independent of general editing or bulk approval.
+  const canDecide=reviewAccess&&featureAllowed(account,"orders.review.approve",{legacyAllowed:false});
   const canResubmit=ownAccess&&directPageMutationAccess(account,["Current Orders"])===true&&featureAllowed(account,"orders.my.edit",{legacyAllowed:false});
   if(raw.surface==="center"&&(!canOpenApprovalsCenter(account)||!await verifyApprovalPageAccess(account,APPROVAL_CENTER_PAGE)))throw reviewSignError("Approvals Center access denied.",403);
   if(raw.surface==="review"?!reviewAccess:!reviewAccess&&!ownAccess)throw reviewSignError("Order details access denied.",403);
-  if(operation==="decide"&&!canDecide||operation==="resubmit"&&!canResubmit)throw reviewSignError("Edit access is required for this action.",403);
+  if(operation==="decide"&&!canDecide||operation==="resubmit"&&!canResubmit)throw reviewSignError("The required action permission is not enabled.",403);
   const actor=signatureMemberId(account), name=String(account.name||account.username||"").trim().slice(0,160);
   if(!name)throw reviewSignError("Account name is unavailable.",403);
-  const rpcName=requiresSignedOrderReview(args.p_action) ? "erp_orders_review_required_sign_v1" : "erp_orders_review_sign_v1";
+  const rpcName="erp_orders_review_direct_sign_v1";
   const result=await rpc(rpcName,{...args,p_actor:actor,p_actor_name:name,p_allow_review:reviewAccess,p_allow_own:ownAccess});
   if(result?.ok!==true){
-    const [status,message]=REVIEW_SIGN_ERRORS[result?.code]||[503,"Order approval is unavailable. Check the Phase 5 SQL installation."];
+    const [status,message]=REVIEW_SIGN_ERRORS[result?.code]||[503,"Order approval is unavailable. Check the Orders Review Direct Permissions SQL installation."];
     throw reviewSignError(message,status);
   }
   if(operation==="read"){

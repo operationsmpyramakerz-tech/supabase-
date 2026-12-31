@@ -275,7 +275,9 @@ function ReviewDetailsModal({ group, approvalSignatures, activeTab, busyIds, onC
   const requiredReview = requiresSignedOrderReview(REVIEW_SIGN_ACTIONS[typeKey]);
   // Never show immediate legacy decisions for these types, even if this
   // client was opened before the migration or the server is unavailable.
-  const legacy = !requiredReview && (!signTarget || legacyKey === signKey);
+  // The server explicitly identifies historical unsigned Request Products
+  // (or the pre-existing proposal flow); normal pending orders never fall back.
+  const legacy = (!requiredReview && !signTarget) || (typeKey === "requestproducts" && legacyKey === signKey);
   const canAct = !archived && approval === "not-started" && activeTab === "not-started";
   const showEdit = legacy && permissions.update_approval && !archived && (approval === "approved" || approval === "rejected" || activeTab === "approved" || activeTab === "rejected");
   const showArchive = permissions.archive && !archived && ["not-started", "approved", "rejected"].includes(activeTab);

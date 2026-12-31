@@ -5,15 +5,16 @@ import { APPROVAL_WORKFLOW_PAGES, approvalWorkflowPageFor } from "../lib/users-c
 
 const read = path => readFileSync(new URL("../"+path, import.meta.url), "utf8");
 
-test("the existing 10 actions are attached once to the correct ERP pages", () => {
+test("ordinary order reviews omit separate workflow settings; remaining actions stay attached once", () => {
   const sql = read("sql/2026-11-30-signature-approval-settings-v1.sql")
     .split("ON CONFLICT")[0] + read("sql/2026-11-30-pr-approval-pilot-v1.sql").split("ON CONFLICT")[0];
   const actions = [...sql.matchAll(/\('([a-z_.]+)'\s*,\s*'[^']+'\s*,\s*'[^']+'\s*,\s*\d+\)/g)].map(match=>match[1]).sort();
   const mapped = APPROVAL_WORKFLOW_PAGES.flatMap(page=>page.actions).sort();
-  assert.deepEqual(mapped, actions);
-  assert.equal(new Set(mapped).size, 10);
+  assert.deepEqual(mapped, actions.filter(action=>!["orders.review.withdraw_products","orders.review.request_maintenance"].includes(action)));
+  assert.equal(new Set(mapped).size, 8);
   assert.deepEqual(approvalWorkflowPageFor({routePath:"/next/orders-review"}).actions,
-    ["orders.review.request_products", "orders.review.withdraw_products", "orders.review.request_maintenance"]);
+    ["orders.review.request_products"]);
+  assert.equal(approvalWorkflowPageFor({routePath:"/next/orders-review"}).title,"Order Amendments");
   assert.equal(approvalWorkflowPageFor({pageKey:"event-requests"}).key,"events.requests");
   assert.equal(approvalWorkflowPageFor({routePath:"/next/task-management/my-tasks"}).key,"tasks");
   for (const pageKey of ["home", "approval-settings", "accounts-orders", "warehouse-orders", "procurement-orders", "event-calendar", "event-team"]) {

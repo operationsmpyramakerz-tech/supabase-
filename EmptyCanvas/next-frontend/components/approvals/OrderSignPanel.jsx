@@ -85,7 +85,7 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
   const refresh=()=>setReload(n=>n+1);
   return <section className={styles.root+" "+styles.compactFooter} aria-label="Order approval actions">
    {error?<p className={styles.error} role="alert">{error} <button type="button" className={styles.link} disabled={busy} onClick={refresh}>Retry</button></p>
-   :data.restricted?<p className={styles.muted}>Awaiting authorized approval. <button type="button" className={styles.link} onClick={refresh}>Refresh</button></p>
+   :data.restricted?<p className={styles.muted}>Approval is unavailable for your current permissions or selected order owners. <button type="button" className={styles.link} onClick={refresh}>Refresh</button></p>
    :r?<>
     {verified?<div className={styles.approvedCard} role="status"><span className={styles.approvedIcon} aria-hidden="true">✓</span><div><strong>Approved &amp; Signed</strong>{signers.length>0&&<small>By {signers.join(", ")}</small>}</div><span className={styles.approvedLabel}>Approved</span></div>
      :(!data.canAct||r.requiredCount>1)&&<div className={styles.compactStatus}><span>{status==="approved"?"Re-approval required":statusText[status]||status}{status==="pending"&&" · "+r.approvedCount+"/"+r.requiredCount+" signed"}</span><button type="button" className={styles.link} disabled={busy} onClick={refresh}>Refresh</button></div>}
@@ -105,7 +105,7 @@ export default function OrderSignPanel({target,surface="review",cycleId,revision
 
  return <section className={styles.root} aria-label="Sign and approve" aria-busy={!data&&!error||undefined}>
   <div className={styles.heading}><span className={styles.icon} aria-hidden="true">✓</span><div><strong>Sign &amp; Approve</strong><small>Order ORD-{number}</small></div><button type="button" className={styles.refresh} disabled={busy} onClick={()=>setReload(n=>n+1)} aria-label="Refresh approval">↻</button></div>
-  {error?<p className={styles.error} role="alert">{error}</p>:!data?null:data.restricted?<p className={styles.muted}>A signature workflow is required. Only assigned, authorized approvers can make a decision.</p>:r?<>
+  {error?<p className={styles.error} role="alert">{error}</p>:!data?null:data.restricted?<p className={styles.muted}>Approval is unavailable for your current permissions or selected order owners.</p>:r?<>
     <div className={styles.summary}><strong data-status={r.effectiveStatus||r.status}>{statusText[r.effectiveStatus||r.status]||r.status}</strong><span>{r.approvedCount}/{r.requiredCount} signed · Cycle {r.cycle}</span></div>
     <div className={styles.track}><span style={{width:Math.min(100,100*r.approvedCount/r.requiredCount)+"%"}}/></div>
     <ul className={styles.stages}>{r.assignments.map(item=><li key={item.ordinal}><span>{item.ordinal}. {item.label||"Approver"}</span><strong>{stageText[item.stageStatus]||item.stageStatus}</strong></li>)}</ul>
