@@ -70,7 +70,7 @@ function TimePicker({value,onChange,onBack}){
         style={{left:`${50+38.5*Math.sin(rad)}%`,top:`${50-38.5*Math.cos(rad)}%`}} onClick={()=>choose(i)}>{isHour?number:pad(number)}</button>;
     })}
    </div>
-   {!isHour&&<div className="reminder-analog-fine" role="group" aria-label="Adjust exact minute"><button type="button" aria-label="Subtract one minute" onClick={()=>moveMinute(-1)}>−</button><strong aria-live="polite">{pad(m)} min</strong><button type="button" aria-label="Add one minute" onClick={()=>moveMinute(1)}>+</button></div>}
+   {!isHour&&<div className="reminder-analog-fine" role="group" aria-label="Adjust exact minute"><button type="button" aria-label="Subtract one minute" onClick={()=>moveMinute(-1)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button><strong aria-live="polite">{pad(m)} min</strong><button type="button" aria-label="Add one minute" onClick={()=>moveMinute(1)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></div>}
  </div>;
 }
 
