@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import EventIcon from "./EventIcon";
+import { DeleteConfirmDialog } from "../shared/SystemDeleteDialogs";
 import ConnectedOrderStatusTabs from "../orders/ConnectedOrderStatusTabs";
 import { formatEventDateTime, formatEventDateRange, formatEventSummarySchedule } from "../../lib/event-time-display.cjs";
 import EventHistoryDialog from "./EventHistoryDialog";
@@ -218,7 +219,7 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
   canRequestActions, canEdit = canRequestActions, canCancel = canRequestActions,
   canWorkflow = canRequestActions, canExport = true, canArchive = false, canDelete = false, calendarMode = false,
   canOpenRequests = true, canViewStaffing = false, canViewPayouts = false, onUpdateStatus, statusError, onDismissStatusError,
-  initialTab = "overview", canPlanStaffing = false, canAddStation = false, stationNeedsPassword = false, canEditLogistics = false, refreshDetails }) {
+  initialTab = "overview", canPlanStaffing = false, canAddStation = false, stationNeedsPassword = false, refreshDetails }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [staffingDay, setStaffingDay] = useState("");
   const [agendaSlot, setAgendaSlot] = useState(null);
@@ -493,7 +494,6 @@ function EventDetailsContent({ event, busy, onClose, onDownload, onWorkflow, onR
               initialSlot={agendaSlot} onStaffing={openStaffing} onSaved={refreshCoverage} />
           </div>}
           {full && tab === "logistics" && <div className="event-detail-layout">
-            {calendarMode && canEditLogistics && !event.isArchived && confirmation !== "cancelled" ? <button type="button" className="event-logistics-edit" onClick={() => onRequestAction("edit-logistics")}>Edit Logistics</button> : null}
             {calendarMode ? (event.venueSetupTime || event.requiresPower || event.requiresInternet || event.requiresSoundSystem) && <DetailPanel title="Setup" icon="tool"><div className="event-detail-fields">
               {event.venueSetupTime && <DetailField label="Setup time" icon="calendar" value={formatDateTime(event.venueSetupTime)} />}
               {(event.requiresPower || event.requiresInternet || event.requiresSoundSystem) && <DetailField label="Utilities" icon="zap" value={utilities} />}
@@ -556,8 +556,12 @@ export function AuthorizationModal({ authorization, busy, error, onClose, onPass
   );
 }
 
-export function ConfirmationModal({ confirmation, busy, onClose, onConfirm }) {
+export function ConfirmationModal({ confirmation, busy, error, onClose, onConfirm }) {
   if (!confirmation) return null;
+  if (confirmation.kind === "delete") return <DeleteConfirmDialog
+    title={confirmation.title} message={confirmation.message} busy={busy} error={error}
+    onCancel={onClose} onConfirm={onConfirm}
+  />;
   return (
     <div className="events-modal-overlay next-modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="events-modal events-modal--workflow-confirm next-modal next-events-confirm-modal" role="dialog" aria-modal="true">

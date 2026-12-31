@@ -83,6 +83,11 @@ export default async function NewEventRequestPage({ searchParams }) {
     );
   }
 
+  // Old Edit links use the same bottom-sheet on the Calendar.
+  if (editId && featureAllowed(pageData.account, "events.calendar.view") &&
+      (pageData.account?.allowedPages || []).some(page => String(page).toLowerCase() === "event calendar"))
+    redirect(`/events-calendar?event=${encodeURIComponent(editId)}&edit=1`);
+
   return (
     <AppShell
       account={pageData.account}
@@ -101,7 +106,7 @@ export default async function NewEventRequestPage({ searchParams }) {
         initialCanEditRates={!!pageData.canEditRates && featureAllowed(pageData.account, "events.requests.governorate_rates")}
         initialEvent={pageData.event || null}
         initialStartDate={startDate}
-        initialStep={editId && resolvedSearch?.step === "logistics" ? 2 : 0}
+        initialStep={0}
         creationStatus={creationStatus}
         bootstrapWarnings={pageData.warnings || []}
       />

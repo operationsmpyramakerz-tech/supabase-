@@ -199,7 +199,7 @@ function initialForm(event, initialStartDate) {
     eventType: text(event.eventType) || "tech_day",
     eventStartDate: toDateTimeLocal(event.eventStartDate),
     eventEndDate: toDateTimeLocal(event.eventEndDate),
-    expectedAttendees: event.expectedAttendees || "",
+    expectedAttendees: event.expectedAttendees ?? "",
     organizationName: text(event.organizationName),
     contactPerson: text(event.contactPerson),
     contactPhone: text(event.contactPhone),
@@ -556,7 +556,8 @@ export default function EventRequestFormClient({
 }) {
   const accessLevel = useMemo(() => pageAccessLevel(account), [account]);
   const editingId = text(initialEvent?.id);
-  const basicOnly = !editingId;
+  // Add and Edit share exactly the same two-step basic event form.
+  const basicOnly = true;
   const visibleSteps = basicOnly ? [0, 3] : [0, 1, 2, 3];
   const [selectedCreationStatus, setSelectedCreationStatus] = useState(creationStatus);
   const createConfirmed = !editingId && selectedCreationStatus === "confirmed";
@@ -567,9 +568,10 @@ export default function EventRequestFormClient({
   const [form, setForm] = useState(() => {
     const value = initialForm(initialEvent, initialStartDate);
     if (!editingId && !normalizeTypes(initialTypes).some(item => item.code === value.eventType)) value.eventType = "";
+    if (editingId && value.governorate && !GOVERNORATES.includes(value.governorate)) value.governorate = OTHER_GOVERNORATE_OPTION;
     return value;
   });
-  const [step, setStep] = useState(initialStep);
+  const [step, setStep] = useState(visibleSteps.includes(initialStep) ? initialStep : 0);
   const stepIndex = visibleSteps.indexOf(step);
   const wizardHeadingRef = useRef(null);
   const dialogRef = useRef(null);
@@ -584,7 +586,7 @@ export default function EventRequestFormClient({
   const originalTypeLabel = text(initialEvent?.eventTypeCustom) || STANDARD_EVENT_TYPES.find(item => item.code === initialEvent?.eventType)?.label || text(initialEvent?.eventType);
   const historicalType = !!editingId && form.eventType === text(initialEvent?.eventType);
   const [customTypeName, setCustomTypeName] = useState("");
-  const [customGovernorate, setCustomGovernorate] = useState("");
+  const [customGovernorate, setCustomGovernorate] = useState(() => editingId && !GOVERNORATES.includes(text(initialEvent?.governorate)) ? text(initialEvent?.governorate) : "");
   const [invalidField, setInvalidField] = useState("");
   const customTypeOpen = form.eventType === OTHER_EVENT_OPTION;
   const selectedTypeLabel = customTypeOpen ? text(customTypeName) : historicalType ? originalTypeLabel : types.find(item => item.code === form.eventType)?.label || "";
@@ -901,7 +903,7 @@ export default function EventRequestFormClient({
     return {
       eventName: text(form.eventName),
       eventType: text(eventTypeCode),
-      eventTypeCustom: "", // Server resolves the catalogue label; the form cannot create a type implicitly.
+      // Server resolves the catalogue label; the form cannot create a type implicitly.
       eventStartDate: toIso(form.eventStartDate),
       eventEndDate: toIso(form.eventEndDate),
       expectedAttendees: number(form.expectedAttendees),
@@ -910,27 +912,8 @@ export default function EventRequestFormClient({
       contactPhone: text(form.contactPhone),
       contactEmail: text(form.contactEmail),
       audience: text(form.audience),
-      projects: projects.map((item) => {
-        const component = components.find((entry) => text(entry.id) === text(item.componentId));
-        return {
-          componentId: text(item.componentId),
-          title: text(component?.name),
-          quantity: number(item.quantity),
-          workingCost: number(item.workingCost),
-          description: text(item.description),
-        };
-      }).filter((item) => item.componentId && item.title),
-      marketingMaterials: marketing.map((item) => componentPayload(item)).filter((item) => item.componentId && item.name),
-      venueRequirements: venueRequirements.map((item) => componentPayload(item)).filter((item) => item.componentId && item.name),
-      venueName: text(form.venueName),
-      venueType: text(form.venueType),
       governorate: governorateLabel,
       locationUrl: text(form.locationUrl),
-      venueSetupTime: toIso(form.venueSetupTime),
-      requiresPower: !!form.requiresPower,
-      requiresInternet: !!form.requiresInternet,
-      requiresSoundSystem: !!form.requiresSoundSystem,
-      venueNotes: text(form.venueNotes),
     };
   }
 
@@ -984,8 +967,9 @@ export default function EventRequestFormClient({
       });
       notify("success", "Events", editingId ? "Event request updated successfully." : createConfirmed ? "Confirmed event created successfully." : "Event request submitted successfully.");
       const id = text(saved?.event?.id);
-      if (sheet) sheet.onCreated(saved?.event);
-      else navigateWithinApp(id ? `/next/events-calendar?event=${encodeURIComponent(id)}${basicOnly ? "&tab=projects" : ""}` : "/next/events-calendar");
+      if (!id || (editingId && id !== editingId)) throw new Error("The saved event could not be refreshed.");
+      if (sheet) (editingId ? sheet.onUpdated : sheet.onCreated)?.(saved.event);
+      else navigateWithinApp(id ? `/next/events-calendar?event=${encodeURIComponent(id)}${!editingId ? "&tab=projects" : ""}` : "/next/events-calendar");
     } catch (submitError) {
       setError(submitError?.message || "Could not save the event request.");
       setSubmitting(false);
@@ -1087,8 +1071,8 @@ export default function EventRequestFormClient({
 
       <header className="event-wizard-intro" ref={wizardHeadingRef} tabIndex={-1}>
         <div className="event-wizard-intro-icon"><EventIcon name="calendar" /></div>
-        <div><h1 id={inSheet ? "event-create-sheet-title" : undefined}>{inSheet ? "Add Event" : editingId ? "Edit Event Request" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1></div>
-        {inSheet ? <button type="button" className="event-create-sheet__close" aria-label="Close Add Event" disabled={submitting} onClick={sheet.onClose}><EventIcon name="x" /></button>
+        <div><h1 id={inSheet ? "event-create-sheet-title" : undefined}>{editingId ? "Edit Event" : inSheet ? "Add Event" : createConfirmed ? "Add Confirmed Event" : "Add New Event"}</h1></div>
+        {inSheet ? <button type="button" className="event-create-sheet__close" aria-label={editingId ? "Close Edit Event" : "Close Add Event"} disabled={submitting} onClick={sheet.onClose}><EventIcon name="x" /></button>
           : <a href="/next/events-calendar" className="event-wizard-back" aria-label="Back to Events"><EventIcon name="chevron-left" /> <span>Events</span></a>}
       </header>
       <nav className="event-wizard-steps" style={basicOnly ? { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } : undefined} aria-label="Event request progress">
@@ -1245,7 +1229,7 @@ export default function EventRequestFormClient({
 
         </> : null}
         {step === 3 ? <>
-        {sheet?.canChooseConfirmed ? <label className="event-create-sheet__confirmed"><input type="checkbox" checked={createConfirmed} onChange={event => setSelectedCreationStatus(event.target.checked ? "confirmed" : "pending")} disabled={submitting} /> <span>Create as confirmed</span></label> : null}
+        {!editingId && sheet?.canChooseConfirmed ? <label className="event-create-sheet__confirmed"><input type="checkbox" checked={createConfirmed} onChange={event => setSelectedCreationStatus(event.target.checked ? "confirmed" : "pending")} disabled={submitting} /> <span>Create as confirmed</span></label> : null}
         {basicOnly ? <>
         <ReviewSection title="Basic Information" icon="clipboard" onEdit={() => goToStep(0)} disabled={submitting}>
           <ReviewFields items={[
@@ -1300,7 +1284,7 @@ export default function EventRequestFormClient({
           <span className="event-wizard-step-count">Step {stepIndex + 1} of {visibleSteps.length}</span>
           <div className="event-wizard-action-buttons">
             <button type="button" className="event-wizard-previous" disabled={step === 0 || submitting} onClick={() => goToStep(visibleSteps[stepIndex - 1])}><EventIcon name="chevron-left" /> Previous</button>
-            <button type="submit" className="event-wizard-next" disabled={submitting || (viewOnly && step === 3)}>{step < 3 ? <>Next <EventIcon name="chevron-right" /></> : submitting ? (editingId ? "Updating…" : "Submitting…") : (editingId ? "Update Event" : createConfirmed ? "Create Confirmed Event" : "Save Event")}</button>
+            <button type="submit" className="event-wizard-next" disabled={submitting || (viewOnly && step === 3)}>{step < 3 ? <>Next <EventIcon name="chevron-right" /></> : submitting ? (editingId ? "Updating…" : "Submitting…") : (editingId ? "Save Changes" : createConfirmed ? "Create Confirmed Event" : "Save Event")}</button>
           </div>
         </footer>
       </form>

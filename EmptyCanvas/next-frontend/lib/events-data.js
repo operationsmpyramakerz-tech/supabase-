@@ -956,19 +956,19 @@ export async function updateEventRequest(id, body = {}, account = {}) {
   const existing = await selectById(eventsTable(), cleanId);
   if (!existing || existing.deleted_at) throw Object.assign(new Error("Event request was not found."), { status:404 });
   if (bool(existing.is_archived)) throw Object.assign(new Error("Archived events are read-only."), { status:409 });
-  // Do not let the older general editor delete or rename linked stations.
-  const currentProjects = Array.isArray(existing?.projects) ? existing.projects : [];
-  const managed = currentProjects.filter(item => item?.plannedStation === true);
-  const requested = Array.isArray(body?.projects) ? body.projects : [];
-  const unmanaged = requested.filter(item => !managed.some(station =>
-    station.componentId === item?.componentId || station.title?.toLowerCase() === String(item?.title || "").trim().toLowerCase()))
-    .map(item => ({ ...item, plannedStation: false }));
-  const patch = await eventWriteRow({ ...body, projects: [...managed, ...unmanaged] }, account, { allowDeferred: eventTransportDeferred(existing), existing });
-  delete patch.status;
-  delete patch.requester_name;
-  delete patch.created_by_user_id;
-  delete patch.is_archived;
-  delete patch.archived_at;
+  // Validate using the same rules as Add Event (including optional email).
+  // The server, not the caller, limits the update to basic event columns.
+  const issue = validateEventCreation(body, value => !!googleMapsUrl(value, 1000));
+  if (issue) throw Object.assign(new Error(issue.message), { status: 400 });
+  const basicRow = await eventWriteRow(body, account, { basicOnly:true, existing });
+  const fields = [
+    "event_name", "event_type", "event_type_custom", "event_start_date", "event_end_date",
+    "expected_attendees", "organization_name", "contact_person", "contact_phone",
+    "contact_email", "audience", "governorate", "location_url",
+  ];
+  // Even old/malicious clients cannot overwrite station/project arrays, logistics,
+  // budget/cost values, creator, or lifecycle state. Independent changes survive.
+  const patch = Object.fromEntries(fields.map(field => [field, basicRow[field]]));
   return persistEventAction(cleanId, existing, patch, account);
 }
 
