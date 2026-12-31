@@ -19,7 +19,7 @@ export async function runEventReminders() {
       if (!gate?.ok || !featureAllowed(gate.account,"events.calendar.view") || !event || event.isArchived) outcome="cancel";
       else {
         const member=(await select(process.env.SUPABASE_TEAM_MEMBERS_TABLE || "team_members",{select:"id,name,email,is_active",id:`eq.${row.owner_id}`,limit:"1"}))?.[0];
-        if (!member || member.is_active===false || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(member.email||"").trim())) outcome="cancel";
+        if (!member || String(member.id)!==String(row.owner_id) || member.is_active===false || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(member.email||"").trim())) outcome="cancel";
         else if (await rpc("erp_event_reminder_current",key)===true) {
           const result=await sendNotificationEmail({to:member.email,name:member.name,
             id:`event-reminder-${row.event_id}-${row.owner_id}-${row.next_at}`,

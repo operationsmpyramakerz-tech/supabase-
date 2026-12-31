@@ -500,3 +500,67 @@ html:is([data-theme="dark"],.ops-theme-dark) .event-detail-v2--sheet .event-deta
 .event-reminder-actions button[type="submit"]{background:#e86213;color:white;border-color:#e86213}
 .event-reminder-panel button:disabled{opacity:.5}
 .event-reminder-error{margin:0;color:#b91c1c;font-size:.85rem}
+
+/* Compact personal reminder — keep the scheduling controls, not the explanatory cards. */
+.event-reminder-dialog.reminder-v2 {background:#f5f6f8;max-height:calc(100dvh - 12px);border-radius:30px 30px 0 0;}
+.reminder-v2-panel{padding:16px 18px calc(18px + env(safe-area-inset-bottom,0px));color:#141820}
+.reminder-v2-header{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;margin:0 0 18px}
+.reminder-v2-bell{display:grid;place-items:center;background:#151923;color:#fff;width:54px;height:54px;border-radius:50%;flex:none;box-shadow:0 4px 10px #14182018}
+.reminder-v2-panel svg{width:21px;height:21px;flex-shrink:0}
+.reminder-v2-bell svg{width:25px;height:25px}
+.reminder-v2-header h2{font-size:1.14rem;line-height:1.2;margin:0;color:#141820;font-weight:750}
+.reminder-v2-header>button,.reminder-v2-picker-title button,.reminder-v2-month button{display:grid;place-items:center;background:#fff;border:1px solid #e0e3e8;color:#141820;border-radius:50%;width:38px;height:38px;padding:0;flex:none}
+.reminder-v2-header>button{position:absolute;right:0;top:0;background:transparent;border:0;width:34px;height:34px}
+.reminder-v2-panel form{display:grid;gap:13px;margin:0}
+.reminder-v2-fields{background:white;border:1px solid #d6dbe2;border-radius:17px;overflow:hidden}
+.reminder-v2-field{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:10px 12px;background:transparent;border:0;color:#151923;font:inherit;text-align:left}
+.reminder-v2-field+.reminder-v2-field{border-top:1px solid #ebedf0}
+.reminder-v2-field-label{font-size:.89rem;font-weight:650;flex:1}
+.reminder-v2-field strong{font-size:.88rem;white-space:nowrap;color:#414b59;font-variant-numeric:tabular-nums}
+.reminder-v2-field>svg{width:16px;height:16px;color:#737e8a}
+.reminder-v2-setting-icon{width:33px;height:33px;border-radius:10px;display:grid;place-items:center;background:#f0f2f4;color:#171b23;flex:none}
+.reminder-v2-setting-icon svg{width:18px;height:18px}
+.reminder-v2-settings{border:0;padding:0;margin:0;min-width:0}
+.reminder-v2-settings legend{font-size:.83rem;font-weight:700;margin:0 0 7px;padding:0}
+.reminder-v2-repeat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:#e7eaee;border-radius:13px}
+.reminder-v2-repeat button{background:transparent;border:0;color:#626c7a;font:inherit;font-size:.82rem;font-weight:650;border-radius:10px;min-height:37px;padding:5px}
+.reminder-v2-repeat button[aria-pressed="true"]{background:#fff;color:#151923;box-shadow:0 1px 5px #1923361c}
+.reminder-v2-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.reminder-v2-actions button{min-height:47px;border-radius:14px;border:1px solid #d8dce3;background:#fff;color:#161a22;font:inherit;font-size:.88rem;font-weight:700}
+.reminder-v2-actions button[type="submit"]{background:#e86213;color:#fff;border-color:#e86213}
+.reminder-v2-panel button:disabled{opacity:.45}
+.reminder-v2-error{font-size:.8rem;color:#b91c1c;margin:0;padding:8px 10px;background:#fff1f2;border-radius:10px}
+.reminder-v2-loading{font-size:.85rem;text-align:center;padding:35px 0;color:#737d8b}
+.reminder-v2-picker-title,.reminder-v2-month{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.reminder-v2-picker-title{font-size:.95rem}
+.reminder-v2-month{font-size:1rem}
+.reminder-v2-calendar,.reminder-v2-clock{background:white;border:1px solid #d8dce3;border-radius:20px;padding:12px}
+.reminder-v2-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.reminder-v2-grid small{font-size:.73rem;color:#8992a0;font-weight:650;padding:6px 0}
+.reminder-v2-grid button{aspect-ratio:1;border:0;border-radius:12px;background:#f5f6f8;color:#252a35;font:inherit;font-size:.85rem;font-weight:650;min-width:0;padding:0}
+.reminder-v2-grid button[aria-pressed="true"]{background:#e86213;color:white}
+.reminder-v2-clock-face{display:flex;align-items:end;justify-content:center;gap:6px;padding:10px 0 20px}
+.reminder-v2-clock-face label{display:grid;gap:5px;text-align:center;min-width:0;flex:1}
+.reminder-v2-clock-face label>span{font-size:.72rem;color:#657080}
+.reminder-v2-clock-face select{background:#f0f2f5;color:#171b23;min-width:0;width:100%;font:inherit;font-size:1.6rem;font-weight:750;text-align:center;border:1px solid #dce0e6;border-radius:14px;padding:13px 4px}
+.reminder-v2-clock-face>b{font-size:1.5rem;padding-bottom:17px}
+.reminder-v2-period{display:grid;gap:3px;background:#f0f2f5;border-radius:12px;padding:3px}
+.reminder-v2-period button{background:transparent;border:0;border-radius:9px;color:#4b5563;font:inherit;font-size:.75rem;font-weight:650;padding:9px}
+.reminder-v2-period button[aria-pressed="true"]{background:#171b23;color:white}
+@media(max-width:370px){.reminder-v2-panel{padding-inline:14px}.reminder-v2-field{gap:8px;padding-inline:10px}}
+
+/* Reminder choices follow the native calendar's compact list. */
+.reminder-presets .reminder-v2-header{gap:6px;margin-bottom:12px}
+.reminder-presets .reminder-v2-bell{width:45px;height:45px}
+.reminder-presets .reminder-v2-bell svg{width:23px;height:23px}
+.reminder-v2-header>button.reminder-presets-back{left:0;right:auto}
+.reminder-presets-list{border:1px solid #e2e4e8;border-radius:18px;background:white;overflow:hidden;padding:0 12px}
+.reminder-presets-row{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:white;color:#171923;border:0;border-radius:0;width:100%;min-height:45px;padding:10px 2px;font:inherit;font-weight:600;font-size:.88rem}
+.reminder-presets-row+.reminder-presets-row{border-top:1px solid #e9ebee}
+.reminder-presets-check{display:grid;place-items:center;width:20px;height:20px;flex:none;border-radius:6px;border:1.5px solid #c4c9d0;color:#fff}
+.reminder-presets-check svg{width:15px;height:15px}
+.reminder-presets-row[aria-pressed="true"] .reminder-presets-check{background:#e86213;border-color:#e86213}
+.reminder-presets-custom{border:1px solid #e2e4e8;border-radius:16px;background:#fff;color:#171923;min-height:49px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;text-align:left;font:inherit;font-size:.9rem;font-weight:650}
+.reminder-presets-custom>span{display:grid;gap:4px}
+.reminder-presets-custom small{font-size:.75rem;font-weight:500;color:#69717d}
+.reminder-presets-custom>svg{width:17px;height:17px;color:#8992a0}

@@ -11,12 +11,12 @@ async function handle(request, {params}, method) {
     const gate = await getDirectAccountGate(["Event Calendar"]);
     if (!gate.ok) return json({ok:false,error:gate.error},gate.status||503);
     if (!featureAllowed(gate.account,"events.calendar.view")) return json({ok:false,error:"Event Calendar access required."},403);
-    const owner = String(gate.memberId || gate.account?.teamMemberId || "");
-    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner)) return json({ok:false,error:"Verified member identity required."},403);
+    const owner = String(gate.memberId || gate.account?.teamMemberId || gate.account?.userSupabaseId || "").trim();
+    if (!/^[A-Za-z0-9_-]{1,160}$/.test(owner)) return json({ok:false,error:"Verified member identity required."},403);
     const event = await getEvent((await params).id);
     if (!event) return json({ok:false,error:"Event not found."},404);
     const member = (await select(process.env.SUPABASE_TEAM_MEMBERS_TABLE || "team_members",{select:"id,email,is_active",id:`eq.${owner}`,limit:"1"}))?.[0];
-    if (!member || member.is_active === false) return json({ok:false,error:"Active member required."},403);
+    if (!member || String(member.id) !== owner || member.is_active === false) return json({ok:false,error:"Active member required."},403);
     const email = String(member.email||"").trim();
     if (method === "GET") {
       const rows = await select("erp_personal_event_reminders",{select:"local_at,repeat_kind,next_at,state,last_sent_at",event_id:`eq.${event.id}`,owner_id:`eq.${owner}`,limit:"1"});
