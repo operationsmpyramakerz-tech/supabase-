@@ -77,3 +77,8 @@
 .review .preview {font-size:.76rem;color:var(--staff-ink,#151515);line-height:1.45;margin:0;}
 :global(html[data-theme="dark"]) .inviteIcon,:global(html.ops-theme-dark) .inviteIcon,
 :global(html[data-theme="dark"]) .selectActions button:first-child,:global(html.ops-theme-dark) .selectActions button:first-child {background:#493727;color:#ffd394;border-color:#493727;}
+
+.publishRoles{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;border:0;border-radius:16px;background:#e65b00;color:#fff;font:inherit;font-weight:800;min-height:46px;padding:10px 16px;cursor:pointer}
+.publishRoles svg{width:20px;height:20px;flex:0 0 20px}
+.publishRoles[data-published="true"]{background:#e4f4e9;color:#166534;opacity:1}
+.publishRoles:disabled:not([data-published="true"]){opacity:.45;cursor:not-allowed}

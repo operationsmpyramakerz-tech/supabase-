@@ -53,6 +53,15 @@ export default function EventDayInvitations({endpoint,day,onSending,role=null,le
   const counts=Object.fromEntries(["Available","Not available","Awaiting reply","Delivery unconfirmed","Not sent"].map(status=>[
     status,history.filter(row=>statusOf(row)===status).length,
   ]));
+  async function publish() {
+    if(busy || sending || !data?.publication?.ready || data.publication.current) return;
+    setBusy(true);setError("");setNotice("");
+    try {
+      const result=await request(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"publish",day,revision:data.publication.revision})});
+      setNotice("Roles published in the Event Team agenda.");await refresh();
+    } catch(e){setError(e.message);} finally{setBusy(false);}
+  }
   async function choose() {
     setBusy(true); setNotice(""); setError("");
     try { setDirectory(await request(url+"&directory=1")); setSelection(new Set()); setSearch(""); }
@@ -96,10 +105,15 @@ export default function EventDayInvitations({endpoint,day,onSending,role=null,le
   if(legacyOnly && (!data || !history.length)) return null;
   return <>
     {!legacyOnly && <div className={styles.inviteCard}>
+      {data?.canPublish && <section className={styles.invites} aria-label="Publish roles" style={{marginBottom:12}}>
+        <button className={styles.publishRoles} type="button" data-published={data.publication?.current===true} disabled={busy||sending||!data.publication?.ready||data.publication?.current} onClick={publish}>
+          <EventIcon name={data.publication?.current?"check-circle":"share"}/><span>{data.publication?.current?"Published":data.publication?.published?"Publish changes":"Publish"}</span>
+        </button>
+      </section>}
       <section className={styles.invites} aria-label="Event invitations">
         <div className={styles.inviteHeading}>
           <span className={styles.inviteIcon}><EventIcon name="mail"/></span>
-          <div><h4>Invitations</h4><small>{history.length} recorded</small></div>
+          <div><h4>Invitations</h4><small>{history.filter(row=>row.email_invitation).length} invited</small></div>
         </div>
         {data?.canSend && <button className={styles.chooseRecipients} type="button" aria-haspopup="dialog" disabled={busy || sending || Boolean(directory)} onClick={choose}>
           <EventIcon name="user-plus"/><span>{busy ? "Loading team…" : "Choose recipients"}</span><EventIcon name="chevron-right"/>
@@ -142,7 +156,7 @@ export default function EventDayInvitations({endpoint,day,onSending,role=null,le
       </div> : <div className={styles.review} aria-label="Review email invitations">
         <h5>{review.recipients.length} email{review.recipients.length!==1 ? "s" : ""}</h5>
         {(()=>{
-          const draft=dayInviteEmail(review.details,{email:"",name:"Event Team member"},"[Personal invitation link]");
+          const draft=dayInviteEmail(review.details,{email:"",name:"Event Team member"},"[Event Team sign-in link]");
           return <><strong>{draft.subject}</strong><p className={styles.preview}>{draft.text}</p></>;
         })()}
         <details open={review.recipients.length<=5}><summary>Recipients ({review.recipients.length})</summary>
@@ -153,7 +167,7 @@ export default function EventDayInvitations({endpoint,day,onSending,role=null,le
       {notice && <p role="status">{notice}</p>}
     </EventStaffingSheet>}
     <section className={styles.card} aria-label="Invitation responses">
-      <div className={styles.heading}><h4 className={styles.responseTitle}><EventIcon name="clipboard"/>{legacyOnly?"Existing day invitations":"Responses"}</h4>
+      <div className={styles.heading}><h4 className={styles.responseTitle}><EventIcon name="clipboard"/>{legacyOnly?"Role responses":"Responses"}</h4>
         <button type="button" disabled={sending} onClick={()=>{setError("");refresh();}} aria-label="Refresh responses" title="Refresh responses" className={styles.refresh}><EventIcon name="refresh-cw" /></button></div>
       {data ? <>
         <dl className={styles.counts}>{Object.entries(counts).slice(0,3).map(([status,n])=><div key={status} data-tone={responseTone(status)}><dt><EventIcon name={status==="Available"?"check-circle":status==="Not available"?"x-circle":"clock"}/>{status}</dt><dd>{n}</dd></div>)}</dl>
@@ -168,7 +182,7 @@ export default function EventDayInvitations({endpoint,day,onSending,role=null,le
                 const status = statusOf(row);
                 return <li className={styles.response} key={row.member_id}>
                   <span className={styles.avatar} aria-hidden="true">{responseInitials(row.recipient_name) || "?"}</span>
-                  <strong>{row.recipient_name}</strong>
+                  <strong>{row.recipient_name}{!role && row.role_label && <small style={{display:"block",fontWeight:400}}>{row.role_label}</small>}</strong>
                   <span className={styles.badge} data-tone={responseTone(status)}>{status}</span>
                 </li>;
               })}

@@ -5,7 +5,7 @@ import { featureGate } from "../../../../../lib/feature-permissions-server";
 import { getEvent } from "../../../../../lib/events-data";
 import { assertEventRequestScope } from "../../../../../lib/event-request-scope";
 import { rpc, select } from "../../../../../lib/supabase-rest";
-import { STAFFING_ROLES, validStaffingDay } from "../../../../../lib/event-staffing.mjs";
+import { validStaffingDay } from "../../../../../lib/event-staffing.mjs";
 import { validInviteId } from "../../../../../lib/event-staffing-invite.mjs";
 import { dayInviteEmail, dayInviteUrl, eligibleDayInviteRecipients, isDayInviteBody, validDayInviteEmail } from "../../../../../lib/event-day-invitation.mjs";
 import { hashDayInvitation, dayInvitationDetailsRevision, readDayInvitationDetails } from "../../../../../lib/event-day-invitation-server";
@@ -18,8 +18,8 @@ const pages=["Event Calendar"];
 const requests=["Event Requests"];
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const fail=(error,status)=>json({ok:false,error},status);
-const cairoToday=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Africa/Cairo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-const readFields="member_id,recipient_name,email,delivery,reply,issued_at,replied_at,role_key,role_label";
+
+const readFields="member_id,recipient_name,email,delivery,reply,issued_at,replied_at,role_key,role_label,accepted_unit_cost,portal_response";
 
 async function readPages(table,query) {
   const limit=500;
@@ -55,58 +55,60 @@ async function handle(request, context, writing) {
     const to=String(event.eventEndDate || event.eventStartDate || "").slice(0,10);
     if(!from || day<from || day>to) return fail("Pick a date within the event.",400);
     const canManage=directPageMutationAccess(gate.account,pages)===true && featureGate(gate,"events.team.attendance_manage").ok;
-    const canSend=canManage && !event.isArchived && event.status!=="cancelled" && day>=cairoToday();
 
-    // Resolve the role from the event/day requirement, not from a client label.
-    let roleLabel=null;
-    if(role!==null) {
-      const need=await select("erp_event_staffing_needs",{event_id:`eq.${event.id}`,duty_date:`eq.${day}`,role:`eq.${role}`,needed:"gt.0",select:"role",limit:1});
-      if(!need.length) return fail("This role is no longer required for this day.",409);
-      roleLabel=STAFFING_ROLES.find(r=>r.id===role)?.label || null;
-      if(!roleLabel) {
-        const custom=await select("erp_event_staffing_daily_roles",{event_id:`eq.${event.id}`,id:`eq.${role.slice(6)}`,select:"label",limit:1});
-        roleLabel=custom[0]?.label || null;
-      }
-      if(!roleLabel) return fail("This role is no longer available.",409);
-    }
+
+    // The publication is event-wide; day only filters response statistics.
+    const publication=await rpc("erp_event_role_publication_status_v1",{p_event:event.id},{attempts:1});
+    const canPublish=canManage && !event.isArchived && ["submitted","in_progress"].includes(event.status);
+    const canInvite=canPublish && publication?.published && publication.current;
     if(!writing) {
-      const openDirectory=params.get("directory")==="1" && canSend;
-      const scope={event_id:`eq.${event.id}`,duty_date:`eq.${day}`};
-      const [history,directory,details]=await Promise.all([
-        readPages("erp_event_day_invites",{...scope,select:canManage ? readFields : readFields.replace(",email",""),order:"issued_at.desc,member_id.asc"}).catch(async err=>{
-          if(role!==null || openDirectory || !["42703","PGRST204"].includes(err?.details?.code || err?.code)) throw err;
-          const fields=readFields.replace(",role_key,role_label","");
-          return readPages("erp_event_day_invites",{...scope,select:canManage?fields:fields.replace(",email",""),order:"issued_at.desc,member_id.asc"});
-        }),
-        openDirectory ? readPages(String(process.env.SUPABASE_EVENT_TEAM_TABLE || "event_team_members").trim(),
-          {select:"id,name,email",is_active:"eq.true",order:"name.asc,id.asc"}) : [],
+      const openDirectory=params.get("directory")==="1" && canInvite;
+      const scope={event_id:`eq.${event.id}`};
+      const [responses,emails,directory,details]=await Promise.all([
+        readPages("erp_event_day_invites",{...scope,duty_date:`eq.${day}`,select:canManage ? readFields : readFields.replace(",email",""),order:"issued_at.desc,member_id.asc"}),
+        readPages("erp_event_role_emails",{...scope,select:canManage?"member_id,recipient_name,email,delivery,issued_at":"member_id,recipient_name,delivery,issued_at",order:"issued_at.desc,member_id.asc"}),
+        openDirectory ? readPages(String(process.env.SUPABASE_EVENT_TEAM_TABLE || "event_team_members").trim(),{select:"id,name,email",is_active:"eq.true",order:"name.asc,id.asc"}) : [],
         openDirectory ? readDayInvitationDetails(event,day) : null,
       ]);
-      const scopedDetails=details && roleLabel ? {...details,roleLabel} : details;
-      return json({ok:true,canSend,history:history.filter(row=>role===null ? !row.role_key : row.role_key===role),
-        ...(scopedDetails ? {recipients:eligibleDayInviteRecipients(directory,history),details:scopedDetails,revision:dayInvitationDetailsRevision(scopedDetails)} : {}),
+      const joined=new Map(emails.map(row=>[row.member_id,{...row,reply:"pending",email_invitation:true}]));
+      for(const row of responses) {
+        const delivery=joined.get(row.member_id)?.delivery;
+        joined.set(row.member_id,{...row,delivery:delivery || row.delivery,email_invitation:Boolean(delivery) || (!row.portal_response && row.delivery==="sent")});
+      }
+      const history=[...joined.values()];
+      const scopedDetails=details && {...details,unified:true,roleLabel:null};
+      return json({ok:true,canSend:canInvite,canPublish,publication,
+        history:role ? history.filter(row=>row.role_key===role) : history,
+        ...(scopedDetails?{recipients:eligibleDayInviteRecipients(directory,emails.map(row=>({...row,reply:"pending"}))),details:scopedDetails,
+          revision:dayInvitationDetailsRevision({...scopedDetails,roles:publication.roles})}:{}),
       });
     }
 
-    if(!canSend) return fail("Invitations cannot be sent for this event day or account.",403);
+    if(role!==null) return fail("Send one invitation for the whole event instead.",400);
+    if(!canPublish) return fail("Event Staffing edit access is required.",403);
     const actor=String(gate.memberId || gate.account.teamMemberId || gate.account.userSupabaseId || gate.account.id || "").slice(0,120);
     if(!actor) return fail("A verified member identity is required.",403);
+    if(body?.action==="publish") {
+      const result=await rpc("erp_event_role_publish_v1",{p_event:event.id,p_actor:actor,p_revision:body.revision},{attempts:1});
+      return json({ok:true,publication:result});
+    }
+    if(!canInvite) return fail("Publish the current roles before sending invitations.",409);
     const {memberId,email,revision}=body || {};
     if(!validInviteId(memberId) || !validDayInviteEmail(email) ||
        typeof revision!=="string" || !/^[0-9a-f]{64}$/.test(revision)) return fail("Review the email and recipients before sending.",400);
-
-    const eventDetails=await readDayInvitationDetails(event,day);
-    const details=roleLabel ? {...eventDetails,roleLabel} : eventDetails;
-    if(dayInvitationDetailsRevision(details)!==revision) return fail("Event details changed. Review before sending the remaining invitations.",409);
+    const details={...await readDayInvitationDetails(event,day),unified:true,roleLabel:null};
+    if(dayInvitationDetailsRevision({...details,roles:publication.roles})!==revision) return fail("Event details changed. Review before sending the remaining invitations.",409);
     const token=randomBytes(32).toString("base64url");
     const hash=hashDayInvitation(token);
     const origin=process.env.ERP_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://operation.propyramakerz.com";
+    const firstDay=publication.roles[0]?.duty_date || day;
     let url;
-    try { url=dayInviteUrl(origin.trim(),token); } catch { return fail("The public ERP address must use HTTPS.",503); }
-    const issued=await rpc("erp_event_day_invite_issue_v2",
-      {p_event:event.id,p_day:day,p_member:memberId,p_email:email,p_hash:hash,p_actor:actor,p_role:role,p_role_label:roleLabel},{attempts:1});
+    try { url=dayInviteUrl(origin.trim(),token); const link=new URL(url); link.pathname="/next/event-team/join"; link.search=""; link.hash=""; link.searchParams.set("event",event.id); link.searchParams.set("day",firstDay); url=link.href; }
+    catch { return fail("The public ERP address must use HTTPS.",503); }
+    const issued=await rpc("erp_event_role_email_issue_v1",
+      {p_event:event.id,p_member:memberId,p_email:email,p_hash:hash,p_actor:actor},{attempts:1});
     if(!issued) return json({ok:true,delivery:"skipped"});
-    const mark=async status => rpc("erp_event_day_invite_mark_v1",{p_hash:hash,p_status:status},{attempts:1}).catch(()=>false);
+    const mark=async status => rpc("erp_event_role_email_mark_v1",{p_hash:hash,p_delivery:status},{attempts:1}).catch(()=>false);
     try {
       await sendStaffingInviteMessage(dayInviteEmail(details,{email,name:"Event Team member"},url));
     } catch(err) {
@@ -118,8 +120,8 @@ async function handle(request, context, writing) {
     return json({ok:true,delivery:await mark("sent") ? "sent" : "unconfirmed"});
   } catch(err) {
     const code=err?.details?.code || err?.code;
-    if(["42P01","42703","42883","PGRST202","PGRST204","PGRST205"].includes(code)) return fail("Apply the Staffing Role Costs SQL update first.",503);
-    if(code==="23514") return fail("The event day or recipient changed. Refresh and review before sending.",409);
+    if(["42P01","42703","42883","PGRST202","PGRST204","PGRST205"].includes(code)) return fail("Apply the Event Role Publication SQL update first.",503);
+    if(code==="23514") return fail(err?.details?.message || "The event or role changed. Refresh before retrying.",409);
     if([403,404,503].includes(err?.status)) return fail("Could not verify invitation access.",err.status);
     return fail(writing ? "Could not confirm the send. Check Responses before retrying." : "Could not load event invitations.",502);
   }

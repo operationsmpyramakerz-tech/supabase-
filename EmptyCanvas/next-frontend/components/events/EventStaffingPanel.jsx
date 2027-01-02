@@ -46,6 +46,7 @@ export default function EventStaffingPanel({event,initialDay="",showGeneralTeam=
       const body=await res.json();
       if(!res.ok || !body.ok) throw new Error(body.error || "Could not save the requirement.");
       setPlan(prev=>prev?.day===day ? {...prev,data:{...prev.data,...body}} : prev);
+      refresh(n=>n+1);
       onSaved?.();
       return true;
     } catch(err) { setError(err.message || "Could not save the requirement."); return false; }
@@ -61,10 +62,10 @@ export default function EventStaffingPanel({event,initialDay="",showGeneralTeam=
       <EventStaffingDailyPlan key={day} data={data} busy={busy || sending} save={save} selectedRole={selectedRole} onSelect={setSelectedRole}
         saveError={error} clearError={()=>setError("")}
         roleInvitations={data.costReady && selectedRole && data.needs.some(row=>row.role===selectedRole && row.needed>0) &&
-          <EventDayInvitations key={day+":"+selectedRole} endpoint={`${route}/day-invitations`} day={day} role={selectedRole} onSending={setSending}/>}/>
+          <EventDayInvitations key={day+":"+selectedRole+":"+version} endpoint={`${route}/day-invitations`} day={day} role={selectedRole} legacyOnly onSending={setSending}/>}/>
     </div> : !error && <p className="event-staffing-loading" role="status">Loading daily requirements…</p>}
     {data && !selectedRole &&
-      <EventDayInvitations key={day+":legacy"} endpoint={`${route}/day-invitations`} day={day} legacyOnly onSending={setSending}/>}
+      <EventDayInvitations key={day+":all:"+version} endpoint={`${route}/day-invitations`} day={day} onSending={setSending}/>}
     {!selectedRole && generalCoverage.error && <div className="event-staffing-error" role="alert">Could not load General Team. <button type="button" onClick={generalCoverage.refresh}>Retry</button></div>}
     {!selectedRole && generalRoles.length > 0 && <section className="event-staffing-general" aria-label="General Team">
       <h4><EventIcon name="user" /> General Team</h4>

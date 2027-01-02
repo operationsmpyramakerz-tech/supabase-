@@ -331,15 +331,26 @@ export async function profileFromPublicEventTeamSession(token) {
 export async function getPublicTeamOpportunities(identity, month) {
   const from = String(month || "");
   if (!/^\d{4}-\d{2}-01$/.test(from) || !validStaffingDay(from)) throw publicError("Choose a valid calendar month.");
-  return await rpc("erp_event_team_portal_read_v1", { p_member: identity.member.id, p_from: from }, { attempts: 1 });
+  // Keep prior shift applications visible in history without offering shift selection.
+  const [result,legacy]=await Promise.all([
+    rpc("erp_event_role_portal_read_v1", {p_member:identity.member.id,p_from:from},{attempts:1}),
+    rpc("erp_event_team_portal_read_v1", {p_member:identity.member.id,p_from:from},{attempts:1})
+  ]);
+  return {...result,legacyApplications:legacy?.applications || []};
 }
 
 export async function requestPublicTeamShift(identity, payload) {
-  if (!validInviteId(payload?.eventId) || !validStaffingDay(payload?.day) || !normalizeRole(payload?.role)) throw publicError("Choose a valid shift.");
-  await rpc("erp_event_team_portal_write_v1", {
-    p_event: payload.eventId, p_day: payload.day, p_action: "apply", p_member: identity.member.id, p_actor: null,
-    p_body: { role: normalizeRole(payload.role), station: text(payload.station, 140), start: text(payload.start, 30), end: text(payload.end, 30) },
-  }, { attempts: 1 });
+  const decline=payload?.decision==="declined";
+  const role=payload?.role;
+  const validRole=typeof role==="string" && (/^(instructor|usher|organizer)$/.test(role) || /^daily:[0-9a-f-]{36}$/.test(role));
+  const cost=payload?.unitCost;
+  if (!validInviteId(payload?.eventId) || !validStaffingDay(payload?.day) ||
+    (!decline && (!validRole || typeof cost!=="number" || !Number.isFinite(cost) || cost<0 || cost>1000000)))
+    throw publicError("Choose a valid published role.");
+  await rpc("erp_event_role_portal_reply_v1",{
+    p_event:payload.eventId,p_day:payload.day,p_member:identity.member.id,
+    p_role:decline?null:role,p_cost:decline?null:cost,p_reply:decline?"declined":"accepted",
+  },{attempts:1});
 }
 
 export async function updatePublicTeamProfile(identity, body = {}) {
